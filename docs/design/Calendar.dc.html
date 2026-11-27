@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>학급 달력</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'IBM Plex Sans KR',sans-serif;background:#F5F5F8;color:#191B2A}
+a{color:#3A43A6}a:hover{color:#2B3280}
+button{font-family:inherit;cursor:pointer}
+@media (max-width: 700px){nav[aria-label="주 메뉴"]{flex-direction:row!important;flex-wrap:nowrap!important;overflow-x:auto;padding:10px!important}nav[aria-label="주 메뉴"] a{white-space:nowrap}nav[aria-label="주 메뉴"]>div{display:none}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; font-family: 'IBM Plex Sans KR', sans-serif; color: #191B2A; background: #F5F5F8">
+<nav aria-label="주 메뉴" style="flex: 1 1 220px; max-width: 100%; background: #171D3F; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<div style="padding: 4px 12px 20px; color: #FFFFFF; font-weight: 700; font-size: 19px">담임 도우미<span style="display: block; font-size: 13px; font-weight: 400; color: #C3C8E8; margin-top: 4px">○학년 ○반 · ○○○ 선생님</span></div>
+<a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">홈</a>
+<a href="Calendar.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; background: #2C3570; color: #FFFFFF; font-weight: 600; text-decoration: none; font-size: 15px">학급 달력</a>
+<a href="Submissions.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">과제·준비물 체크</a>
+<a href="Roles.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">1인 1역</a>
+<a href="Picker.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">발표자 뽑기</a>
+<a href="Records.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">관찰 누가기록</a>
+<a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">기능 설정</a>
+<div style="height: 1px; background: #343D72; margin: 12px 0"></div>
+<a href="StudentHome.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">학생 화면 미리보기</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700">학급 달력 · 2026년 12월</h1>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: #40445A">
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #F4A261"></span>학교 일정 (업무 앱에서 자동)</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #3A43A6"></span>학급 일정</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #B45309"></span>과제 마감</span>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section style="flex: 3 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #DFE1EA; border-radius: 12px; overflow-x: auto">
+<div style="display: grid; grid-template-columns: repeat(7, minmax(80px, 1fr)); min-width: 560px">
+<sc-for list="{{week}}" as="w" hint-placeholder-count="7">
+<div style="{{w.style}}">{{w.label}}</div>
+</sc-for>
+<sc-for list="{{days}}" as="d" hint-placeholder-count="35">
+<div style="{{d.cell}}">
+<span style="{{d.numStyle}}">{{d.n}}</span>
+<sc-for list="{{d.events}}" as="e" hint-placeholder-count="1">
+<span style="{{e.style}}">{{e.t}}</span>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</section>
+<section style="flex: 1 1 260px; background: #FFFFFF; border: 1px solid #DFE1EA; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 17px">학급 일정 추가</h2>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5E6275">날짜
+<input type="date" value="2026-12-11" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBCEDB; font-family: inherit; font-size: 15px"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5E6275">내용
+<input type="text" placeholder="예: 학급 다모임" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBCEDB; font-family: inherit; font-size: 15px"></label>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 15px; min-height: 44px"><input type="checkbox" checked style="width: 20px; height: 20px">학생 화면에도 보이기</label>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 15px; min-height: 44px"><input type="checkbox" style="width: 20px; height: 20px">학부모 페이지에도 보이기 (3단계)</label>
+<button type="button" style="min-height: 44px; border-radius: 8px; border: 0; background: #3A43A6; color: #FFFFFF; font-size: 15px; font-weight: 600">추가</button>
+<p style="margin: 0; font-size: 13px; color: #5E6275; line-height: 1.5">학교 일정은 업무 앱에서 올리면 여기와 학생 화면에 자동으로 들어와요. 학급 달력에서는 고칠 수 없어요.</p>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const head = ['일','월','화','수','목','금','토'];
+    const ev = {
+      '11-30': [['독서록 마감', 'due']],
+      '12-2': [['현장체험학습', 'school']],
+      '12-4': [['12월생 생일 축하', 'class']],
+      '12-11': [['학급 다모임', 'class']],
+      '12-16': [['수행평가 (국어)', 'due']],
+      '12-18': [['[학교 행사]', 'school']]
+    };
+    const tag = {
+      school: 'display: block; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: #FDEBDA; color: #7A3410; font-size: 12px; font-weight: 500',
+      class: 'display: block; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: #ECEDFB; color: #2B3280; font-size: 12px; font-weight: 500',
+      due: 'display: block; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: #FDF3E7; color: #8A3A07; font-size: 12px; font-weight: 500'
+    };
+    const cells = [['11', 29], ['11', 30]];
+    for (let i = 1; i <= 31; i++) cells.push(['12', i]);
+    cells.push(['1', 1], ['1', 2]);
+    const days = cells.map((c, i) => {
+      const key = (c[0] === '11' ? '11-' : c[0] === '12' ? '12-' : '1-') + c[1];
+      const other = c[0] !== '12';
+      const col = i % 7;
+      const color = other ? '#9A9DB0' : col === 0 ? '#B42318' : col === 6 ? '#2B3280' : '#191B2A';
+      return {
+        n: c[1],
+        cell: 'min-height: 96px; padding: 8px; border-top: 1px solid #EEEFF4; border-left: ' + (col ? '1px solid #EEEFF4' : '0') + '; box-sizing: border-box; background: ' + (other ? '#FAFAFC' : '#FFFFFF'),
+        numStyle: 'font-size: 14px; font-weight: 600; color: ' + color,
+        events: (ev[key] || []).map((e) => ({ t: e[0], style: tag[e[1]] }))
+      };
+    });
+    return {
+      week: head.map((h, i) => ({ label: h, style: 'padding: 10px 8px; font-size: 13px; font-weight: 600; background: #F5F5F8; color: ' + (i === 0 ? '#B42318' : i === 6 ? '#2B3280' : '#40445A') })),
+      days
+    };
+  }
+}
+</script>
+</body>
+</html>

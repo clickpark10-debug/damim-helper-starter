@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>관찰 누가기록과 학생 상세 카드</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'IBM Plex Sans KR',sans-serif;background:#F5F5F8;color:#191B2A}
+a{color:#3A43A6}a:hover{color:#2B3280}
+button{font-family:inherit;cursor:pointer}
+@media (max-width: 700px){nav[aria-label="주 메뉴"]{flex-direction:row!important;flex-wrap:nowrap!important;overflow-x:auto;padding:10px!important}nav[aria-label="주 메뉴"] a{white-space:nowrap}nav[aria-label="주 메뉴"]>div{display:none}}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 100vh; font-family: 'IBM Plex Sans KR', sans-serif; color: #191B2A; background: #F5F5F8">
+<nav aria-label="주 메뉴" style="flex: 1 1 220px; max-width: 100%; background: #171D3F; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<div style="padding: 4px 12px 20px; color: #FFFFFF; font-weight: 700; font-size: 19px">담임 도우미<span style="display: block; font-size: 13px; font-weight: 400; color: #C3C8E8; margin-top: 4px">○학년 ○반 · ○○○ 선생님</span></div>
+<a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">홈</a>
+<a href="Calendar.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">학급 달력</a>
+<a href="Submissions.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">과제·준비물 체크</a>
+<a href="Roles.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">1인 1역</a>
+<a href="Picker.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">발표자 뽑기</a>
+<a href="Records.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; background: #2C3570; color: #FFFFFF; font-weight: 600; text-decoration: none; font-size: 15px">관찰 누가기록</a>
+<a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">기능 설정</a>
+<div style="height: 1px; background: #343D72; margin: 12px 0"></div>
+<a href="StudentHome.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">학생 화면 미리보기</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px">
+<div>
+<h1 style="margin: 0; font-size: 28px; font-weight: 700">관찰 누가기록</h1>
+<p style="margin: 6px 0 0; font-size: 14px; color: #5E6275">선생님만 볼 수 있어요. 학생 이름을 누르면 상세 카드가 열려요. 학기 말에는 학생별로 모아 시트로 내보낼 수 있어요.</p>
+</div>
+<button type="button" onClick="{{toggleHide}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #CBCEDB; background: #FFFFFF; color: #191B2A; font-size: 15px; font-weight: 500">{{hideLabel}}</button>
+</div>
+<section style="background: #FFFFFF; border: 1px solid #DFE1EA; border-radius: 12px; padding: 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end">
+<label style="flex: 1 1 160px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5E6275">학생 (번호나 이름)
+<input type="text" placeholder="예: 3 또는 서연" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBCEDB; font-family: inherit; font-size: 15px"></label>
+<label style="flex: 1 1 140px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5E6275">영역
+<select style="min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid #CBCEDB; font-family: inherit; font-size: 15px; background: #FFFFFF"><option>학습</option><option>생활</option><option>교우관계</option><option>진로</option></select></label>
+<label style="flex: 1 1 140px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5E6275">종류
+<select style="min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid #CBCEDB; font-family: inherit; font-size: 15px; background: #FFFFFF"><option>칭찬</option><option>관찰</option><option>살펴보기</option></select></label>
+<label style="flex: 4 1 320px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5E6275">내용
+<input type="text" placeholder="오늘 본 모습을 한 줄로 적어요" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBCEDB; font-family: inherit; font-size: 15px"></label>
+<button type="button" style="min-height: 44px; padding: 0 20px; border-radius: 8px; border: 0; background: #3A43A6; color: #FFFFFF; font-size: 15px; font-weight: 600">기록</button>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #DFE1EA; border-radius: 12px; padding: 8px 20px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+<div style="display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid #EEEFF4">
+<span style="width: 52px; font-size: 14px; color: #5E6275">{{r.date}}</span>
+<button type="button" onClick="{{r.open}}" style="min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #C5C9F0; background: #ECEDFB; color: #2B3280; font-size: 14px; font-weight: 600">{{r.name}}</button>
+<span style="{{r.tagStyle}}">{{r.tag}}</span>
+<span style="flex: 1 1 280px; font-size: 15px; line-height: 1.45">{{r.text}}</span>
+</div>
+</sc-for>
+</section>
+</main>
+<sc-if value="{{hasCard}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; inset: 0; background: rgba(23, 29, 63, 0.45); display: flex; justify-content: flex-end">
+<aside aria-label="학생 상세 카드" style="width: 460px; max-width: 100%; background: #FFFFFF; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; overflow-y: auto">
+<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
+<div><div style="font-size: 13px; color: #5E6275">{{card.no}}번</div><h2 style="margin: 2px 0 0; font-size: 24px">{{card.name}}</h2></div>
+<div style="display: flex; gap: 8px">
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #CBCEDB; background: #FFFFFF; color: #191B2A; font-size: 14px">내보내기</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #CBCEDB; background: #FFFFFF; color: #191B2A; font-size: 14px">메모 추가</button>
+<button type="button" onClick="{{close}}" aria-label="닫기" style="width: 44px; height: 44px; border-radius: 8px; border: 1px solid #CBCEDB; background: #FFFFFF; color: #191B2A; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="padding: 12px; border-radius: 10px; background: #F5F5F8"><div style="font-size: 12px; color: #5E6275">과제 제출률</div><div style="font-size: 20px; font-weight: 700">{{card.rate}}</div></div>
+<div style="padding: 12px; border-radius: 10px; background: #F5F5F8"><div style="font-size: 12px; color: #5E6275">이번 주 역할</div><div style="font-size: 15px; font-weight: 600; margin-top: 4px">{{card.role}}</div></div>
+<div style="padding: 12px; border-radius: 10px; background: #F5F5F8"><div style="font-size: 12px; color: #5E6275">발표 횟수</div><div style="font-size: 20px; font-weight: 700">{{card.talks}}</div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3 style="margin: 0; font-size: 15px">누가기록</h3>
+<sc-for list="{{card.notes}}" as="n" hint-placeholder-count="3">
+<div style="padding: 10px 12px; border-radius: 8px; background: #F5F5F8; font-size: 14px; line-height: 1.45"><span style="color: #5E6275">{{n.date}} · {{n.tag}}</span><br>{{n.text}}</div>
+</sc-for>
+</div>
+<div style="border: 2px dashed #BCC0D2; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h3 style="margin: 0; font-size: 15px; color: #40445A">마음 날씨 · 교우관계 · 소속감</h3><span style="font-size: 12px; padding: 4px 8px; border-radius: 999px; background: #E7E8F0; color: #40445A">2단계</span></div>
+<p style="margin: 0; font-size: 13px; color: #5E6275; line-height: 1.5">최근 2주 마음 날씨, 고른 친구와 고름 받은 수, 소속감 추이, 도움 요청 이력이 여기에 들어와요.</p>
+</div>
+<div style="border: 2px dashed #BCC0D2; border-radius: 10px; padding: 14px; display: flex; justify-content: space-between; align-items: center"><h3 style="margin: 0; font-size: 15px; color: #40445A">상담 기록</h3><span style="font-size: 12px; padding: 4px 8px; border-radius: 999px; background: #E7E8F0; color: #40445A">3단계</span></div>
+</aside>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { open: '박서연', hidden: false }; }
+  renderVals() {
+    const tagStyle = {
+      '칭찬': 'font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #ECEDFB; color: #2B3280',
+      '관찰': 'font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #E8EEF7; color: #1E3A66',
+      '살펴보기': 'font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #FDF3E7; color: #8A3A07'
+    };
+    const data = [
+      { date: '11/27', name: '박서연', tag: '칭찬', text: '모둠 토의에서 친구들 의견을 정리해 발표함' },
+      { date: '11/26', name: '강민준', tag: '칭찬', text: '넘어진 친구를 보건실까지 데려다줌' },
+      { date: '11/25', name: '조서아', tag: '관찰', text: '수학 시간에 질문이 늘어남. 계속 격려하기' },
+      { date: '11/24', name: '박서연', tag: '관찰', text: '독서록에 자기 생각을 길게 쓰기 시작함' },
+      { date: '11/20', name: '최지호', tag: '살펴보기', text: '쉬는 시간에 혼자 있는 모습이 자주 보임' },
+      { date: '11/19', name: '박서연', tag: '칭찬', text: '1인 1역(분리수거)을 빠짐없이 해냄' }
+    ];
+    const info = {
+      '박서연': { no: 3, rate: '100%', role: '분리수거', talks: 6 },
+      '강민준': { no: 6, rate: '88%', role: '창문 열기', talks: 4 },
+      '조서아': { no: 7, rate: '96%', role: '급식 도우미', talks: 2 },
+      '최지호': { no: 4, rate: '75%', role: '책장 정리', talks: 1 }
+    };
+    const sel = this.state.open;
+    const hid = this.state.hidden;
+    const m = (s) => (hid ? '●●●' : s);
+    const card = sel ? Object.assign({ name: m(sel) }, info[sel], { notes: data.filter((d) => d.name === sel) }) : null;
+    return {
+      rows: data.map((d) => Object.assign({}, d, { name: m(d.name), tagStyle: tagStyle[d.tag], open: () => this.setState({ open: d.name }) })),
+      hasCard: !!card,
+      card: card || { notes: [] },
+      close: () => this.setState({ open: null }),
+      toggleHide: () => this.setState({ hidden: !hid }),
+      hideLabel: hid ? '이름 보이기' : '이름 가리기'
+    };
+  }
+}
+</script>
+</body>
+</html>

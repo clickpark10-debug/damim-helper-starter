@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>교사 홈 휴대폰</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'IBM Plex Sans KR',sans-serif;background:#F5F5F8;color:#191B2A}
+a{color:#3A43A6}a:hover{color:#2B3280}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F5F5F8; font-family: 'IBM Plex Sans KR', sans-serif; color: #191B2A; overflow: hidden">
+<div style="background: #171D3F; color: #FFFFFF; padding: 20px 18px 16px; display: flex; justify-content: space-between; align-items: center">
+<div><div style="font-size: 12px; color: #C3C8E8">11월 27일 금 · ○학년 ○반</div><h1 style="margin: 2px 0 0; font-size: 20px">오늘 우리 반</h1></div>
+<button type="button" onClick="{{toggleHide}}" style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #343D72; background: transparent; color: #FFFFFF; font-size: 13px">{{hideLabel}}</button>
+</div>
+<div style="flex: 1 1 auto; overflow-y: auto; padding: 16px 16px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; gap: 8px; overflow-x: auto">
+<a href="Submissions.dc.html" style="flex: none; min-height: 40px; padding: 0 12px; border-radius: 8px; background: #FDF3E7; color: #8A3A07; font-size: 13px; font-weight: 500; text-decoration: none; display: flex; align-items: center">동의서 미제출 5명</a>
+<a href="Calendar.dc.html" style="flex: none; min-height: 40px; padding: 0 12px; border-radius: 8px; background: #FDEBDA; color: #7A3410; font-size: 13px; font-weight: 500; text-decoration: none; display: flex; align-items: center">체험학습 D-5</a>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<a href="Submissions.dc.html" style="min-height: 72px; border-radius: 12px; background: #FFFFFF; border: 1px solid #DFE1EA; color: #191B2A; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A43A6" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>제출 체크</a>
+<a href="Picker.dc.html" style="min-height: 72px; border-radius: 12px; background: #FFFFFF; border: 1px solid #DFE1EA; color: #191B2A; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A43A6" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>발표자 뽑기</a>
+<a href="Roles.dc.html" style="min-height: 72px; border-radius: 12px; background: #FFFFFF; border: 1px solid #DFE1EA; color: #191B2A; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A43A6" stroke-width="2" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>1인 1역</a>
+</div>
+<section style="background: #FFFFFF; border: 1px solid #DFE1EA; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 15px">학생 알림판</h2>
+<div style="font-size: 14px; line-height: 1.5; padding: 10px; border-radius: 8px; background: #F5F5F8">5교시 체육은 강당에서 해요.</div>
+<div style="display: flex; gap: 6px"><label style="flex: 1 1 auto; display: flex"><span style="position: absolute; left: -9999px">새 공지</span><input type="text" placeholder="새 공지" style="width: 100%; min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid #CBCEDB; font-family: inherit; font-size: 14px"></label><button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 0; background: #3A43A6; color: #FFFFFF; font-size: 14px; font-weight: 600">올리기</button></div>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #DFE1EA; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-size: 15px">관찰 기록 없는 학생</h2>
+<div style="font-size: 14px; color: #40445A; line-height: 1.5">{{noObs}}</div>
+</section>
+</div>
+<nav aria-label="교사 메뉴" style="flex: none; height: 68px; background: #FFFFFF; border-top: 1px solid #DFE1EA; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center">
+<a href="TeacherMobile.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #3A43A6; font-size: 11px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>홈</a>
+<a href="Calendar.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #5E6275; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>달력</a>
+<button type="button" onClick="{{openMemo}}" aria-label="빠른 관찰 메모" style="justify-self: center; width: 56px; height: 56px; border-radius: 50%; border: 0; background: #F4A261; color: #2A1A00; display: flex; align-items: center; justify-content: center; margin-top: -24px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<a href="Records.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #5E6275; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M8 12h8M8 16h5"/></svg>누가기록</a>
+<a href="Settings.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #5E6275; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>더보기</a>
+</nav>
+<sc-if value="{{memoOpen}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; inset: 0; background: rgba(23, 29, 63, 0.45); display: flex; align-items: flex-end">
+<div style="width: 100%; background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 20px 18px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 17px">빠른 관찰 메모</h2><button type="button" onClick="{{closeMemo}}" aria-label="닫기" style="width: 44px; height: 44px; border-radius: 8px; border: 1px solid #CBCEDB; background: #FFFFFF; color: #191B2A; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div style="font-size: 13px; color: #5E6275">학생 번호를 누르세요</div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{nums}}" as="n" hint-placeholder-count="24">
+<button type="button" onClick="{{n.pick}}" style="{{n.style}}">{{n.no}}</button>
+</sc-for>
+</div>
+<div style="display: flex; gap: 6px"><span style="padding: 8px 12px; border-radius: 999px; background: #ECEDFB; color: #2B3280; font-size: 13px; font-weight: 600">칭찬</span><span style="padding: 8px 12px; border-radius: 999px; background: #F5F5F8; color: #40445A; font-size: 13px">관찰</span><span style="padding: 8px 12px; border-radius: 999px; background: #F5F5F8; color: #40445A; font-size: 13px">살펴보기</span></div>
+<label style="display: flex"><span style="position: absolute; left: -9999px">메모 내용</span><input type="text" placeholder="한 줄로 적거나 음성 입력" style="width: 100%; min-height: 48px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBCEDB; font-family: inherit; font-size: 15px"></label>
+<button type="button" onClick="{{closeMemo}}" style="min-height: 48px; border-radius: 10px; border: 0; background: #3A43A6; color: #FFFFFF; font-size: 16px; font-weight: 600">기록하기</button>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { hidden: false, memo: true, picked: 3 }; }
+  renderVals() {
+    const h = this.state.hidden;
+    const m = (s) => (h ? '●●●' : s);
+    const nums = [];
+    for (let i = 1; i <= 24; i++) {
+      const on = this.state.picked === i;
+      nums.push({ no: i, pick: () => this.setState({ picked: i }), style: 'min-height: 40px; border-radius: 8px; font-size: 15px; font-weight: 600; ' + (on ? 'border: 0; background: #3A43A6; color: #FFFFFF' : 'border: 1px solid #DFE1EA; background: #FFFFFF; color: #191B2A') });
+    }
+    return {
+      toggleHide: () => this.setState({ hidden: !h }),
+      hideLabel: h ? '이름 보이기' : '이름 가리기',
+      noObs: [m('최지호'), m('한예린'), m('신은우'), m('황준서'), m('문가은')].join(', '),
+      memoOpen: this.state.memo,
+      openMemo: () => this.setState({ memo: true }),
+      closeMemo: () => this.setState({ memo: false }),
+      nums
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>학생 홈 저학년용</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'IBM Plex Sans KR',sans-serif;background:#F5F5F8;color:#191B2A}
+a{color:#3A43A6}a:hover{color:#2B3280}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 24px 18px; display: flex; flex-direction: column; gap: 16px; background: #F5F5F8; font-family: 'IBM Plex Sans KR', sans-serif; color: #191B2A">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<h1 style="margin: 0; font-size: 28px">서연아, 안녕!</h1>
+<a href="StudentHome.dc.html" style="font-size: 13px; text-decoration: none; min-height: 44px; display: flex; align-items: center">고학년 화면</a>
+</div>
+<section style="background: #3A43A6; color: #FFFFFF; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 18px; color: #DCDFFA">선생님 알림</h2>
+<div style="font-size: 22px; font-weight: 600; line-height: 1.45">5교시 체육은 강당에서 해요.</div>
+<button type="button" onClick="{{speak}}" style="min-height: 52px; border-radius: 12px; border: 0; background: #F4A261; color: #2A1A00; font-family: inherit; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>{{speakLabel}}</button>
+</section>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: 1 1 auto">
+<button type="button" onClick="{{markDone}}" style="{{roleStyle}}"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16l-1.5 13h-13z"/><path d="M9 7V4h6v3"/></svg><span style="font-size: 15px">내 역할</span><span style="font-size: 20px; font-weight: 700">분리수거</span><span style="font-size: 15px; font-weight: 600">{{roleLabel}}</span></button>
+<div style="background: #FFFFFF; border: 2px solid #DFE1EA; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="1.8" aria-hidden="true"><path d="M3 12h18a9 9 0 0 1-18 0z"/><path d="M8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4"/></svg><span style="font-size: 15px; color: #5E6275">오늘 급식</span><span style="font-size: 17px; font-weight: 700; line-height: 1.4">닭갈비, 된장찌개, 귤</span></div>
+<div style="background: #FFFFFF; border: 2px solid #DFE1EA; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#3A43A6" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span style="font-size: 15px; color: #5E6275">다음 시간</span><span style="font-size: 20px; font-weight: 700">수학</span></div>
+<div style="background: #FFFFFF; border: 2px solid #DFE1EA; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#3A43A6" stroke-width="1.8" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg><span style="font-size: 15px; color: #5E6275">내일 준비물</span><span style="font-size: 17px; font-weight: 700; line-height: 1.4">색연필, 풀, 가위</span></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { done: false, spoke: false }; }
+  renderVals() {
+    const d = this.state.done;
+    return {
+      speak: () => this.setState({ spoke: true }),
+      speakLabel: this.state.spoke ? '다시 듣기' : '소리로 듣기',
+      markDone: () => this.setState({ done: !d }),
+      roleLabel: d ? '오늘 했어요!' : '눌러서 완료',
+      roleStyle: 'border-radius: 18px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-family: inherit; cursor: pointer; ' + (d ? 'border: 2px solid #F4A261; background: #FDEBDA; color: #7A3410' : 'border: 2px solid #C5C9F0; background: #ECEDFB; color: #2B3280')
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>과제·준비물 제출 체크</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'IBM Plex Sans KR',sans-serif;background:#F5F5F8;color:#191B2A}
+a{color:#3A43A6}a:hover{color:#2B3280}
+button{font-family:inherit;cursor:pointer}
+@media (max-width: 700px){nav[aria-label="주 메뉴"]{flex-direction:row!important;flex-wrap:nowrap!important;overflow-x:auto;padding:10px!important}nav[aria-label="주 메뉴"] a{white-space:nowrap}nav[aria-label="주 메뉴"]>div{display:none}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; font-family: 'IBM Plex Sans KR', sans-serif; color: #191B2A; background: #F5F5F8">
+<nav aria-label="주 메뉴" style="flex: 1 1 220px; max-width: 100%; background: #171D3F; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<div style="padding: 4px 12px 20px; color: #FFFFFF; font-weight: 700; font-size: 19px">담임 도우미<span style="display: block; font-size: 13px; font-weight: 400; color: #C3C8E8; margin-top: 4px">○학년 ○반 · ○○○ 선생님</span></div>
+<a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">홈</a>
+<a href="Calendar.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">학급 달력</a>
+<a href="Submissions.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; background: #2C3570; color: #FFFFFF; font-weight: 600; text-decoration: none; font-size: 15px">과제·준비물 체크</a>
+<a href="Roles.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">1인 1역</a>
+<a href="Picker.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">발표자 뽑기</a>
+<a href="Records.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">관찰 누가기록</a>
+<a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">기능 설정</a>
+<div style="height: 1px; background: #343D72; margin: 12px 0"></div>
+<a href="StudentHome.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #DDE0F3; text-decoration: none; font-size: 15px">학생 화면 미리보기</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700">과제·준비물 체크</h1>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" onClick="{{toggleHide}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #CBCEDB; background: #FFFFFF; color: #191B2A; font-size: 15px; font-weight: 500">{{hideLabel}}</button>
+<button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: #3A43A6; color: #FFFFFF; font-size: 15px; font-weight: 600">새 항목 추가</button>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 10px">
+<button type="button" style="text-align: left; padding: 16px; border-radius: 12px; border: 2px solid #3A43A6; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px; color: #191B2A"><span style="font-size: 13px; color: #5E6275">과제 · 마감 11/30 월</span><span style="font-size: 16px; font-weight: 600">독서록 3권</span><span style="font-size: 14px; color: #2B3280">{{doneCount}} / 24 제출</span></button>
+<button type="button" style="text-align: left; padding: 16px; border-radius: 12px; border: 1px solid #DFE1EA; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px; color: #191B2A"><span style="font-size: 13px; color: #5E6275">가정통신문 회신 · 마감 12/1 화</span><span style="font-size: 16px; font-weight: 600">현장체험학습 동의서</span><span style="font-size: 14px; color: #2B3280">19 / 24 제출</span></button>
+<button type="button" style="text-align: left; padding: 16px; border-radius: 12px; border: 1px solid #DFE1EA; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px; color: #191B2A"><span style="font-size: 13px; color: #5E6275">준비물 · 11/27 금</span><span style="font-size: 16px; font-weight: 600">미술 준비물 (색연필, 풀)</span><span style="font-size: 14px; color: #2B3280">24 / 24 완료</span></button>
+</div>
+<section style="flex: 3 1 480px; min-width: 0; background: #FFFFFF; border: 1px solid #DFE1EA; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px">
+<div><h2 style="margin: 0; font-size: 18px">독서록 3권</h2><p style="margin: 4px 0 0; font-size: 14px; color: #5E6275">이름을 누르면 제출로 바뀌어요</p></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<button type="button" onClick="{{allDone}}" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #CBCEDB; background: #FFFFFF; color: #191B2A; font-size: 14px">모두 제출</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #CBCEDB; background: #FFFFFF; color: #191B2A; font-size: 14px">미제출 학생에게만 알림</button>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px">
+<sc-for list="{{students}}" as="s" hint-placeholder-count="24">
+<button type="button" onClick="{{s.toggle}}" aria-pressed="{{s.done}}" style="{{s.style}}"><span style="font-size: 12px; opacity: 0.8">{{s.no}}번</span><span style="font-size: 15px; font-weight: 600">{{s.name}}</span><span style="font-size: 12px">{{s.label}}</span></button>
+</sc-for>
+</div>
+<div style="padding: 12px 14px; border-radius: 8px; background: #FDF3E7; color: #8A3A07; font-size: 14px">미제출 {{missingCount}}명: {{missingNames}}</div>
+<p style="margin: 0; font-size: 13px; color: #5E6275">학생 화면에는 자기 제출 상태만 보여요. 누가 안 냈는지는 친구들에게 보이지 않아요. 지난 항목은 마감 2주 뒤 자동으로 보관함으로 옮겨져요.</p>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { missing: { 4: true, 8: true }, hidden: false };
+  }
+  renderVals() {
+    const names = ['김하늘','이도윤','박서연','최지호','정유나','강민준','조서아','윤하준','장지우','임시우','한예린','오주원','서지안','신은우','권다은','황준서','안수아','송건우','류채원','전태윤','홍소율','고현우','문가은','배시후'];
+    const miss = this.state.missing;
+    const hid = this.state.hidden;
+    const base = 'min-height: 72px; padding: 8px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-family: inherit; ';
+    const students = names.map((n, i) => {
+      const no = i + 1;
+      const done = !miss[no];
+      return {
+        no, name: hid ? '●●●' : n, done: done ? 'true' : 'false',
+        label: done ? '제출' : '미제출',
+        style: base + (done ? 'border: 1px solid #C5C9F0; background: #ECEDFB; color: #2B3280' : 'border: 1px solid #F0C9A0; background: #FDF3E7; color: #8A3A07'),
+        toggle: () => this.setState({ missing: Object.assign({}, miss, { [no]: done }) })
+      };
+    });
+    const missing = students.filter((s) => s.done === 'false');
+    return {
+      students,
+      doneCount: 24 - missing.length,
+      missingCount: missing.length,
+      missingNames: missing.length ? missing.map((s) => s.name).join(', ') : '없음',
+      allDone: () => this.setState({ missing: {} }),
+      toggleHide: () => this.setState({ hidden: !hid }),
+      hideLabel: hid ? '이름 보이기' : '이름 가리기'
+    };
+  }
+}
+</script>
+</body>
+</html>

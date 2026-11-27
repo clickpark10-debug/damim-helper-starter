@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>발표자 뽑기</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'IBM Plex Sans KR',sans-serif;background:#171D3F;color:#FFFFFF}
+a{color:#C9CDF5}a:hover{color:#FFFFFF}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 28px 40px 40px; background: #171D3F; color: #FFFFFF; font-family: 'IBM Plex Sans KR', sans-serif; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+<a href="Main.dc.html" style="font-size: 15px; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px">← 홈으로</a>
+<div style="font-size: 15px; color: #C3C8E8">TV 화면용 · 뽑힌 친구는 다시 나오지 않아요 · 발표 횟수는 학생 카드에 자동으로 쌓여요</div>
+</div>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 24px 0">
+<div style="font-size: 20px; color: #C3C8E8">{{caption}}</div>
+<div style="font-size: 120px; font-weight: 700; line-height: 1; letter-spacing: 0.02em">{{current}}</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center">
+<button type="button" onClick="{{pick}}" style="min-height: 64px; padding: 0 40px; border-radius: 12px; border: 0; background: #F4A261; color: #2A1A00; font-size: 22px; font-weight: 700">뽑기</button>
+<button type="button" onClick="{{reset}}" style="min-height: 64px; padding: 0 28px; border-radius: 12px; border: 1px solid #5A63A8; background: transparent; color: #FFFFFF; font-size: 18px">처음부터</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; color: #C3C8E8">뽑힌 친구 {{pickedCount}}명 · 남은 친구 {{leftCount}}명</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; min-height: 40px">
+<sc-for list="{{picked}}" as="p" hint-placeholder-count="3">
+<span style="padding: 8px 14px; border-radius: 999px; background: #2C3570; font-size: 15px">{{p}}</span>
+</sc-for>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":760}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { picked: ['정유나', '고현우'] }; }
+  renderVals() {
+    const names = ['김하늘','이도윤','박서연','최지호','정유나','강민준','조서아','윤하준','장지우','임시우','한예린','오주원','서지안','신은우','권다은','황준서','안수아','송건우','류채원','전태윤','홍소율','고현우','문가은','배시후'];
+    const picked = this.state.picked;
+    const left = names.filter((n) => picked.indexOf(n) < 0);
+    return {
+      caption: left.length ? '이번 발표는' : '모두 한 번씩 발표했어요',
+      current: picked.length ? picked[picked.length - 1] : '?',
+      picked,
+      pickedCount: picked.length,
+      leftCount: left.length,
+      pick: () => { if (left.length) this.setState({ picked: picked.concat([left[Math.floor(Math.random() * left.length)]]) }); },
+      reset: () => this.setState({ picked: [] })
+    };
+  }
+}
+</script>
+</body>
+</html>
