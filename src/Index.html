@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <div id="app"><div class="loading">불러오는 중이에요…</div></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script>var PREVIEW_STUDENT = <?= previewStudent ?> === 'true';</script>
+  <?!= include('App'); ?>
+</body>
+</html>

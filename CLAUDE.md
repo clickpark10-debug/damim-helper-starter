@@ -87,19 +87,27 @@
 - 교사 화면은 PC와 휴대폰을 반반 쓴다. 넓은 화면은 왼쪽 메뉴, 좁은 화면은 아래 탭 메뉴.
 - 이모지 대신 선 아이콘(SVG)을 쓴다.
 
-## 코드 구조 (권장)
+## 코드 구조
+
+Apps Script 편집기에 손으로 붙여넣을 수 있게 `src/` 안에 폴더 없이 둔다. 설치 방법은 `docs/install-guide.md`.
 
 ```
 src/
-  appsscript.json
-  Code.gs          # doGet, 화면 라우팅
-  auth.gs          # 로그인 사용자 확인, 역할, 권한 검사
-  db.gs            # 시트 읽기/쓰기 공통 함수, 캐시, 잠금
-  setup.gs         # DB 파일 3개와 탭, 머리글 자동 생성 (처음 한 번)
-  modules/         # notices.gs, events.gs, tasks.gs, roles.gs, talks.gs, observations.gs, neis.gs, settings.gs
-  html/            # 화면 템플릿 (teacher_*.html, student_*.html), 공통 css.html, js.html
-docs/              # 설계 문서 (수정할 때는 사용자와 먼저 상의)
+  appsscript.json  # 시간대, 권한, 웹앱 설정
+  Code.gs          # doGet, include, getBoot (화면 첫 정보)
+  auth.gs          # whoAmI_, requireTeacher_, requireHomeroom_
+  db.gs            # readTable_, appendRecord_, updateRecord_, withLock_
+  schema.gs        # 탭과 열 목록 (docs/data-structure.md 와 같게 유지)
+  setup.gs         # setupAll: 시트 3개 자동 생성 (처음 한 번)
+  settings.gs      # 기능 켜고 끄기, 이름 가리기, 학생 명단
+  Index.html       # 화면 틀
+  Styles.html      # 디자인 (색, 글꼴, 휴대폰 화면)
+  App.html         # 화면 그리기 (교사/학생 화면, 메뉴)
 ```
+
+- 새 기능은 `src/<기능>.gs` 서버 파일 하나와 `App.html` 의 화면 함수로 만든다. 서버 함수 이름 끝에 `_` 가 붙은 것은 내부용(브라우저에서 못 부름)이다.
+- 파일을 새로 만들면 `docs/install-guide.md` 의 파일 표에도 추가한다.
+- 1단계 뼈대(명령 0~4번)는 이미 만들어져 있다. 다음 작업은 `docs/prompts.md` 의 5번(학생 알림판)부터.
 
 ## 작업할 때 지킬 것
 
