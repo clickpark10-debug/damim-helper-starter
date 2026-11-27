@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+  :root {
+    --nav: #171D3F; --nav-on: #2C3570; --nav-line: #343D72; --nav-text: #DDE0F3; --nav-sub: #C3C8E8;
+    --main: #3A43A6; --main-dark: #2B3280; --main-soft: #ECEDFB; --main-line: #C5C9F0;
+    --apricot: #F4A261; --apricot-soft: #FDEBDA; --apricot-text: #7A3410;
+    --warn: #8A3A07; --warn-soft: #FDF3E7;
+    --bg: #F5F5F8; --card: #FFFFFF; --line: #DFE1EA; --ink: #191B2A; --sub: #5E6275; --muted: #EEEFF4;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 'IBM Plex Sans KR', system-ui, sans-serif; }
+  button, input, select, textarea { font: inherit; }
+  a { color: var(--main); }
+  .loading { padding: 48px; text-align: center; color: var(--sub); }
+
+  /* 교사 화면 틀 */
+  .shell { display: flex; min-height: 100vh; }
+  .side { width: 232px; flex: none; background: var(--nav); padding: 24px 14px; display: flex; flex-direction: column; gap: 4px; }
+  .brand { color: #fff; font-weight: 700; font-size: 19px; padding: 4px 12px 20px; }
+  .brand small { display: block; font-size: 13px; font-weight: 400; color: var(--nav-sub); margin-top: 4px; }
+  .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--nav-text); text-align: left; cursor: pointer; text-decoration: none; font-size: 15px; }
+  .nav-btn:hover { background: rgba(255,255,255,0.06); }
+  .nav-btn.on { background: var(--nav-on); color: #fff; font-weight: 600; }
+  .nav-line { height: 1px; background: var(--nav-line); margin: 12px 0; }
+  .content { flex: 1; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 20px; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .top .date { font-size: 14px; color: var(--sub); }
+  h1 { margin: 2px 0 0; font-size: 26px; line-height: 1.25; }
+  h2 { margin: 0; font-size: 17px; }
+  .tabbar { display: none; }
+
+  /* 공통 부품 */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+  .card.dashed { border: 2px dashed #BCC0D2; background: #FAFAFC; }
+  .muted { color: var(--sub); font-size: 14px; margin: 0; }
+  .pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12px; background: var(--muted); color: #40445A; }
+  .pill.soon { background: var(--main-soft); color: var(--main-dark); }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: var(--main); color: #fff; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+  .btn.ghost { background: #fff; color: var(--ink); border: 1px solid #CBCEDB; font-weight: 500; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn:focus-visible, .nav-btn:focus-visible, .switch:focus-visible, .tab:focus-visible { outline: 3px solid var(--apricot); outline-offset: 2px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--muted); }
+  .row:first-of-type { border-top: 0; }
+  .switch { flex: none; width: 52px; height: 30px; border-radius: 999px; border: 0; padding: 3px; display: flex; align-items: center; background: #BCC0D2; cursor: pointer; }
+  .switch span { width: 24px; height: 24px; border-radius: 50%; background: #fff; }
+  .switch[aria-pressed="true"] { background: var(--main); justify-content: flex-end; }
+  select, input[type=text], textarea { min-height: 44px; padding: 8px 12px; border-radius: 8px; border: 1px solid #CBCEDB; background: #fff; color: var(--ink); }
+  textarea { min-height: 120px; width: 100%; resize: vertical; }
+  .names { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .name { padding: 10px; border-radius: 10px; background: var(--bg); font-size: 14px; }
+  .name b { display: block; font-size: 12px; color: var(--sub); font-weight: 500; }
+  .error { padding: 16px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
+  .banner { padding: 10px 14px; border-radius: 8px; background: var(--apricot-soft); color: var(--apricot-text); font-size: 14px; }
+  #toast { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9; }
+  #toast.show { opacity: 1; }
+
+  /* 학생 화면 */
+  .student { max-width: 560px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+  .student .content { padding: 24px 18px 96px; gap: 14px; }
+  .notice { background: var(--main); color: #fff; border-radius: 14px; padding: 16px; }
+  .notice h2 { color: #DCDFFA; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .student-tabs { position: fixed; left: 0; right: 0; bottom: 0; height: 68px; background: #fff; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tab { border: 0; background: transparent; color: var(--sub); font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; }
+  .tab.on { color: var(--main); font-weight: 600; }
+  body.lower { font-size: 18px; }
+  body.lower h1 { font-size: 30px; }
+  body.lower .notice { font-size: 22px; font-weight: 600; }
+
+  /* 휴대폰 화면 */
+  @media (max-width: 760px) {
+    .side { display: none; }
+    .content { padding: 20px 16px 96px; }
+    .tabbar { display: grid; position: fixed; left: 0; right: 0; bottom: 0; height: 68px; background: #fff; border-top: 1px solid var(--line); grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; z-index: 5; }
+    .tab.plus { justify-self: center; width: 56px; height: 56px; margin-top: -24px; border-radius: 50%; background: var(--apricot); color: #2A1A00; }
+  }
+</style>
+
+</head>
+<body>
+  <div id="app"><div class="loading">불러오는 중이에요…</div></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script>var PREVIEW_STUDENT = <?= previewStudent ?> === 'true';</script>
+  <script>
+/* 담임 도우미 - 화면 그리기 (브라우저에서 실행돼요) */
+(function () {
+  var S = { boot: null, view: 'home', students: null };
+
+  // 아직 만들지 않은 기능은 docs/prompts.md 의 몇 번 명령에서 만드는지 보여줘요.
+  var STEP = { board: 5, calendar: 6, submit: 7, roles: 8, picker: 9, records: 10, timetable: 12, links: 14 };
+
+  var ICON = {
+    home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    submit: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
+    roles: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+    picker: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    records: '<path d="M4 4h12l4 4v12H4z"/><path d="M8 12h8M8 16h5"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+    link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>'
+  };
+
+  /* ---------- 도우미 함수 ---------- */
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === 'class') el.className = v;
+      else if (k.indexOf('on') === 0) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    });
+    for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+  function add(el, c) {
+    if (c === null || c === undefined || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { add(el, x); }); return; }
+    el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+  function icon(name, size) {
+    var s = document.createElement('span');
+    s.innerHTML = '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' + ICON[name] + '</svg>';
+    s.style.display = 'inline-flex';
+    return s;
+  }
+  function run(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+  function errMsg(e) { return (e && e.message) ? e.message : String(e); }
+  function nm(name) { return S.boot && S.boot.hideNames ? '●●●' : name; }
+  function mod(id) { return (S.boot.modules || []).filter(function (m) { return m.id === id && m.on; }).length > 0; }
+  function mount(node) { var app = document.getElementById('app'); app.innerHTML = ''; app.appendChild(node); }
+  function dateLabel(iso) {
+    var d = new Date(iso + 'T00:00:00');
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + '일월화수목금토'[d.getDay()] + '요일';
+  }
+
+  /* ---------- 시작 ---------- */
+  run('getBoot', PREVIEW_STUDENT).then(function (boot) {
+    S.boot = boot;
+    var start = (location.hash || '').replace('#', '');
+    if (start) S.view = start;
+    render();
+  }).catch(function (e) {
+    mount(h('div', { class: 'content' }, h('div', { class: 'error' }, '앱을 여는 중에 문제가 생겼어요: ' + errMsg(e))));
+  });
+
+  function go(view) {
+    S.view = view;
+    try { history.replaceState(null, '', '#' + view); } catch (e) {}
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function render() {
+    var b = S.boot;
+    if (b.role === 'unknown') return mount(unknownView());
+    if (b.role === 'student') return mount(studentShell());
+    return mount(teacherShell());
+  }
+
+  function unknownView() {
+    return h('div', { class: 'content', style: 'max-width:520px;margin:40px auto' },
+      h('div', { class: 'card' },
+        h('h1', null, '등록되지 않은 계정이에요'),
+        h('p', { class: 'muted' }, (S.boot.email || '로그인 정보 없음') + ' 계정은 아직 담임 도우미에 등록되어 있지 않아요.'),
+        h('p', { class: 'muted' }, '학생이라면 담임 선생님께, 선생님이라면 관리자에게 등록을 요청해 주세요.')));
+  }
+
+  /* ---------- 교사 화면 ---------- */
+  var TEACHER_MENU = [
+    { id: 'home', name: '홈', icon: 'home' },
+    { id: 'calendar', name: '학급 달력', icon: 'calendar', mod: 'calendar' },
+    { id: 'submit', name: '과제·준비물 체크', icon: 'submit', mod: 'submit' },
+    { id: 'roles', name: '1인 1역', icon: 'roles', mod: 'roles' },
+    { id: 'picker', name: '발표자 뽑기', icon: 'picker', mod: 'picker' },
+    { id: 'records', name: '관찰 누가기록', icon: 'records', mod: 'records' },
+    { id: 'settings', name: '기능 설정', icon: 'settings' }
+  ];
+
+  function teacherShell() {
+    var b = S.boot;
+    var items = TEACHER_MENU.filter(function (m) { return !m.mod || mod(m.mod); });
+    var side = h('nav', { class: 'side', 'aria-label': '주 메뉴' },
+      h('div', { class: 'brand' }, b.appName, h('small', null, (b.classLabel || '담임 학급 없음') + ' · ' + b.teacher.name)),
+      items.map(function (m) {
+        return h('button', { type: 'button', class: 'nav-btn' + (S.view === m.id ? ' on' : ''), onclick: function () { go(m.id); } }, icon(m.icon), m.name);
+      }),
+      h('div', { class: 'nav-line' }),
+      linkButtons('nav-btn'),
+      h('a', { class: 'nav-btn', href: b.appUrl + '?view=student', target: '_blank', rel: 'noopener' }, icon('picker'), '학생 화면 미리보기'));
+
+    var tabs = h('nav', { class: 'tabbar', 'aria-label': '아래 메뉴' },
+      tabBtn('home', '홈', 'home'),
+      mod('calendar') ? tabBtn('calendar', '달력', 'calendar') : tabBtn('submit', '체크', 'submit'),
+      h('button', { type: 'button', class: 'tab plus', 'aria-label': '빠른 관찰 메모', onclick: function () { mod('records') ? go('records') : toast('관찰 누가기록을 켜 주세요'); } }, icon('plus', 26)),
+      tabBtn('records', '누가기록', 'records'),
+      tabBtn('settings', '설정', 'more'));
+
+    return h('div', { class: 'shell' }, side, h('main', { class: 'content' }, topBar(), teacherView()), tabs);
+  }
+
+  function tabBtn(view, label, ic) {
+    return h('button', { type: 'button', class: 'tab' + (S.view === view ? ' on' : ''), onclick: function () { go(view); } }, icon(ic, 22), label);
+  }
+
+  function linkButtons(cls) {
+    var b = S.boot;
+    if (!mod('links')) return null;
+    var out = [];
+    if (b.links.math) out.push(h('a', { class: cls, href: b.links.math, target: '_blank', rel: 'noopener' }, icon('link'), '수학 코스웨어'));
+    if (b.links.geulbom) out.push(h('a', { class: cls, href: b.links.geulbom, target: '_blank', rel: 'noopener' }, icon('link'), '글봄'));
+    return out;
+  }
+
+  function topBar() {
+    var b = S.boot;
+    var hideBtn = h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+      var next = !b.hideNames;
+      hideBtn.disabled = true;
+      run('setHideNames', next).then(function (v) { b.hideNames = v; render(); toast(v ? '학생 이름을 가렸어요' : '학생 이름을 다시 보여요'); })
+        .catch(function (e) { hideBtn.disabled = false; toast(errMsg(e)); });
+    } }, b.hideNames ? '이름 보이기' : '이름 가리기');
+    return h('div', { class: 'top' },
+      h('div', null, h('div', { class: 'date' }, dateLabel(b.today)), h('h1', null, titleOf(S.view))),
+      hideBtn);
+  }
+
+  function titleOf(view) {
+    var m = TEACHER_MENU.filter(function (x) { return x.id === view; })[0];
+    return view === 'home' ? '오늘 우리 반' : (m ? m.name : '오늘 우리 반');
+  }
+
+  function teacherView() {
+    if (!S.boot.hasClass) return h('div', { class: 'card' }, h('h2', null, '담임 학급이 아직 없어요'), h('p', { class: 'muted' }, '공통 DB의 teachers 탭에서 classId 를 확인해 주세요.'));
+    if (S.view === 'home') return homeView();
+    if (S.view === 'settings') return settingsView();
+    var m = TEACHER_MENU.filter(function (x) { return x.id === S.view; })[0];
+    if (!m || (m.mod && !mod(m.mod))) { S.view = 'home'; return homeView(); }
+    return soonCard(m.name, m.mod);
+  }
+
+  function soonCard(name, modId) {
+    return h('div', { class: 'card dashed' },
+      h('h2', null, name),
+      h('p', { class: 'muted' }, '이 화면은 다음 단계에서 만들어요.'),
+      h('span', { class: 'pill soon', style: 'align-self:flex-start' }, 'docs/prompts.md 의 ' + STEP[modId] + '번 명령'));
+  }
+
+  function homeView() {
+    var cards = [];
+    cards.push(h('div', { class: 'card' },
+      h('h2', null, '시작 안내'),
+      h('p', { class: 'muted' }, '1. 기능 설정에서 학생 명단을 넣어요. (테스트 학생 5명 넣기 버튼도 있어요)'),
+      h('p', { class: 'muted' }, '2. 쓰지 않을 기능은 꺼 두면 메뉴에서 사라져요.'),
+      h('p', { class: 'muted' }, '3. 왼쪽 아래 "학생 화면 미리보기"로 학생이 보는 화면을 확인해요.'),
+      h('button', { type: 'button', class: 'btn', style: 'align-self:flex-start', onclick: function () { go('settings'); } }, '기능 설정으로 가기')));
+    [['board', '학생 알림판'], ['calendar', '이번 주 일정'], ['submit', '과제·준비물 제출'], ['roles', '이번 주 1인 1역'], ['records', '관찰 기록 현황']].forEach(function (c) {
+      if (mod(c[0])) cards.push(soonCard(c[1], c[0]));
+    });
+    cards.push(h('div', { class: 'card dashed' }, h('h2', null, '마음 날씨 · 교우관계'), h('p', { class: 'muted' }, '2단계에서 이 자리에 들어와요.')));
+    return h('div', { class: 'grid' }, cards);
+  }
+
+  /* ---------- 기능 설정 ---------- */
+  function settingsView() {
+    var b = S.boot;
+    var wrap = h('div', { class: 'grid', style: 'align-items:start' });
+
+    var modCard = h('section', { class: 'card' }, h('h2', null, '학급 기능'), h('p', { class: 'muted' }, '켠 기능만 메뉴와 학생 화면에 나타나요.'));
+    b.modules.forEach(function (m) {
+      var sw = h('button', { type: 'button', class: 'switch', 'aria-pressed': m.on ? 'true' : 'false', 'aria-label': m.name + (m.on ? ' 끄기' : ' 켜기'), onclick: function () {
+        sw.disabled = true;
+        run('setModule', m.id, !m.on).then(function (list) { b.modules = list; render(); toast(m.name + (m.on ? ' 껐어요' : ' 켰어요')); })
+          .catch(function (e) { sw.disabled = false; toast(errMsg(e)); });
+      } }, h('span'));
+      modCard.appendChild(h('div', { class: 'row' }, h('div', null, h('div', { style: 'font-weight:500' }, m.name), h('div', { class: 'muted' }, m.desc)), sw));
+    });
+
+    var modeSel = h('select', { 'aria-label': '학생 화면 모드', onchange: function () {
+      run('setStudentMode', modeSel.value).then(function (v) { b.studentMode = v; toast('학생 화면 모드를 바꿨어요'); }).catch(function (e) { toast(errMsg(e)); });
+    } }, h('option', { value: 'upper' }, '중·고학년용'), h('option', { value: 'lower' }, '저학년용 (큰 글씨, 소리로 듣기)'));
+    modeSel.value = b.studentMode;
+
+    var listBox = h('div', { class: 'names' }, h('p', { class: 'muted' }, '불러오는 중이에요…'));
+    var count = h('span', { class: 'muted' }, '');
+    function showStudents(list) {
+      S.students = list;
+      listBox.innerHTML = '';
+      count.textContent = list.length + '명';
+      if (!list.length) listBox.appendChild(h('p', { class: 'muted' }, '아직 등록된 학생이 없어요.'));
+      list.forEach(function (s) { listBox.appendChild(h('div', { class: 'name' }, h('b', null, s.number + '번'), nm(s.name))); });
+    }
+    run('getStudents').then(showStudents).catch(function (e) { listBox.innerHTML = ''; listBox.appendChild(h('div', { class: 'error' }, errMsg(e))); });
+
+    var paste = h('textarea', { placeholder: '나이스 명렬표에서 번호, 이름, (이메일) 열을 복사해 붙여넣으세요.\n예) 1  김하늘  student1@학교도메인', 'aria-label': '학생 명단 붙여넣기' });
+    var addBtn = h('button', { type: 'button', class: 'btn', onclick: function () {
+      addBtn.disabled = true;
+      run('pasteStudents', paste.value).then(function (r) { addBtn.disabled = false; paste.value = ''; showStudents(r.students); toast(r.added + '명 등록했어요' + (r.skipped ? ' (' + r.skipped + '줄은 건너뜀)' : '')); })
+        .catch(function (e) { addBtn.disabled = false; toast(errMsg(e)); });
+    } }, '명단 등록');
+    var testBtn = h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+      testBtn.disabled = true;
+      run('addTestStudents').then(function (r) { testBtn.disabled = false; showStudents(r.students); toast('테스트 학생 ' + r.added + '명을 넣었어요'); })
+        .catch(function (e) { testBtn.disabled = false; toast(errMsg(e)); });
+    } }, '테스트 학생 5명 넣기');
+
+    var classCard = h('section', { class: 'card' },
+      h('h2', null, '우리 반 정보'),
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, '학급'), h('span', null, b.classLabel)),
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, '학생 화면'), modeSel),
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, '학생 명단'), count),
+      listBox,
+      paste,
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, addBtn, testBtn),
+      h('p', { class: 'muted' }, '테스트 학생은 번호가 91~95번이에요. 나중에 학급 DB의 students 탭에서 지우면 돼요.'));
+
+    var linkCard = h('section', { class: 'card' },
+      h('h2', null, '연결한 앱 주소'),
+      h('p', { class: 'muted' }, '수학 코스웨어와 글봄 주소는 공통 DB의 settings 탭에서 mathUrl, geulbomUrl 칸에 넣으면 메뉴에 나타나요.'),
+      h('p', { class: 'muted' }, '수학 코스웨어: ' + (b.links.math || '아직 없음')),
+      h('p', { class: 'muted' }, '글봄: ' + (b.links.geulbom || '아직 없음')));
+
+    wrap.appendChild(modCard);
+    wrap.appendChild(h('div', { style: 'display:flex;flex-direction:column;gap:16px' }, classCard, linkCard));
+    return wrap;
+  }
+
+  /* ---------- 학생 화면 ---------- */
+  var STUDENT_TABS = [
+    { id: 'home', name: '홈', icon: 'home' },
+    { id: 'calendar', name: '달력', icon: 'calendar', mod: 'calendar' },
+    { id: 'tasks', name: '과제', icon: 'submit', mod: 'submit' },
+    { id: 'more', name: '더보기', icon: 'more' }
+  ];
+
+  function studentShell() {
+    var b = S.boot;
+    document.body.classList.toggle('lower', b.studentMode === 'lower');
+    var tabs = STUDENT_TABS.filter(function (t) { return !t.mod || mod(t.mod); });
+    var bar = h('nav', { class: 'student-tabs', 'aria-label': '학생 메뉴', style: 'grid-template-columns:repeat(' + tabs.length + ',minmax(0,1fr))' },
+      tabs.map(function (t) { return h('button', { type: 'button', class: 'tab' + (S.view === t.id ? ' on' : ''), onclick: function () { go(t.id); } }, icon(t.icon, 22), t.name); }));
+    var first = b.student.name ? String(b.student.name).replace(/\s*\(.*\)$/, '') : '';
+    var body = h('main', { class: 'content' },
+      b.preview ? h('div', { class: 'banner' }, '학생 화면 미리보기예요. 실제 학생은 자기 정보만 봐요.') : null,
+      h('div', null, h('div', { class: 'top' }, h('div', { class: 'date' }, dateLabel(b.today) + ' · ' + b.classLabel)), h('h1', null, b.preview ? '안녕!' : first + ', 안녕!')),
+      studentView());
+    return h('div', { class: 'student' }, body, bar);
+  }
+
+  function studentView() {
+    var v = S.view;
+    if (v === 'more') {
+      var lb = linkButtons('btn ghost');
+      return h('div', { class: 'card' }, h('h2', null, '더보기'), (lb && lb.length) ? lb : h('p', { class: 'muted' }, '아직 연결된 앱이 없어요.'));
+    }
+    if (v === 'calendar' && mod('calendar')) return soonCard('우리 반 달력', 'calendar');
+    if (v === 'tasks' && mod('submit')) return soonCard('내 과제', 'submit');
+    var out = [];
+    if (mod('board')) out.push(h('section', { class: 'notice' }, h('h2', null, '오늘의 알림'), '선생님 알림이 여기에 나와요.'));
+    if (mod('roles')) out.push(soonCard('내 역할', 'roles'));
+    if (mod('submit')) out.push(soonCard('내 과제', 'submit'));
+    if (mod('timetable')) out.push(soonCard('오늘 시간표와 급식', 'timetable'));
+    return out;
+  }
+})();
+</script>
+
+</body>
+</html>
