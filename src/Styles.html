@@ -183,4 +183,45 @@
   body.lower .list-row { font-size: 18px; }
   body.lower .done-btn { min-height: 56px; font-size: 18px; }
   @media (max-width: 760px) { .cal .day { min-height: 64px; } .tv { padding: 16px; } }
+  /* ---------- 2단계 ---------- */
+  .group-title { margin: 8px 0 0; font-size: 15px; color: var(--sub); font-weight: 600; }
+  .link-row { width: 100%; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; min-height: 44px; }
+  .wx.w5 { color: #E08A1E; } .wx.w4 { color: #D9A23A; } .wx.w3 { color: #7D8396; } .wx.w2 { color: #4C78B8; } .wx.w1 { color: #5B4C9E; }
+  .wx-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .wx-count { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; background: var(--bg); font-size: 13px; }
+  .wx-count b { font-size: 18px; }
+  .wx-mini { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--sub); }
+  .wx-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .wx-pick button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 84px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); font: inherit; font-size: 13px; cursor: pointer; padding: 8px 2px; }
+  .wx-pick button.on { border-color: var(--main); background: var(--main-soft); }
+  .mood-done { display: flex; align-items: center; gap: 14px; font-size: 18px; }
+  .mood-table { border-collapse: collapse; font-size: 13px; }
+  .mood-table th, .mood-table td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: center; white-space: nowrap; }
+  .mood-table th[scope=row] { text-align: left; font-weight: 500; }
+  .mood-table tr.watch th { color: var(--warn); }
+  .msg { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .msg.new { border-color: #F4A261; background: #FDEBDA; }
+  .msg summary { cursor: pointer; min-height: 32px; font-weight: 500; }
+  details > summary { cursor: pointer; min-height: 36px; line-height: 36px; color: var(--main-dark); }
+  .scale { display: flex; flex-wrap: wrap; gap: 8px; }
+  .scale button { min-height: 44px; padding: 8px 14px; border: 2px solid var(--line); border-radius: 22px; background: var(--card); font: inherit; cursor: pointer; }
+  .scale button.on { border-color: var(--main); background: var(--main); color: #fff; }
+  .scale button:disabled { opacity: .6; cursor: default; }
+  .thermo { display: flex; flex-direction: column; gap: 6px; }
+  .thermo-bar { height: 18px; border-radius: 9px; background: #FDEBDA; overflow: hidden; }
+  .thermo-bar i { display: block; height: 100%; background: #F4A261; border-radius: 9px; }
+  .board-label { text-align: center; background: #171D3F; color: #fff; border-radius: 6px; padding: 6px; margin-bottom: 10px; font-size: 14px; }
+  .seat-grid { display: grid; gap: 8px; }
+  .seat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 4px; text-align: center; min-height: 52px; display: flex; flex-direction: column; justify-content: center; font-weight: 500; background: var(--card); }
+  .seat small { color: var(--sub); font-weight: 400; font-size: 12px; }
+  .seat.empty { background: var(--bg); border-style: dashed; }
+  .tt { display: flex; flex-wrap: wrap; gap: 16px; }
+  .tt-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+  .meal { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 4px; }
+  ol.rules { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+  .btn.danger { background: #8A3A07; border-color: #8A3A07; color: #fff; }
+  .notice .listen { color: #fff; border-color: rgba(255,255,255,.5); background: transparent; }
+  body.lower .wx-pick button { min-height: 100px; font-size: 16px; }
+  body.lower .scale button { font-size: 18px; min-height: 52px; }
+  @media (max-width: 520px) { .wx-pick, .wx-row { gap: 4px; } .wx-pick button { font-size: 12px; } }
 </style>

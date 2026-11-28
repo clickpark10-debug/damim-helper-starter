@@ -19,7 +19,9 @@ var SETUP = {
 function setupAll() {
   var p = props_();
   if (p.getProperty('CLASS_DB_ID')) {
-    Logger.log('이미 설치되어 있어요. 공통 DB만 연결하려면 connectCommonDb 를 실행하세요.');
+    Logger.log('이미 설치되어 있어요. 새 버전에 필요한 탭과 열이 있는지 확인할게요.');
+    upgradeSheets();
+    Logger.log('공통 DB만 다시 연결하려면 connectCommonDb 를 실행하세요.');
     return;
   }
   var email = myEmail_();
@@ -113,4 +115,68 @@ function createDb_(name, tabs, folder) {
   });
   DriveApp.getFileById(ss.getId()).moveTo(folder);
   return ss;
+}
+
+/**
+ * [각 반 담임] 새 버전에서 탭이나 열이 늘어났을 때 실행해요.
+ * 빠진 탭과 열만 더하고, 있던 기록은 그대로 둬요.
+ */
+function upgradeSheets() {
+  requireTeacher_();
+  var added = [];
+  [[classDb_(), SCHEMA['class']], [privateDb_(), SCHEMA['private']]].forEach(function (x) {
+    var ss = x[0], tabs = x[1];
+    Object.keys(tabs).forEach(function (tab) {
+      var header = ['id', 'createdAt', 'createdBy'].concat(tabs[tab]);
+      var sh = ss.getSheetByName(tab);
+      if (!sh) {
+        sh = ss.insertSheet(tab);
+        sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
+        sh.setFrozenRows(1);
+        added.push(tab);
+        return;
+      }
+      var have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
+      header.forEach(function (col) {
+        if (have.indexOf(col) < 0) {
+          var c = have.length + 1;
+          sh.getRange(1, c).setValue(col).setFontWeight('bold').setBackground('#ECEDFB');
+          have.push(col);
+          added.push(tab + '.' + col);
+        }
+      });
+    });
+  });
+  Logger.log(added.length ? '추가했어요: ' + added.join(', ') : '이미 최신 구조예요.');
+  return added;
+}
+
+/**
+ * [총괄 관리자] 새 버전에서 공통 DB에 탭이나 열이 늘어났을 때 원본 프로젝트에서 실행해요.
+ * 공통 DB 주소를 SETUP.commonDbUrl 이나 아래 따옴표 안에 넣고 실행하세요. 있던 내용은 그대로 둬요.
+ */
+var COMMON_DB_URL_FOR_UPGRADE = '';
+function upgradeCommon() {
+  var url = COMMON_DB_URL_FOR_UPGRADE || SETUP.commonDbUrl || '';
+  var m = String(url).match(/\/d\/([a-zA-Z0-9_-]+)/);
+  if (!m) throw new Error('COMMON_DB_URL_FOR_UPGRADE 에 공통 DB 주소를 넣어 주세요.');
+  var ss = SpreadsheetApp.openById(m[1]);
+  var added = [];
+  Object.keys(SCHEMA.common).forEach(function (tab) {
+    var header = ['id', 'createdAt', 'createdBy'].concat(SCHEMA.common[tab]);
+    var sh = ss.getSheetByName(tab);
+    if (!sh) {
+      sh = ss.insertSheet(tab);
+      sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
+      sh.setFrozenRows(1);
+      added.push(tab);
+      return;
+    }
+    var have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
+    header.forEach(function (col) {
+      if (have.indexOf(col) < 0) { sh.getRange(1, have.length + 1).setValue(col).setFontWeight('bold').setBackground('#ECEDFB'); have.push(col); added.push(tab + '.' + col); }
+    });
+  });
+  Logger.log(added.length ? '공통 DB에 추가했어요: ' + added.join(', ') : '공통 DB는 이미 최신 구조예요.');
+  return added;
 }

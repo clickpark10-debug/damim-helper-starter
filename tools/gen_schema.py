@@ -8,13 +8,13 @@ schema = {f: {} for f, _, _ in FILES}
 later = []
 for f, tab, phase, use, who, cols in SPEC:
     schema[f][tab] = [c[0] for c in cols]
-    if phase != '1':
+    if phase not in ('1', '2'):
         later.append(tab)
 
 js = ('/**\n * 담임 도우미 - 데이터 구조 (자동 생성: tools/gen_schema.py)\n'
       ' * 모든 탭의 앞에는 id, createdAt, createdBy 열이 자동으로 붙어요.\n */\n'
       'var SCHEMA = ' + json.dumps(schema, ensure_ascii=False, indent=1) + ';\n\n'
-      '// 1단계가 아닌 탭 (탭 색을 회색으로 표시)\nvar LATER_TABS = ' + json.dumps(later) + ';\n')
+      '// 아직 쓰지 않는 탭 (2.5·3단계, 탭 색을 회색으로 표시)\nvar LATER_TABS = ' + json.dumps(later) + ';\n')
 open(os.path.join(root, 'src', 'schema.gs'), 'w', encoding='utf-8').write(js)
 
 out = ['# 데이터 구조\n',

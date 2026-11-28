@@ -137,7 +137,13 @@ var SCHEMA = {
   "quizzes": [
    "title",
    "questions",
-   "results"
+   "open"
+  ],
+  "quizAnswers": [
+   "quizId",
+   "studentId",
+   "answers",
+   "score"
   ],
   "books": [
    "title",
@@ -247,7 +253,9 @@ var SCHEMA = {
    "studentId",
    "anonymous",
    "message",
-   "status"
+   "status",
+   "scheduledDate",
+   "kind"
   ],
   "counselingNotes": [
    "studentId",
@@ -318,5 +326,5 @@ var SCHEMA = {
  }
 };
 
-// 1단계가 아닌 탭 (탭 색을 회색으로 표시)
-var LATER_TABS = ["crisisContacts", "staffNotices", "rules", "meetingItems", "polls", "pollVotes", "praises", "manitto", "seating", "quizzes", "books", "bookLoans", "posts", "comments", "goals", "classMoney", "shopItems", "readingLogs", "dreamCards", "parents", "parentReads", "eventPrep", "counselingSlots", "classNews", "loginLog", "helpRequests", "counselingNotes", "supportPlans", "guardianContacts", "behaviorGoals", "behaviorChecks", "teacherJournal", "moodChecks", "friendSurveys", "belongingSurveys", "conflicts", "journals"];
+// 아직 쓰지 않는 탭 (2.5·3단계, 탭 색을 회색으로 표시)
+var LATER_TABS = ["staffNotices", "books", "bookLoans", "posts", "comments", "goals", "classMoney", "shopItems", "readingLogs", "dreamCards", "parents", "parentReads", "eventPrep", "counselingSlots", "classNews"];

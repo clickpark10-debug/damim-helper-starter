@@ -22,6 +22,11 @@ function getDashboard() {
   if (enabled_('records')) {
     d.obs = obsStats_(obsList_(), rosterList_());
   }
+  if (enabled_('talk') || enabled_('counsel') || enabled_('submit') || enabled_('conflict')) d.todo = weekTodo_().slice(0, 10);
+  if (enabled_('mood') || enabled_('belonging') || enabled_('friends')) {
+    var soc = getSocial();
+    d.social = { moodToday: soc.mood ? soc.mood.today : null, watch: soc.watch.slice(0, 6), newHelp: soc.newHelp || 0 };
+  }
   d.rosterCount = rosterList_().length;
   return d;
 }
@@ -34,5 +39,9 @@ function studentHome(token) {
   if (enabled_('roles')) h.role = myRole_(acc);
   if (enabled_('submit')) h.tasks = myTasks_(acc);
   if (enabled_('calendar')) h.events = upcomingEvents_(true, 7).slice(0, 4).map(function (e) { return { date: e.date, title: e.title, kind: e.kind }; });
+  if (enabled_('mood')) { h.moodOn = true; h.mood = myMoodToday_(acc); }
+  if (enabled_('timetable') && neisReady_()) h.timetable = todayTimetable_();
+  if (enabled_('seating')) h.seat = mySeat_(acc);
+  h.tts = enabled_('tts');
   return h;
 }

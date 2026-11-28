@@ -237,7 +237,7 @@
 | 열 | 뜻 | 형식 | 예시 |
 |---|---|---|---|
 | `pollId` | 투표 ID | 텍스트 |  |
-| `voterId` | 투표한 학생 (익명이면 비움) | 텍스트 |  |
+| `voterId` | 투표한 학생 (익명이면 알아볼 수 없게 바꾼 값) | 텍스트 |  |
 | `choice` | 선택 | 텍스트 |  |
 
 
@@ -283,7 +283,19 @@
 |---|---|---|---|
 | `title` | 퀴즈 이름 | 텍스트 |  |
 | `questions` | 문제 (JSON) | 텍스트 |  |
-| `results` | 결과 (JSON) | 텍스트 |  |
+| `open` | 학생에게 열기 | 참/거짓 | FALSE |
+
+
+### quizAnswers  ·  2단계
+
+퀴즈 답안. 볼 수 있는 사람: 담임 (학생은 자기 점수만)
+
+| 열 | 뜻 | 형식 | 예시 |
+|---|---|---|---|
+| `quizId` | 퀴즈 ID | 텍스트 |  |
+| `studentId` | 학생 ID | 텍스트 |  |
+| `answers` | 답 (JSON) | 텍스트 |  |
+| `score` | 맞힌 개수 | 숫자 |  |
 
 
 ### books  ·  2.5단계
@@ -505,6 +517,8 @@
 | `anonymous` | 이름 없이 보냄 | 참/거짓 | FALSE |
 | `message` | 하고 싶은 말 | 텍스트 |  |
 | `status` | 처리 상태 | 선택: new / seen / scheduled / done | new |
+| `scheduledDate` | 상담 날짜 | 날짜 |  |
+| `kind` | 종류 | 선택: talk / conflict | talk |
 
 
 ### counselingNotes  ·  2단계

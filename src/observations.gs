@@ -85,7 +85,8 @@ function getStudentCard(key) {
     submitRate: tasks.length ? Math.round(done / tasks.length * 100) + '%' : '-',
     role: role || '-', talks: talks,
     lastLogin: acc && acc.lastLoginAt ? Utilities.formatDate(new Date(acc.lastLoginAt), 'Asia/Seoul', 'M/d HH:mm') : '-',
-    observations: obsList_().filter(function (o) { return o.key === key; })
+    observations: obsList_().filter(function (o) { return o.key === key; }),
+    extra: cardExtra_(key, isTrue_(row.consentCounseling))
   };
 }
 
@@ -108,4 +109,26 @@ function exportObservations() {
   var folderId = props_().getProperty('FOLDER_ID');
   if (folderId) { try { DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(folderId)); } catch (e) {} }
   return { url: ss.getUrl(), count: rows.length };
+}
+
+/** 학생 카드에 붙는 2단계 정보 (켜진 기능만) */
+function cardExtra_(key, counselingOk) {
+  var x = {};
+  var p = privateDb_();
+  if (enabled_('mood')) {
+    x.moods = readTable_(p, 'moodChecks').filter(function (m) { return String(m.studentId) === key; })
+      .map(function (m) { return { date: fmtDate_(m.date), weather: Number(m.weather), reason: String(m.reason || '') }; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : 1; }).slice(-14);
+  }
+  if (enabled_('counsel')) {
+    x.counselingOk = counselingOk;
+    x.notes = counselingOk ? readTable_(p, 'counselingNotes').filter(function (n) { return String(n.studentId) === key; })
+      .map(function (n) { return { date: fmtDate_(n.date), summary: String(n.summary), nextCheckDate: fmtDate_(n.nextCheckDate) }; }).reverse() : [];
+    x.plans = readTable_(p, 'supportPlans').filter(function (s) { return String(s.studentId) === key; }).map(function (s) { return { goal: String(s.goal), checkDate: fmtDate_(s.checkDate) }; });
+    x.contacts = readTable_(p, 'guardianContacts').filter(function (g) { return String(g.studentId) === key; }).map(function (g) { return { date: fmtDate_(g.date), method: String(g.method), content: String(g.content) }; }).reverse().slice(0, 5);
+    var goal = readTable_(p, 'behaviorGoals').filter(function (g) { return String(g.studentId) === key && isTrue_(g.active); })[0];
+    x.behavior = goal ? String(goal.goal) : '';
+  }
+  if (enabled_('journal')) x.journals = readTable_(p, 'journals').filter(function (j) { return String(j.studentId) === key; }).map(function (j) { return { date: fmtDate_(j.date), text: String(j.text) }; }).reverse().slice(0, 5);
+  return x;
 }

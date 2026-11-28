@@ -57,14 +57,16 @@ function studentLogin(studentId, password) {
   if (!acc) return { ok: false, msg: '아이디나 비밀번호가 맞지 않아요.' };
   if (acc.status === 'paused') return { ok: false, msg: '지금은 쓸 수 없는 계정이에요. 선생님께 확인해 주세요.' };
   if (acc.status === 'moved') return { ok: false, msg: '더 이상 쓰지 않는 계정이에요.' };
-  if (isTrue_(acc.locked)) return { ok: false, msg: '비밀번호를 ' + MAX_FAIL + '번 틀려서 잠겼어요. 선생님께 풀어 달라고 말해 주세요.' };
+  if (isTrue_(acc.locked)) { logLogin_(acc.studentId, 'locked'); return { ok: false, msg: '비밀번호를 ' + MAX_FAIL + '번 틀려서 잠겼어요. 선생님께 풀어 달라고 말해 주세요.' }; }
 
   if (hashPassword_(String(password), acc.salt) !== acc.passwordHash) {
     var left = addFail_(acc);
+    logLogin_(acc.studentId, 'wrong');
     return { ok: false, msg: left > 0 ? '아이디나 비밀번호가 맞지 않아요. (남은 기회 ' + left + '번)' : '5번 틀려서 잠겼어요. 선생님께 말해 주세요.' };
   }
 
   updateRecord_(classDb_(), 'accounts', acc.id, { failCount: 0, lastLoginAt: new Date() });
+  logLogin_(acc.studentId, 'ok');
   if (!isTrue_(acc.nameVerified)) return { ok: true, step: 'name', token: issueToken_(acc.studentId, 'setup') };
   if (isTrue_(acc.mustChange)) return { ok: true, step: 'password', token: issueToken_(acc.studentId, 'setup') };
   return { ok: true, step: 'done', token: issueToken_(acc.studentId, 'full') };

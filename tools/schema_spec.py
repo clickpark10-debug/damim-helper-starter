@@ -56,7 +56,7 @@ SPEC = [
   ('class', 'polls', '2', '투표·설문', '학급 전체', [
     ('question', '질문', T, ''), ('options', '선택지 (| 로 구분)', T, '과학관|박물관'), ('anonymous', '익명', B, 'TRUE'), ('closesAt', '마감', DT, '')]),
   ('class', 'pollVotes', '2', '투표 응답 (익명이면 학생 ID 저장 안 함)', '담임 (결과만 공개)', [
-    ('pollId', '투표 ID', T, ''), ('voterId', '투표한 학생 (익명이면 비움)', T, ''), ('choice', '선택', T, '')]),
+    ('pollId', '투표 ID', T, ''), ('voterId', '투표한 학생 (익명이면 알아볼 수 없게 바꾼 값)', T, ''), ('choice', '선택', T, '')]),
   ('class', 'praises', '2', '칭찬 릴레이·온도계', '학급 전체 (교사 승인 후)', [
     ('fromId', '보낸 학생', T, ''), ('toId', '받은 학생', T, ''), ('text', '칭찬 내용', T, ''), ('approved', '교사 승인', B, 'FALSE')]),
   ('class', 'manitto', '2', '마니또', '담임 (공개일까지 비공개)', [
@@ -64,7 +64,9 @@ SPEC = [
   ('class', 'seating', '2', '자리 배치 결과', '담임, 학생 읽기', [
     ('date', '적용일', D, ''), ('layout', '배치 결과 (JSON)', T, '')]),
   ('class', 'quizzes', '2', '학급 퀴즈', '학급 전체', [
-    ('title', '퀴즈 이름', T, ''), ('questions', '문제 (JSON)', T, ''), ('results', '결과 (JSON)', T, '')]),
+    ('title', '퀴즈 이름', T, ''), ('questions', '문제 (JSON)', T, ''), ('open', '학생에게 열기', B, 'FALSE')]),
+  ('class', 'quizAnswers', '2', '퀴즈 답안', '담임 (학생은 자기 점수만)', [
+    ('quizId', '퀴즈 ID', T, ''), ('studentId', '학생 ID', T, ''), ('answers', '답 (JSON)', T, ''), ('score', '맞힌 개수', N, '')]),
   ('class', 'books', '2.5', '학급 문고', '학급 전체', [('title', '책 제목', T, ''), ('available', '대출 가능', B, 'TRUE')]),
   ('class', 'bookLoans', '2.5', '학급 문고 대출', '학급 전체', [
     ('bookId', '책 ID', T, ''), ('studentId', '빌린 학생', T, ''), ('loanDate', '빌린 날', D, ''), ('returnDate', '반납한 날', D, '')]),
@@ -107,7 +109,8 @@ SPEC = [
     ('studentId', '학생 ID', T, ''), ('at', '시각', DT, ''), ('result', '결과', S + ': ok / wrong / locked', 'ok')]),
   ('private', 'helpRequests', '2', '선생님께 할 말 (이름 없이 보내기 가능)', '담임만', [
     ('studentId', '보낸 학생 (이름 없이 보내면 비움)', T, ''), ('anonymous', '이름 없이 보냄', B, 'FALSE'),
-    ('message', '하고 싶은 말', T, ''), ('status', '처리 상태', S + ': new / seen / scheduled / done', 'new')]),
+    ('message', '하고 싶은 말', T, ''), ('status', '처리 상태', S + ': new / seen / scheduled / done', 'new'),
+    ('scheduledDate', '상담 날짜', D, ''), ('kind', '종류', S + ': talk / conflict', 'talk')]),
   ('private', 'counselingNotes', '2', '상담 기록 (요약만, 녹음 파일은 올리지 않음)', '담임만 (상담 동의한 학생만)', [
     ('studentId', '학생 ID', T, ''), ('date', '날짜', D, ''), ('requestId', '연결된 신청 (선택)', T, ''),
     ('summary', '주요 내용', T, ''), ('agreements', '합의 사항', T, ''), ('nextCheckDate', '다음 확인 날짜', D, '')]),

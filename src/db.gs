@@ -82,7 +82,7 @@ function appendRecord_(ss, tab, obj) {
     var sh = sheet_(ss, tab);
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
     obj.id = obj.id || newId_(tab);
-    obj.createdAt = new Date();
+    obj.createdAt = obj.createdAt || new Date();
     obj.createdBy = obj.createdBy || Session.getActiveUser().getEmail() || 'student';
     sh.appendRow(header.map(function (k) { return obj[k] === undefined || obj[k] === null ? '' : obj[k]; }));
     return obj;
