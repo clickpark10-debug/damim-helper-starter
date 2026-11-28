@@ -15,7 +15,7 @@ var MODULES = [
   { id: 'mood', name: '마음 날씨', desc: '학생이 하루 한 번 마음 날씨를 골라요', group: '마음·관계' },
   { id: 'talk', name: '선생님께 할 말', desc: '고민을 알리는 곳 (이름 없이 보내기 가능)', group: '마음·관계' },
   { id: 'friends', name: '교우관계 지도', desc: '긍정 문항 설문, 결과는 선생님만', group: '마음·관계' },
-  { id: 'belonging', name: '주간 소속감 설문', desc: '일주일에 한 번 세 문항', group: '마음·관계' },
+  { id: 'belonging', name: '우리 반 마음 설문 (소속감)', desc: '일주일에 한 번 세 문항', group: '마음·관계' },
   { id: 'conflict', name: '갈등 해결 신청', desc: '다툼이 있을 때 대화 시간 신청', group: '마음·관계' },
   { id: 'counsel', name: '상담·지원 기록', desc: '상담, 지원 계획, 보호자 연락, 긍정 행동 (선생님만)', group: '학생 지도' },
   { id: 'journal', name: '배움 일기', desc: '하교 전 한 줄', group: '학생 활동' },
@@ -28,7 +28,8 @@ var MODULES = [
   { id: 'timetable', name: '시간표·급식', desc: '나이스에서 자동으로 (인증키 필요)', group: '학생 활동' },
   { id: 'tts', name: '소리로 듣기', desc: '저학년 알림 읽어 주기', group: '학생 활동' }
 ];
-var DEFAULT_MODULES = MODULES.map(function (m) { return m.id; }).join(',');
+// 새로 설치하면 1단계 기능과 소리로 듣기만 켜져요. 2단계 기능은 선생님이 하나씩 켜요.
+var DEFAULT_MODULES = ['board', 'calendar', 'submit', 'roles', 'picker', 'records', 'links', 'tts'].join(',');
 
 function parseModules_(raw) {
   var on = (raw === undefined || raw === null ? DEFAULT_MODULES : String(raw)).split(',').map(function (s) { return s.trim(); });

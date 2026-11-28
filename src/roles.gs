@@ -110,14 +110,17 @@ function setRoleRotation(weeks, auto) {
   weeks = [1, 2, 4].indexOf(Number(weeks)) >= 0 ? Number(weeks) : 2;
   setKeyValue_(classDb_(), 'classSettings', 'rotationWeeks', weeks, '1인 1역 교대 주기(주)');
   var t = autoTrigger_();
-  if (auto && !t) ScriptApp.newTrigger('autoRotateRoles').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).create();
+  if (auto && !t) ScriptApp.newTrigger('autoRotateRoles').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).inTimezone('Asia/Seoul').create();
   if (!auto && t) ScriptApp.deleteTrigger(t);
   return getRoles();
 }
 
 /** 자동 교대 (월요일 아침 트리거가 불러요. 주기가 지났을 때만 교대해요) */
-function autoRotateRoles() {
-  requireTeacher_();
+function autoRotateRoles(e) {
+  // 트리거가 부를 때는 로그인한 사람이 없어서, 트리거 번호로 확인해요. 그 밖에는 담임만.
+  var t = autoTrigger_();
+  if (!(e && e.triggerUid && t && String(e.triggerUid) === String(t.getUniqueId()))) requireTeacher_();
+  else ACTOR_ = 'trigger';
   var st = roleSettings_();
   if (todayStr_() >= addDays_(st.start, st.weeks * 7 - 1)) rotate_();
 }
@@ -136,7 +139,9 @@ function checkRoleDone(token) {
   var acc = requireStudent_(token);
   var role = myRole_(acc);
   if (!role) throw new Error('맡은 역할이 없어요.');
-  if (!role.done) appendRecord_(classDb_(), 'roleChecks', { date: todayStr_(), studentId: acc.studentId, roleId: role.roleId, done: true });
+  var today = todayStr_();
+  if (!role.done) upsert_(classDb_(), 'roleChecks', function (c) { return fmtDate_(c.date) === today && String(c.studentId) === String(acc.studentId); },
+    function (old) { return old ? null : { date: today, studentId: String(acc.studentId), roleId: role.roleId, done: true }; });
   role.done = true;
   return role;
 }

@@ -8,7 +8,7 @@
  * 이 앱은 반마다 사본으로 배포해요. 앱 주인 = 그 반 담임이에요.
  */
 var APP_NAME = '담임 도우미';
-var APP_VERSION = '2.0.0';
+var APP_VERSION = '2.1.0';
 
 function doGet(e) {
   var t = HtmlService.createTemplateFromFile('Index');
@@ -100,15 +100,19 @@ function teacherOrNull_() {
 function requireTeacher_() {
   var t = teacherOrNull_();
   if (!t) throw new Error('담임 선생님만 할 수 있어요. 학교 계정으로 로그인했는지 확인해 주세요.');
+  ACTOR_ = t.email || t;
   return t;
 }
 
 /* ---------- 학생 토큰 ---------- */
 
+/** 비밀번호가 바뀌면 달라지는 짧은 지문. 초기화하면 예전 로그인은 저절로 끝나요. */
+function pwStamp_(acc) { return acc ? String(acc.passwordHash || '').slice(0, 10) : ''; }
+
 function issueToken_(studentId, scope) {
   var token = Utilities.getUuid() + Utilities.getUuid().slice(0, 8);
   var ttl = scope === 'setup' ? SETUP_TOKEN_MINUTES * 60 : TOKEN_HOURS * 3600;
-  CacheService.getScriptCache().put('tok:' + token, JSON.stringify({ sid: String(studentId), scope: scope }), ttl);
+  CacheService.getScriptCache().put('tok:' + token, JSON.stringify({ sid: String(studentId), scope: scope, pw: pwStamp_(findAccount_(studentId)) }), ttl);
   return token;
 }
 
@@ -124,10 +128,11 @@ function requireStudent_(token, scope) {
   if (scope !== 'setup' && t.scope !== 'full') throw new Error('먼저 첫 로그인을 마쳐 주세요.');
   if (scope === 'setup' && t.scope !== 'setup') throw new Error('이미 첫 로그인을 마쳤어요.');
   var acc = findAccount_(t.sid);
-  if (!acc || acc.status !== 'active' || isTrue_(acc.locked)) {
+  if (!acc || acc.status !== 'active' || isTrue_(acc.locked) || (t.pw !== undefined && t.pw !== pwStamp_(acc))) {
     dropToken_(token);
     throw new Error('지금은 들어올 수 없어요. 선생님께 확인해 주세요.');
   }
+  ACTOR_ = 'student';
   return acc;
 }
 
@@ -165,7 +170,9 @@ function privateDb_() { return openByProp_('PRIVATE_DB_ID'); }
 function commonDbOrNull_() {
   var id = props_().getProperty('COMMON_DB_ID');
   if (!id) return null;
-  try { return SpreadsheetApp.openById(id); } catch (e) { return null; }
+  if (MEMO_.files[id] !== undefined) return MEMO_.files[id];
+  try { MEMO_.files[id] = SpreadsheetApp.openById(id); } catch (e) { MEMO_.files[id] = null; }
+  return MEMO_.files[id];
 }
 
 function isInstalled_() {
@@ -188,7 +195,12 @@ function readTable_(ss, tab) {
   values.forEach(function (r) {
     if (r.join('') === '') return;
     var o = {};
-    header.forEach(function (k, j) { o[k] = r[j]; });
+    header.forEach(function (k, j) {
+      var v = r[j];
+      // cell_ 이 붙인 ' 가 '일반 텍스트' 칸에서는 그대로 남아요. 읽을 때 떼어 내요.
+      if (typeof v === 'string' && /^'[=+\-@\t\r]/.test(v)) v = v.slice(1);
+      o[k] = v;
+    });
     out.push(o);
   });
   MEMO_.tables[memoKey] = out;
@@ -204,10 +216,30 @@ function readKeyValues_(ss, tab) {
 
 /** key, value 탭에 값을 써요. 없으면 새 줄을 만들어요. */
 function setKeyValue_(ss, tab, key, value, note) {
-  var row = readTable_(ss, tab).filter(function (r) { return r.key === key; })[0];
-  if (row) return updateRecord_(ss, tab, row.id, { value: value });
-  return appendRecord_(ss, tab, { key: key, value: value, note: note || '' });
+  return upsert_(ss, tab, function (r) { return String(r.key) === key; }, function (old) { return old ? { value: value } : { key: key, value: value, note: note || '' }; });
 }
+
+/**
+ * 시트에 쓸 값을 안전하게 바꿔요.
+ * = + - @ 로 시작하는 글은 시트가 수식으로 읽어서 다른 탭 내용을 끌어올 수 있어요.
+ * 앞에 ' 를 붙이면 그냥 글자로 저장돼요. (읽을 때는 ' 가 보이지 않아요)
+ */
+function cell_(v) {
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(v)) return "'" + v;
+  return v;
+}
+/** 데이터 구조(SCHEMA)에는 있는데 시트에 아직 없는 열이 있으면 멈춰요. 그냥 쓰면 값이 조용히 사라져요. */
+function needCols_(tab, header, keys) {
+  if (typeof SCHEMA === 'undefined') return;
+  var cols = (SCHEMA['class'] && SCHEMA['class'][tab]) || (SCHEMA['private'] && SCHEMA['private'][tab]) || (SCHEMA.common && SCHEMA.common[tab]) || [];
+  var miss = keys.filter(function (k) { return cols.indexOf(k) >= 0 && header.indexOf(k) < 0; });
+  if (miss.length) throw new Error('새 버전에 필요한 칸(' + tab + '.' + miss.join(', ') + ')이 시트에 없어요. Apps Script 편집기에서 setupAll 을 한 번 실행해 주세요.');
+}
+
+/** 지금 기록하는 사람. 학생이 쓴 기록에는 학교 이메일을 남기지 않아요. */
+var ACTOR_ = null;
+function actor_() { return ACTOR_ || Session.getActiveUser().getEmail() || 'student'; }
 
 /** 한 줄을 추가해요. id, createdAt, createdBy 는 자동으로 채워요. */
 function appendRecord_(ss, tab, obj) {
@@ -217,8 +249,9 @@ function appendRecord_(ss, tab, obj) {
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
     obj.id = obj.id || newId_(tab);
     obj.createdAt = obj.createdAt || new Date();
-    obj.createdBy = obj.createdBy || Session.getActiveUser().getEmail() || 'student';
-    sh.appendRow(header.map(function (k) { return obj[k] === undefined || obj[k] === null ? '' : obj[k]; }));
+    obj.createdBy = obj.createdBy || actor_();
+    needCols_(tab, header, Object.keys(obj));
+    sh.appendRow(header.map(function (k) { return cell_(obj[k]); }));
     return obj;
   });
 }
@@ -230,11 +263,12 @@ function updateRecord_(ss, tab, id, patch) {
     var sh = sheet_(ss, tab);
     var values = sh.getDataRange().getValues();
     var header = values[0];
+    needCols_(tab, header, Object.keys(patch));
     for (var i = 1; i < values.length; i++) {
       if (String(values[i][0]) === String(id)) {
         Object.keys(patch).forEach(function (k) {
           var j = header.indexOf(k);
-          if (j >= 0) sh.getRange(i + 1, j + 1).setValue(patch[k]);
+          if (j >= 0) sh.getRange(i + 1, j + 1).setValue(cell_(patch[k]));
         });
         return true;
       }
@@ -243,10 +277,38 @@ function updateRecord_(ss, tab, id, patch) {
   });
 }
 
+var LOCK_DEPTH_ = 0;
+/** 여러 명이 동시에 써도 줄이 꼬이지 않게 한 번에 한 명씩 써요. 안에서 또 불러도 괜찮아요. */
 function withLock_(fn) {
+  if (LOCK_DEPTH_ > 0) return fn();
   var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try { return fn(); } finally { lock.releaseLock(); }
+  try { lock.waitLock(25000); } catch (e) { throw new Error('지금 쓰는 사람이 많아요. 잠시 뒤에 다시 눌러 주세요.'); }
+  LOCK_DEPTH_++;
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); }
+}
+
+/** 잠금을 바로 못 얻으면 그냥 건너뛰어요. (로그인 기록처럼 빠져도 괜찮은 것) */
+function tryLock_(fn) {
+  if (LOCK_DEPTH_ > 0) return fn();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1500)) return null;
+  LOCK_DEPTH_++;
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); }
+}
+
+/**
+ * 잠금 안에서 시트를 새로 읽고, match 에 맞는 줄이 있으면 고치고 없으면 새로 써요.
+ * 두 번 눌러도 줄이 두 개 생기지 않아요. decide(old) 가 돌려준 값으로 고치거나(객체), 막아요(throw).
+ */
+function upsert_(ss, tab, match, decide) {
+  return withLock_(function () {
+    forget_(ss, tab);
+    var old = readTable_(ss, tab).filter(match)[0] || null;
+    var obj = decide(old);
+    if (!obj) return old;
+    if (old) { updateRecord_(ss, tab, old.id, obj); return Object.assign(old, obj); }
+    return appendRecord_(ss, tab, obj);
+  });
 }
 
 function newId_(tab) {
@@ -281,10 +343,11 @@ function appendRecords_(ss, tab, objs) {
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-    var by = Session.getActiveUser().getEmail() || 'student';
+    var by = actor_();
+    needCols_(tab, header, Object.keys(objs[0]));
     var rows = objs.map(function (o) {
-      o.id = o.id || newId_(tab); o.createdAt = new Date(); o.createdBy = o.createdBy || by;
-      return header.map(function (k) { return o[k] === undefined || o[k] === null ? '' : o[k]; });
+      o.id = o.id || newId_(tab); o.createdAt = o.d || o.createdAt || new Date(); o.createdBy = o.createdBy || by;
+      return header.map(function (k) { return cell_(o[k]); });
     });
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, header.length).setValues(rows);
     return objs;
@@ -335,7 +398,7 @@ var MODULES = [
   { id: 'mood', name: '마음 날씨', desc: '학생이 하루 한 번 마음 날씨를 골라요', group: '마음·관계' },
   { id: 'talk', name: '선생님께 할 말', desc: '고민을 알리는 곳 (이름 없이 보내기 가능)', group: '마음·관계' },
   { id: 'friends', name: '교우관계 지도', desc: '긍정 문항 설문, 결과는 선생님만', group: '마음·관계' },
-  { id: 'belonging', name: '주간 소속감 설문', desc: '일주일에 한 번 세 문항', group: '마음·관계' },
+  { id: 'belonging', name: '우리 반 마음 설문 (소속감)', desc: '일주일에 한 번 세 문항', group: '마음·관계' },
   { id: 'conflict', name: '갈등 해결 신청', desc: '다툼이 있을 때 대화 시간 신청', group: '마음·관계' },
   { id: 'counsel', name: '상담·지원 기록', desc: '상담, 지원 계획, 보호자 연락, 긍정 행동 (선생님만)', group: '학생 지도' },
   { id: 'journal', name: '배움 일기', desc: '하교 전 한 줄', group: '학생 활동' },
@@ -348,7 +411,8 @@ var MODULES = [
   { id: 'timetable', name: '시간표·급식', desc: '나이스에서 자동으로 (인증키 필요)', group: '학생 활동' },
   { id: 'tts', name: '소리로 듣기', desc: '저학년 알림 읽어 주기', group: '학생 활동' }
 ];
-var DEFAULT_MODULES = MODULES.map(function (m) { return m.id; }).join(',');
+// 새로 설치하면 1단계 기능과 소리로 듣기만 켜져요. 2단계 기능은 선생님이 하나씩 켜요.
+var DEFAULT_MODULES = ['board', 'calendar', 'submit', 'roles', 'picker', 'records', 'links', 'tts'].join(',');
 
 function parseModules_(raw) {
   var on = (raw === undefined || raw === null ? DEFAULT_MODULES : String(raw)).split(',').map(function (s) { return s.trim(); });
@@ -433,7 +497,8 @@ var SCHEMA = {
    "failCount",
    "locked",
    "status",
-   "lastLoginAt"
+   "lastLoginAt",
+   "firstPin"
   ],
   "notices": [
    "body",
@@ -499,7 +564,8 @@ var SCHEMA = {
    "question",
    "options",
    "anonymous",
-   "closesAt"
+   "closesAt",
+   "tally"
   ],
   "pollVotes": [
    "pollId",
@@ -717,6 +783,9 @@ var SCHEMA = {
 // 아직 쓰지 않는 탭 (2.5·3단계, 탭 색을 회색으로 표시)
 var LATER_TABS = ["staffNotices", "books", "bookLoans", "posts", "comments", "goals", "classMoney", "shopItems", "readingLogs", "dreamCards", "parents", "parentReads", "eventPrep", "counselingSlots", "classNews"];
 
+// 글자가 아닌 열 (숫자, 참/거짓, 날짜). 나머지 열은 모두 "일반 텍스트" 형식으로 둬요.
+var NONTEXT_COLS = {"settings": ["createdAt"], "schoolEvents": ["createdAt", "date", "endDate", "showStudents"], "crisisContacts": ["createdAt"], "staffNotices": ["createdAt", "pinned"], "classSettings": ["createdAt"], "accounts": ["createdAt", "number", "mustChange", "nameVerified", "failCount", "locked", "lastLoginAt"], "notices": ["createdAt", "startDate", "endDate", "pinned"], "classEvents": ["createdAt", "date", "showStudents", "showParents"], "tasks": ["createdAt", "dueDate", "archived"], "submissions": ["createdAt", "checkedAt"], "roles": ["createdAt", "seats", "order"], "roleAssignments": ["createdAt", "startDate"], "roleChecks": ["createdAt", "date", "done"], "talks": ["createdAt", "at"], "rules": ["createdAt"], "meetingItems": ["createdAt", "meetingDate"], "polls": ["createdAt", "anonymous", "closesAt"], "pollVotes": ["createdAt"], "praises": ["createdAt", "approved"], "manitto": ["createdAt", "revealDate"], "seating": ["createdAt", "date"], "quizzes": ["createdAt", "open"], "quizAnswers": ["createdAt", "score"], "books": ["createdAt", "available"], "bookLoans": ["createdAt", "loanDate", "returnDate"], "posts": ["createdAt", "approved"], "comments": ["createdAt"], "goals": ["createdAt"], "classMoney": ["createdAt", "amount"], "shopItems": ["createdAt", "price", "active"], "readingLogs": ["createdAt", "date"], "dreamCards": ["createdAt"], "parents": ["createdAt", "joinedAt"], "parentReads": ["createdAt", "readAt"], "eventPrep": ["createdAt", "consentReturned", "suppliesReady", "emergencyContact"], "counselingSlots": ["createdAt", "startAt", "endAt"], "classNews": ["createdAt", "publishedAt"], "roster": ["createdAt", "number", "consentBasic", "consentCounseling", "consentPhoto", "consentDate"], "observations": ["createdAt", "date", "forRecord"], "loginLog": ["createdAt", "at"], "helpRequests": ["createdAt", "anonymous", "scheduledDate"], "counselingNotes": ["createdAt", "date", "nextCheckDate"], "supportPlans": ["createdAt", "checkDate"], "guardianContacts": ["createdAt", "date"], "behaviorGoals": ["createdAt", "active"], "behaviorChecks": ["createdAt", "date", "done"], "teacherJournal": ["createdAt", "date"], "moodChecks": ["createdAt", "date", "weather"], "friendSurveys": ["createdAt"], "belongingSurveys": ["createdAt", "q1", "q2", "q3"], "conflicts": ["createdAt"], "journals": ["createdAt", "date"]};
+
 // ==================== setup.gs ====================
 /**
  * 담임 도우미 - 설치 코드
@@ -737,6 +806,8 @@ var SETUP = {
 
 /** 각 반 담임: 학급 DB와 비공개 DB를 만들어요. */
 function setupAll() {
+  editorOnly_();
+  checkTimeZone_();
   var p = props_();
   if (p.getProperty('CLASS_DB_ID')) {
     Logger.log('이미 설치되어 있어요. 새 버전에 필요한 탭과 열이 있는지 확인할게요.');
@@ -777,6 +848,7 @@ function setupAll() {
 
 /** 각 반 담임: 공통 DB 연결 (SETUP.commonDbUrl 에 주소를 넣고 실행) */
 function connectCommonDb() {
+  editorOnly_();
   var m = String(SETUP.commonDbUrl || '').match(/\/d\/([\w-]+)/);
   if (!m) throw new Error('SETUP.commonDbUrl 에 공통 DB 주소를 넣어 주세요.');
   var ss;
@@ -790,6 +862,7 @@ function connectCommonDb() {
 
 /** 총괄 관리자: 학교 공통 DB를 만들어요. (한 번만) */
 function setupCommon() {
+  editorOnly_();
   var folder = getOrCreateFolder_('담임 도우미 공통');
   var ss = createDb_('담임 도우미 공통 DB', SCHEMA.common, folder);
   [
@@ -825,12 +898,7 @@ function createDb_(name, tabs, folder) {
     var header = ['id', 'createdAt', 'createdBy'].concat(tabs[tab]);
     sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
     sh.setFrozenRows(1);
-    // ID 처럼 생긴 열은 숫자나 날짜로 바뀌지 않게 '텍스트' 형식으로 둬요.
-    header.forEach(function (col, j) {
-      if (col === 'id' || /Id$|Ids$/.test(col) || ['key', 'value', 'round', 'week', 'month', 'term', 'salt', 'passwordHash'].indexOf(col) >= 0) {
-        sh.getRange(1, j + 1, sh.getMaxRows(), 1).setNumberFormat('@');
-      }
-    });
+    textCols_(sh, tab, header);
     if (LATER_TABS.indexOf(tab) >= 0) sh.setTabColor('#BCC0D2');
   });
   DriveApp.getFileById(ss.getId()).moveTo(folder);
@@ -843,31 +911,37 @@ function createDb_(name, tabs, folder) {
  */
 function upgradeSheets() {
   requireTeacher_();
+  var added = ensureTabs_(classDb_(), SCHEMA['class']).concat(ensureTabs_(privateDb_(), SCHEMA['private']));
+  Logger.log(added.length ? '추가했어요: ' + added.join(', ') : '이미 최신 구조예요.');
+  return added;
+}
+
+/** 빠진 탭과 열을 더하고, 글자 열을 "일반 텍스트" 형식으로 맞춰요. 있던 기록은 그대로 둬요. */
+function ensureTabs_(ss, tabs) {
   var added = [];
-  [[classDb_(), SCHEMA['class']], [privateDb_(), SCHEMA['private']]].forEach(function (x) {
-    var ss = x[0], tabs = x[1];
-    Object.keys(tabs).forEach(function (tab) {
-      var header = ['id', 'createdAt', 'createdBy'].concat(tabs[tab]);
-      var sh = ss.getSheetByName(tab);
-      if (!sh) {
-        sh = ss.insertSheet(tab);
-        sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
-        sh.setFrozenRows(1);
-        added.push(tab);
-        return;
-      }
+  Object.keys(tabs).forEach(function (tab) {
+    var header = ['id', 'createdAt', 'createdBy'].concat(tabs[tab]);
+    var sh = ss.getSheetByName(tab);
+    if (!sh) {
+      sh = ss.insertSheet(tab);
+      sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
+      sh.setFrozenRows(1);
+      if (LATER_TABS.indexOf(tab) >= 0) sh.setTabColor('#BCC0D2');
+      added.push(tab);
+    } else {
       var have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
       header.forEach(function (col) {
         if (have.indexOf(col) < 0) {
-          var c = have.length + 1;
-          sh.getRange(1, c).setValue(col).setFontWeight('bold').setBackground('#ECEDFB');
+          sh.getRange(1, have.length + 1).setValue(col).setFontWeight('bold').setBackground('#ECEDFB');
           have.push(col);
           added.push(tab + '.' + col);
         }
       });
-    });
+      header = have;
+      if (LATER_TABS.indexOf(tab) < 0) { try { sh.setTabColor(null); } catch (e) {} }
+    }
+    textCols_(sh, tab, header);
   });
-  Logger.log(added.length ? '추가했어요: ' + added.join(', ') : '이미 최신 구조예요.');
   return added;
 }
 
@@ -877,28 +951,42 @@ function upgradeSheets() {
  */
 var COMMON_DB_URL_FOR_UPGRADE = '';
 function upgradeCommon() {
+  editorOnly_();
   var url = COMMON_DB_URL_FOR_UPGRADE || SETUP.commonDbUrl || '';
   var m = String(url).match(/\/d\/([a-zA-Z0-9_-]+)/);
   if (!m) throw new Error('COMMON_DB_URL_FOR_UPGRADE 에 공통 DB 주소를 넣어 주세요.');
-  var ss = SpreadsheetApp.openById(m[1]);
-  var added = [];
-  Object.keys(SCHEMA.common).forEach(function (tab) {
-    var header = ['id', 'createdAt', 'createdBy'].concat(SCHEMA.common[tab]);
-    var sh = ss.getSheetByName(tab);
-    if (!sh) {
-      sh = ss.insertSheet(tab);
-      sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
-      sh.setFrozenRows(1);
-      added.push(tab);
-      return;
-    }
-    var have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
-    header.forEach(function (col) {
-      if (have.indexOf(col) < 0) { sh.getRange(1, have.length + 1).setValue(col).setFontWeight('bold').setBackground('#ECEDFB'); have.push(col); added.push(tab + '.' + col); }
-    });
-  });
+  var added = ensureTabs_(SpreadsheetApp.openById(m[1]), SCHEMA.common);
   Logger.log(added.length ? '공통 DB에 추가했어요: ' + added.join(', ') : '공통 DB는 이미 최신 구조예요.');
   return added;
+}
+
+/**
+ * 글자 열은 "일반 텍스트" 형식으로 둬요.
+ * 그래야 아이디 50207, 날짜처럼 보이는 글(3/4), 2026-W48 같은 값이 숫자나 날짜로 바뀌지 않아요.
+ */
+function textCols_(sh, tab, header) {
+  var skip = (typeof NONTEXT_COLS !== 'undefined' && NONTEXT_COLS[tab]) || ['createdAt'];
+  var rows = sh.getMaxRows();
+  header.forEach(function (col, j) {
+    if (skip.indexOf(col) < 0) sh.getRange(1, j + 1, rows, 1).setNumberFormat('@');
+  });
+}
+
+/**
+ * 편집기에서 직접 실행할 때만 통과해요.
+ * 웹앱에서 학생이 google.script.run 으로 설치 함수를 부르면 막아요.
+ */
+function editorOnly_() {
+  var active = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+  var me = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  if (!active || active !== me) throw new Error('이 함수는 Apps Script 편집기에서만 실행할 수 있어요.');
+}
+
+/** 프로젝트 시간대가 서울이 아니면 알려 줘요. (트리거 시각이 어긋나요) */
+function checkTimeZone_() {
+  var tz = Session.getScriptTimeZone();
+  if (tz !== 'Asia/Seoul') Logger.log('⚠ 프로젝트 시간대가 ' + tz + ' 이에요. 왼쪽 톱니바퀴(프로젝트 설정) → 시간대를 "(GMT+09:00) 서울"로 바꿔 주세요.');
+  return tz;
 }
 
 // ==================== accounts.gs ====================
@@ -918,12 +1006,25 @@ function pepper_() {
   return p;
 }
 
-function hashPassword_(password, salt) {
+/** 비밀번호를 알아볼 수 없는 값으로 바꿔요. 저장은 16진수(0-9a-f)로 해서 시트가 수식으로 착각하지 않아요. */
+function hashPassword_(password, salt) { return hashBoth_(password, salt).hex; }
+function hashBoth_(password, salt) {
   var v = salt + '|' + password + '|' + pepper_();
+  var bytes = null;
   for (var i = 0; i < HASH_ROUNDS; i++) {
-    v = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, v, Utilities.Charset.UTF_8));
+    bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, v, Utilities.Charset.UTF_8);
+    v = Utilities.base64Encode(bytes);
   }
-  return v;
+  return { b64: v, hex: toHex_(bytes) };
+}
+function toHex_(bytes) {
+  return bytes.map(function (b) { var x = (b < 0 ? b + 256 : b).toString(16); return x.length < 2 ? '0' + x : x; }).join('');
+}
+/** 1.2.0 까지 저장한 값(base64)도 맞는지 봐요. */
+function passwordOk_(password, acc) {
+  var h = hashBoth_(String(password), String(acc.salt));
+  var stored = String(acc.passwordHash || '').replace(/^'/, '');
+  return stored === h.hex || stored === h.b64;
 }
 
 function newSalt_() {
@@ -955,21 +1056,32 @@ function addFail_(acc) {
 /* ---------- 브라우저에서 부르는 함수 ---------- */
 
 /** 1단계: 아이디와 비밀번호 확인 */
+/** 한 학교 계정에서 10분 동안 40번 넘게 틀리면 잠깐 쉬게 해요. 친구 계정을 일부러 잠그는 장난을 줄여요. */
+function callerKey_() { var e = String(Session.getActiveUser().getEmail() || '').toLowerCase(); return e ? 'lf:' + e : ''; }
+function tooManyFails_() { var k = callerKey_(); return !!k && Number(CacheService.getScriptCache().get(k) || 0) >= 40; }
+function countCallerFail_() {
+  var c = CacheService.getScriptCache(), k = callerKey_();
+  if (k) c.put(k, String(Number(c.get(k) || 0) + 1), 600);
+}
+
 function studentLogin(studentId, password) {
   if (!String(studentId || '').trim() || !password) return { ok: false, msg: '아이디와 비밀번호를 넣어 주세요.' };
+  if (tooManyFails_()) return { ok: false, msg: '너무 많이 틀렸어요. 10분 뒤에 다시 해 보고, 안 되면 선생님께 말해 주세요.' };
   var acc = findAccount_(studentId);
-  if (!acc) return { ok: false, msg: '아이디나 비밀번호가 맞지 않아요.' };
+  if (!acc) { countCallerFail_(); return { ok: false, msg: '아이디나 비밀번호가 맞지 않아요.' }; }
   if (acc.status === 'paused') return { ok: false, msg: '지금은 쓸 수 없는 계정이에요. 선생님께 확인해 주세요.' };
   if (acc.status === 'moved') return { ok: false, msg: '더 이상 쓰지 않는 계정이에요.' };
   if (isTrue_(acc.locked)) { logLogin_(acc.studentId, 'locked'); return { ok: false, msg: '비밀번호를 ' + MAX_FAIL + '번 틀려서 잠겼어요. 선생님께 풀어 달라고 말해 주세요.' }; }
 
-  if (hashPassword_(String(password), acc.salt) !== acc.passwordHash) {
+  if (!passwordOk_(password, acc)) {
+    countCallerFail_();
     var left = addFail_(acc);
     logLogin_(acc.studentId, 'wrong');
     return { ok: false, msg: left > 0 ? '아이디나 비밀번호가 맞지 않아요. (남은 기회 ' + left + '번)' : '5번 틀려서 잠겼어요. 선생님께 말해 주세요.' };
   }
 
-  updateRecord_(classDb_(), 'accounts', acc.id, { failCount: 0, lastLoginAt: new Date() });
+  // 학생이 한꺼번에 들어올 때 덜 붐비게, 바뀐 것이 있을 때만 써요.
+  if (Number(acc.failCount) || fmtDate_(acc.lastLoginAt) !== todayStr_()) updateRecord_(classDb_(), 'accounts', acc.id, { failCount: 0, lastLoginAt: todayStr_() });
   logLogin_(acc.studentId, 'ok');
   if (!isTrue_(acc.nameVerified)) return { ok: true, step: 'name', token: issueToken_(acc.studentId, 'setup') };
   if (isTrue_(acc.mustChange)) return { ok: true, step: 'password', token: issueToken_(acc.studentId, 'setup') };
@@ -999,9 +1111,9 @@ function setMyPassword(token, newPassword) {
   if (pw.length < 4) return { ok: false, msg: '비밀번호는 4글자 이상으로 만들어 주세요.' };
   if (pw.length > 30) return { ok: false, msg: '비밀번호가 너무 길어요. 30글자 안으로 만들어 주세요.' };
   if (pw === String(acc.studentId)) return { ok: false, msg: '아이디와 같은 비밀번호는 쓸 수 없어요.' };
-  if (pw === props_().getProperty('INITIAL_PW')) return { ok: false, msg: '처음 받은 비밀번호와 다르게 만들어 주세요.' };
+  if (pw === String(acc.firstPin || '') || pw === props_().getProperty('INITIAL_PW')) return { ok: false, msg: '카드에 적힌 처음 비밀번호와 다르게 만들어 주세요.' };
   var salt = newSalt_();
-  updateRecord_(classDb_(), 'accounts', acc.id, { salt: salt, passwordHash: hashPassword_(pw, salt), mustChange: false });
+  updateRecord_(classDb_(), 'accounts', acc.id, { salt: salt, passwordHash: hashPassword_(pw, salt), mustChange: false, firstPin: '' });
   dropToken_(token);
   return { ok: true, step: 'done', token: issueToken_(acc.studentId, 'full') };
 }
@@ -1162,10 +1274,33 @@ function requireText_(text, max, what) {
 function sendHelp(token, message, anonymous) {
   var acc = requireStudent_(token);
   message = requireText_(message, 500, '하고 싶은 말');
-  var rec = { studentId: anonymous ? '' : String(acc.studentId), anonymous: !!anonymous, message: message, status: 'new', scheduledDate: '', kind: 'talk' };
-  if (anonymous) { rec.createdAt = todayStr_(); rec.createdBy = 'anonymous'; }
-  appendRecord_(privateDb_(), 'helpRequests', rec);
+  if (anonymous) {
+    // 이름 없는 글은 바로 시트에 쓰지 않고 잠깐 모아 뒀다가, 선생님이 화면을 열 때 섞어서 한꺼번에 옮겨요.
+    // 그래서 시트의 수정 기록이나 줄 순서로 보낸 시각을 알 수 없어요.
+    var count = Object.keys(props_().getProperties()).filter(function (k) { return k.indexOf('anon:') === 0; }).length;
+    if (count >= 200) throw new Error('지금은 보낼 수 없어요. 선생님께 직접 말해 주세요.');
+    var q = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+    props_().setProperty('anon:' + q, JSON.stringify({ m: message, d: todayStr_() }));
+    return true;
+  }
+  appendRecord_(privateDb_(), 'helpRequests', { studentId: String(acc.studentId), anonymous: false, message: message, status: 'new', scheduledDate: '', kind: 'talk' });
   return true;
+}
+
+/** 모아 둔 이름 없는 글을 섞어서 시트로 옮겨요. 선생님 화면에서만 불러요. */
+function flushAnon_() { return withLock_(flushAnonLocked_); }
+function flushAnonLocked_() {
+  var all = props_().getProperties();
+  var keys = Object.keys(all).filter(function (k) { return k.indexOf('anon:') === 0; });
+  if (!keys.length) return 0;
+  var recs = [];
+  keys.forEach(function (k) {
+    try { var x = JSON.parse(all[k]); recs.push({ studentId: '', anonymous: true, message: x.m, status: 'new', scheduledDate: '', kind: 'talk', createdBy: 'anonymous', d: x.d }); } catch (e) {}
+  });
+  for (var i = recs.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = recs[i]; recs[i] = recs[j]; recs[j] = t; }
+  appendRecords_(privateDb_(), 'helpRequests', recs);
+  keys.forEach(function (k) { props_().deleteProperty(k); });
+  return recs.length;
 }
 
 /** 학생: 이름을 밝히고 보낸 것만 상태를 볼 수 있어요. */
@@ -1173,7 +1308,7 @@ function myHelpRequests(token) {
   var acc = requireStudent_(token);
   var STATUS = { new: '선생님이 아직 못 봤어요', seen: '선생님이 읽었어요', scheduled: '이야기 날짜가 정해졌어요', done: '이야기를 나눴어요' };
   return readTable_(privateDb_(), 'helpRequests').filter(function (h) { return String(h.studentId) === String(acc.studentId); })
-    .map(function (h) { return { date: fmtDate_(h.createdAt), status: STATUS[h.status] || '', scheduledDate: fmtDate_(h.scheduledDate) }; })
+    .map(function (h) { var m = String(h.message || ''); return { date: fmtDate_(h.createdAt), excerpt: m.length > 16 ? m.slice(0, 16) + '…' : m, status: STATUS[h.status] || '', scheduledDate: fmtDate_(h.scheduledDate) }; })
     .reverse().slice(0, 5);
 }
 
@@ -1191,6 +1326,7 @@ function sendConflict(token, withKeys, text) {
 
 function getHelpInbox() {
   requireTeacher_();
+  flushAnon_();
   var names = nameMap_();
   var helps = readTable_(privateDb_(), 'helpRequests').map(function (h) {
     return { id: h.id, studentId: String(h.studentId || ''), anonymous: isTrue_(h.anonymous), message: String(h.message), status: String(h.status), scheduledDate: fmtDate_(h.scheduledDate), date: fmtDate_(h.createdAt) };
@@ -1252,7 +1388,8 @@ function getCounsel() {
   readTable_(p, 'roster').forEach(function (r) { consent[studentKey_(r)] = isTrue_(r.consentCounseling); });
   return {
     students: rosterList_().map(function (r) { return { key: r.key, number: r.number, name: r.name, counselingConsent: !!consent[r.key] }; }),
-    notes: withName_(notes, names), plans: withName_(plans, names), contacts: withName_(contacts, names), goals: withName_(goals, names),
+    // 상담 동의를 나중에 거둔 학생의 상담 기록은 보여 주지 않아요 (시트에는 남아 있어요).
+    notes: withName_(notes.filter(function (n) { return consent[n.studentId]; }), names), plans: withName_(plans, names), contacts: withName_(contacts, names), goals: withName_(goals, names),
     crisis: crisisGuide_()
   };
 }
@@ -1314,9 +1451,12 @@ function setBehaviorGoal(key, goal) {
 function toggleBehaviorCheck(goalId, praise) {
   requireTeacher_();
   var today = todayStr_();
-  var c = readTable_(privateDb_(), 'behaviorChecks').filter(function (x) { return x.goalId === goalId && fmtDate_(x.date) === today; })[0];
-  if (c) deleteRecord_(privateDb_(), 'behaviorChecks', c.id);
-  else appendRecord_(privateDb_(), 'behaviorChecks', { goalId: goalId, date: today, done: true, praise: String(praise || '') });
+  withLock_(function () {
+    forget_(privateDb_(), 'behaviorChecks');
+    var c = readTable_(privateDb_(), 'behaviorChecks').filter(function (x) { return String(x.goalId) === String(goalId) && fmtDate_(x.date) === today; })[0];
+    if (c) deleteRecord_(privateDb_(), 'behaviorChecks', c.id);
+    else appendRecord_(privateDb_(), 'behaviorChecks', { goalId: goalId, date: today, done: true, praise: String(praise || '') });
+  });
   return getCounsel();
 }
 
@@ -1343,9 +1483,8 @@ function saveTeacherJournal(text) {
   requireTeacher_();
   text = requireText_(text, 2000, '오늘 돌아보기');
   var today = todayStr_();
-  var j = readTable_(privateDb_(), 'teacherJournal').filter(function (x) { return fmtDate_(x.date) === today; })[0];
-  if (j) updateRecord_(privateDb_(), 'teacherJournal', j.id, { text: text });
-  else appendRecord_(privateDb_(), 'teacherJournal', { date: today, text: text });
+  upsert_(privateDb_(), 'teacherJournal', function (x) { return fmtDate_(x.date) === today; },
+    function (old) { return old ? { text: text } : { date: today, text: text }; });
   return getTeacherJournal();
 }
 
@@ -1354,7 +1493,7 @@ function saveTeacherJournal(text) {
 var LOGIN_LOG_DAYS = 90;
 
 function logLogin_(studentId, result) {
-  try { appendRecord_(privateDb_(), 'loginLog', { studentId: String(studentId), at: new Date(), result: result, createdBy: 'system' }); } catch (e) {}
+  try { tryLock_(function () { appendRecord_(privateDb_(), 'loginLog', { studentId: String(studentId), at: todayStr_(), result: result, createdBy: 'system' }); }); } catch (e) {}
 }
 
 function getLoginLog() {
@@ -1363,7 +1502,7 @@ function getLoginLog() {
   var names = nameMap_();
   return readTable_(privateDb_(), 'loginLog').reverse().slice(0, 200).map(function (l) {
     var r = names[String(l.studentId)];
-    return { name: r ? r.name : String(l.studentId), number: r ? r.number : 0, at: l.at ? Utilities.formatDate(new Date(l.at), 'Asia/Seoul', 'M/d HH:mm') : '', result: String(l.result) };
+    return { name: r ? r.name : String(l.studentId), number: r ? r.number : 0, at: l.at ? Utilities.formatDate(new Date(l.at), 'Asia/Seoul', 'M/d') : '', result: String(l.result) };
   });
 }
 
@@ -1416,16 +1555,16 @@ function weekTodo_() {
   if (enabled_('talk')) {
     readTable_(p, 'helpRequests').forEach(function (h) {
       var d = fmtDate_(h.scheduledDate);
-      if (h.status === 'new') items.push({ date: today, kind: 'talk', text: '선생님께 할 말' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ' · ' + nm(String(h.studentId))), view: 'counsel' });
-      else if (h.status === 'scheduled' && d && d <= until) items.push({ date: d, kind: 'talk', text: '상담 약속 · ' + (isTrue_(h.anonymous) ? '이름 없음' : nm(String(h.studentId))), view: 'counsel' });
+      if (h.status === 'new') items.push({ date: today, kind: 'talk', text: '선생님께 할 말' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'counsel' });
+      else if (h.status === 'scheduled' && d && d <= until) items.push({ date: d, kind: 'talk', text: '이야기 날짜' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'counsel' });
     });
   }
   if (enabled_('conflict')) {
-    readTable_(p, 'conflicts').forEach(function (c) { if (c.status === 'new') items.push({ date: today, kind: 'talk', text: '갈등 해결 신청 · ' + nm(String(c.studentId)), view: 'counsel' }); });
+    readTable_(p, 'conflicts').forEach(function (c) { if (c.status === 'new') items.push({ date: today, kind: 'talk', text: '갈등 해결 신청', name: nm(String(c.studentId)), view: 'counsel' }); });
   }
   if (enabled_('counsel')) {
-    readTable_(p, 'counselingNotes').forEach(function (n) { var d = fmtDate_(n.nextCheckDate); if (d && d <= until) items.push({ date: d, kind: 'check', text: '상담 후속 확인 · ' + nm(String(n.studentId)), view: 'counsel' }); });
-    readTable_(p, 'supportPlans').forEach(function (s) { var d = fmtDate_(s.checkDate); if (d && d <= until) items.push({ date: d, kind: 'check', text: '지원 계획 점검 · ' + nm(String(s.studentId)), view: 'counsel' }); });
+    readTable_(p, 'counselingNotes').forEach(function (n) { var d = fmtDate_(n.nextCheckDate); if (d && d <= until) items.push({ date: d, kind: 'check', text: '상담 후속 확인', name: nm(String(n.studentId)), view: 'counsel' }); });
+    readTable_(p, 'supportPlans').forEach(function (s) { var d = fmtDate_(s.checkDate); if (d && d <= until) items.push({ date: d, kind: 'check', text: '지원 계획 점검', name: nm(String(s.studentId)), view: 'counsel' }); });
   }
   if (enabled_('submit')) {
     getTasks().tasks.forEach(function (t) { if (t.dueDate && t.dueDate <= addDays_(today, 2) && t.missing.length) items.push({ date: t.dueDate, kind: 'due', text: t.title + ' 미제출 ' + t.missing.length + '명', view: 'submit' }); });
@@ -1436,27 +1575,41 @@ function weekTodo_() {
 /* ---------- 학년 말 정리 ---------- */
 
 /**
- * 교사: 학급 DB와 비공개 DB를 '보관' 폴더에 통째로 복사한 다음, 시트의 기록을 비워요.
+ * 교사: 학년 말 정리.
+ * 1) keepCopy 면 두 DB의 사본을 '보관' 폴더에 만들어요. (학교 규정상 보관할 때만)
+ * 2) 새 빈 학급 DB·비공개 DB를 만들고 학급 설정만 옮겨요.
+ * 3) 예전 DB 두 개는 휴지통으로 보내요. (시트의 '버전 기록'까지 함께 없어지도록 파일째 지워요. 휴지통은 30일 뒤 비워져요)
  * 되돌릴 수 없어서 confirmText 에 '학년 말 정리' 를 정확히 써야 실행돼요.
  */
-function archiveYear(confirmText) {
+function archiveYear(confirmText, keepCopy) {
   requireTeacher_();
   if (confirmText !== '학년 말 정리') throw new Error("확인 칸에 '학년 말 정리'를 똑같이 써 주세요.");
   var info = classInfo_();
-  var label = info.year + ' ' + info.grade + '-' + info.classNo + ' 보관 ' + todayStr_();
-  var folder = getOrCreateFolder_('담임 도우미 보관 (' + label + ')');
-  var copies = [classDb_(), privateDb_()].map(function (ss) {
-    return DriveApp.getFileById(ss.getId()).makeCopy(ss.getName() + ' - ' + label, folder).getUrl();
-  });
-  [classDb_(), privateDb_()].forEach(function (ss) {
-    ss.getSheets().forEach(function (sh) {
-      if (sh.getName() === 'classSettings') return;
-      var last = sh.getLastRow();
-      if (last > 1) sh.getRange(2, 1, last - 1, sh.getLastColumn()).clearContent();
-      forget_(ss, sh.getName());
-    });
-  });
-  return { copies: copies, folderName: folder.getName() };
+  var label = info.year + ' ' + info.grade + '-' + info.classNo;
+  flushAnon_();
+  var oldClass = classDb_(), oldPriv = privateDb_();
+  var copies = [], folderName = '';
+  if (keepCopy) {
+    var folder = getOrCreateFolder_('담임 도우미 보관 (' + label + ' · ' + todayStr_() + ')');
+    folderName = folder.getName();
+    copies = [oldClass, oldPriv].map(function (ss) { return DriveApp.getFileById(ss.getId()).makeCopy(ss.getName() + ' - 보관 ' + todayStr_(), folder).getUrl(); });
+  }
+  var settings = readTable_(oldClass, 'classSettings');
+  var parent = DriveApp.getFileById(oldClass.getId()).getParents();
+  var home = parent.hasNext() ? parent.next() : DriveApp.getRootFolder();
+  var newClass = createDb_('담임 도우미 학급 DB (' + label + ' 정리 후)', SCHEMA['class'], home);
+  var newPriv = createDb_('담임 도우미 비공개 DB (' + label + ' 정리 후)', SCHEMA['private'], home);
+  appendRecords_(newClass, 'classSettings', settings.filter(function (r) { return ['friendOpen', 'friendRound', 'friendQuestion', 'roleStartDate', 'roleOffset'].indexOf(String(r.key)) < 0; })
+    .map(function (r) { return { key: r.key, value: r.value, note: r.note }; }));
+  // 1인 1역 역할 이름은 내년에도 쓸 수 있게 옮겨요.
+  try { appendRecords_(newClass, 'roles', readTable_(oldClass, 'roles').map(function (r) { return { name: r.name, seats: r.seats, order: r.order, description: r.description }; })); } catch (e) {}
+  // 학생 계정과 연결된 것들을 정리해요.
+  var t = autoTrigger_(); if (t) ScriptApp.deleteTrigger(t);
+  Object.keys(props_().getProperties()).forEach(function (k) { if (k.indexOf('anon:') === 0) props_().deleteProperty(k); });
+  props_().setProperties({ CLASS_DB_ID: newClass.getId(), PRIVATE_DB_ID: newPriv.getId() });
+  MEMO_ = { files: {}, tables: {} };
+  [oldClass, oldPriv].forEach(function (ss) { try { DriveApp.getFileById(ss.getId()).setTrashed(true); } catch (e) {} });
+  return { copies: copies, folderName: folderName };
 }
 
 /* ---------- 시간표·급식 (나이스) ---------- */
@@ -1484,24 +1637,50 @@ function todayTimetable_() {
   var cache = CacheService.getScriptCache();
   var hit = cache.get('neis:' + today);
   if (hit) return JSON.parse(hit);
+  // 학생 여럿이 동시에 열어도 나이스에는 한 번만 물어봐요.
+  var lock = LockService.getScriptLock();
+  var locked = false;
+  try { locked = lock.tryLock(8000); } catch (e) {}
+  hit = cache.get('neis:' + today);
+  if (hit) { if (locked) lock.releaseLock(); return JSON.parse(hit); }
+  try { return neisFetch_(key, school, today, cache); } finally { if (locked) lock.releaseLock(); }
+}
+
+/** 나이스 응답 코드: INFO-000 정상, INFO-200 자료 없음(방학·주말), 그 밖은 문제 */
+function neisRows_(res, name) {
+  if (res.getResponseCode && res.getResponseCode() !== 200) return { err: '나이스 서버가 응답하지 않아요 (' + res.getResponseCode() + ').' };
+  var j = JSON.parse(res.getContentText());
+  var code = j.RESULT ? j.RESULT.CODE : '';
+  var block = j[name];
+  if (block && block[0] && block[0].head) block[0].head.forEach(function (h) { if (h.RESULT) code = h.RESULT.CODE; });
+  if (code === 'INFO-200') return { rows: [] };
+  if (code && code !== 'INFO-000') return { err: code === 'ERROR-290' ? '나이스 인증키가 맞지 않아요. 기능 설정에서 다시 넣어 주세요.' : '나이스에서 오류가 났어요 (' + code + ').' };
+  return { rows: block && block[1] && block[1].row || [] };
+}
+
+function neisFetch_(key, school, today, cache) {
   var info = classInfo_();
   var ymd = today.replace(/-/g, '');
   var base = 'https://open.neis.go.kr/hub/';
   var common = '?KEY=' + encodeURIComponent(key) + '&Type=json&pIndex=1&pSize=100&ATPT_OFCDC_SC_CODE=' + encodeURIComponent(school.atptCode) + '&SD_SCHUL_CODE=' + encodeURIComponent(school.schoolCode);
   var out = { periods: [], meal: [] };
+  var failed = false;
   try {
-    var t = JSON.parse(UrlFetchApp.fetch(base + 'elsTimetable' + common + '&ALL_TI_YMD=' + ymd + '&GRADE=' + encodeURIComponent(info.grade) + '&CLASS_NM=' + encodeURIComponent(info.classNo), { muteHttpExceptions: true }).getContentText());
-    var trow = t.elsTimetable && t.elsTimetable[1] && t.elsTimetable[1].row || [];
+    var tr = neisRows_(UrlFetchApp.fetch(base + 'elsTimetable' + common + '&ALL_TI_YMD=' + ymd + '&GRADE=' + encodeURIComponent(info.grade) + '&CLASS_NM=' + encodeURIComponent(info.classNo), { muteHttpExceptions: true }), 'elsTimetable');
+    if (tr.err) { out.timetableError = tr.err; failed = true; }
+    var trow = tr.rows || [];
     out.periods = trow.map(function (r) { return { n: Number(r.PERIO), subject: String(r.ITRT_CNTNT || '').replace(/^-/, '') }; })
       .sort(function (a, b) { return a.n - b.n; });
-  } catch (e) { out.timetableError = '시간표를 불러오지 못했어요.'; }
+  } catch (e) { out.timetableError = '시간표를 불러오지 못했어요.'; failed = true; }
   try {
-    var m = JSON.parse(UrlFetchApp.fetch(base + 'mealServiceDietInfo' + common + '&MLSV_YMD=' + ymd, { muteHttpExceptions: true }).getContentText());
-    var mrow = m.mealServiceDietInfo && m.mealServiceDietInfo[1] && m.mealServiceDietInfo[1].row || [];
+    var mr = neisRows_(UrlFetchApp.fetch(base + 'mealServiceDietInfo' + common + '&MLSV_YMD=' + ymd, { muteHttpExceptions: true }), 'mealServiceDietInfo');
+    if (mr.err) { out.mealError = mr.err; failed = true; }
+    var mrow = mr.rows || [];
     var lunch = mrow.filter(function (r) { return String(r.MMEAL_SC_NM || '').indexOf('중식') >= 0; })[0] || mrow[0];
     if (lunch) out.meal = String(lunch.DDISH_NM || '').split(/<br\s*\/?>/i).map(function (d) { return d.replace(/\([\d.\s]*\)/g, '').replace(/[\d.]+$/, '').trim(); }).filter(String);
-  } catch (e) { out.mealError = '급식을 불러오지 못했어요.'; }
-  cache.put('neis:' + today, JSON.stringify(out), 21600);
+  } catch (e) { out.mealError = '급식을 불러오지 못했어요.'; failed = true; }
+  // 잘 받으면 6시간, 문제가 있으면 10분만 기억해요.
+  cache.put('neis:' + today, JSON.stringify(out), failed ? 600 : 21600);
   return out;
 }
 
@@ -1524,6 +1703,7 @@ function enabled_(id) {
 /** 교사 홈 대시보드 */
 function getDashboard() {
   requireTeacher_();
+  if (enabled_('talk')) flushAnon_();
   var d = {};
   if (enabled_('board')) d.notices = activeNotices_();
   if (enabled_('calendar')) d.events = upcomingEvents_(false, 7).slice(0, 6);
@@ -1555,7 +1735,11 @@ function studentHome(token) {
   if (enabled_('submit')) h.tasks = myTasks_(acc);
   if (enabled_('calendar')) h.events = upcomingEvents_(true, 7).slice(0, 4).map(function (e) { return { date: e.date, title: e.title, kind: e.kind }; });
   if (enabled_('mood')) { h.moodOn = true; h.mood = myMoodToday_(acc); }
-  if (enabled_('timetable') && neisReady_()) h.timetable = todayTimetable_();
+  if (enabled_('timetable') && neisReady_()) {
+    var tt = todayTimetable_();
+    // 학생에게는 오류 문구를 보여 주지 않고, 받은 것만 보여요.
+    if (!tt.error && ((tt.periods || []).length || (tt.meal || []).length)) h.timetable = { periods: tt.periods || [], meal: tt.meal || [] };
+  }
   if (enabled_('seating')) h.seat = mySeat_(acc);
   h.tts = enabled_('tts');
   return h;
@@ -1696,7 +1880,7 @@ function getStudentCard(key) {
     consents: { basic: isTrue_(row.consentBasic), counseling: isTrue_(row.consentCounseling), photo: isTrue_(row.consentPhoto) },
     submitRate: tasks.length ? Math.round(done / tasks.length * 100) + '%' : '-',
     role: role || '-', talks: talks,
-    lastLogin: acc && acc.lastLoginAt ? Utilities.formatDate(new Date(acc.lastLoginAt), 'Asia/Seoul', 'M/d HH:mm') : '-',
+    lastLogin: acc && acc.lastLoginAt ? Utilities.formatDate(new Date(acc.lastLoginAt), 'Asia/Seoul', 'M/d') : '-',
     observations: obsList_().filter(function (o) { return o.key === key; }),
     extra: cardExtra_(key, isTrue_(row.consentCounseling))
   };
@@ -1716,7 +1900,7 @@ function exportObservations() {
   var sh = ss.getSheets()[0];
   var header = ['번호', '이름', '날짜', '종류', '영역', '내용', '생기부 후보'];
   sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
-  if (rows.length) sh.getRange(2, 1, rows.length, header.length).setValues(rows);
+  if (rows.length) sh.getRange(2, 1, rows.length, header.length).setValues(rows.map(function (r) { return r.map(cell_); }));
   sh.setFrozenRows(1);
   var folderId = props_().getProperty('FOLDER_ID');
   if (folderId) { try { DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(folderId)); } catch (e) {} }
@@ -1858,14 +2042,17 @@ function setRoleRotation(weeks, auto) {
   weeks = [1, 2, 4].indexOf(Number(weeks)) >= 0 ? Number(weeks) : 2;
   setKeyValue_(classDb_(), 'classSettings', 'rotationWeeks', weeks, '1인 1역 교대 주기(주)');
   var t = autoTrigger_();
-  if (auto && !t) ScriptApp.newTrigger('autoRotateRoles').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).create();
+  if (auto && !t) ScriptApp.newTrigger('autoRotateRoles').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).inTimezone('Asia/Seoul').create();
   if (!auto && t) ScriptApp.deleteTrigger(t);
   return getRoles();
 }
 
 /** 자동 교대 (월요일 아침 트리거가 불러요. 주기가 지났을 때만 교대해요) */
-function autoRotateRoles() {
-  requireTeacher_();
+function autoRotateRoles(e) {
+  // 트리거가 부를 때는 로그인한 사람이 없어서, 트리거 번호로 확인해요. 그 밖에는 담임만.
+  var t = autoTrigger_();
+  if (!(e && e.triggerUid && t && String(e.triggerUid) === String(t.getUniqueId()))) requireTeacher_();
+  else ACTOR_ = 'trigger';
   var st = roleSettings_();
   if (todayStr_() >= addDays_(st.start, st.weeks * 7 - 1)) rotate_();
 }
@@ -1884,7 +2071,9 @@ function checkRoleDone(token) {
   var acc = requireStudent_(token);
   var role = myRole_(acc);
   if (!role) throw new Error('맡은 역할이 없어요.');
-  if (!role.done) appendRecord_(classDb_(), 'roleChecks', { date: todayStr_(), studentId: acc.studentId, roleId: role.roleId, done: true });
+  var today = todayStr_();
+  if (!role.done) upsert_(classDb_(), 'roleChecks', function (c) { return fmtDate_(c.date) === today && String(c.studentId) === String(acc.studentId); },
+    function (old) { return old ? null : { date: today, studentId: String(acc.studentId), roleId: role.roleId, done: true }; });
   role.done = true;
   return role;
 }
@@ -1903,6 +2092,18 @@ function classInfo_() {
   return readKeyValues_(classDb_(), 'classSettings');
 }
 
+/** 학생마다 다른 숫자 4개 처음 비밀번호. 같은 반 친구가 대신 첫 로그인할 수 없게 해요. */
+function newPin_() {
+  var hex = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+  return String(1000 + parseInt(hex, 16) % 9000);
+}
+function setFirstPin_(acc) {
+  var pin = newPin_(), salt = newSalt_();
+  updateRecord_(classDb_(), 'accounts', acc.id, { salt: salt, passwordHash: hashPassword_(pin, salt), firstPin: pin, mustChange: true, locked: false, failCount: 0 });
+  return pin;
+}
+
+/** 1.2.0 까지 쓰던 반 전체 같은 처음 비밀번호 (이전 계정용으로만 남겨 둬요) */
 function initialPassword_() {
   var pw = props_().getProperty('INITIAL_PW');
   if (!pw) { pw = String(Math.floor(1000 + Math.random() * 9000)); props_().setProperty('INITIAL_PW', pw); }
@@ -1920,10 +2121,10 @@ function getRoster() {
     return {
       number: Number(r.number), name: String(r.name), studentId: String(r.studentId || ''),
       consentBasic: isTrue_(r.consentBasic), consentCounseling: isTrue_(r.consentCounseling), consentPhoto: isTrue_(r.consentPhoto),
-      state: state, lastLoginAt: a && a.lastLoginAt ? Utilities.formatDate(new Date(a.lastLoginAt), 'Asia/Seoul', 'M/d HH:mm') : ''
+      state: state, lastLoginAt: a && a.lastLoginAt ? Utilities.formatDate(new Date(a.lastLoginAt), 'Asia/Seoul', 'M/d') : ''
     };
   }).sort(function (x, y) { return x.number - y.number; });
-  return { students: list, initialPw: initialPassword_() };
+  return { students: list };
 }
 
 /**
@@ -1979,17 +2180,16 @@ function setConsent(number, field, value) {
 function createAccounts() {
   requireTeacher_();
   var info = classInfo_();
-  var pw = initialPassword_();
   var made = 0, waiting = 0;
   readTable_(privateDb_(), 'roster').forEach(function (r) {
     if (r.studentId) return;
     if (!isTrue_(r.consentBasic)) { waiting++; return; }
     var sid = String(info.grade) + pad2_(info.classNo) + pad2_(r.number);
-    var salt = newSalt_();
+    var salt = newSalt_(), pin = newPin_();
     appendRecord_(classDb_(), 'accounts', {
       id: 'ACC-' + sid, studentId: sid, number: Number(r.number), nickname: '',
-      passwordHash: hashPassword_(pw, salt), salt: salt, mustChange: true, nameVerified: false,
-      failCount: 0, locked: false, status: 'active', lastLoginAt: ''
+      passwordHash: hashPassword_(pin, salt), salt: salt, mustChange: true, nameVerified: false,
+      failCount: 0, locked: false, status: 'active', lastLoginAt: '', firstPin: pin
     });
     updateRecord_(privateDb_(), 'roster', r.id, { studentId: sid });
     moveKey_(String(r.id), sid);
@@ -2004,28 +2204,25 @@ function createAccounts() {
 function getLoginCards(includeAll) {
   var r = getRoster();
   var info = classInfo_();
+  var pins = {};
+  readTable_(classDb_(), 'accounts').forEach(function (a) { pins[String(a.studentId)] = isTrue_(a.mustChange) ? String(a.firstPin || initialPassword_()) : ''; });
   return {
     appUrl: ScriptApp.getService().getUrl(),
     classLabel: info.grade + '학년 ' + info.classNo + '반',
-    initialPw: r.initialPw,
     cards: r.students.filter(function (s) { return s.studentId && (includeAll || s.state === 'new'); })
-      .map(function (s) { return { number: s.number, name: s.name, studentId: s.studentId, changed: s.state !== 'new' }; })
+      .map(function (s) { return { number: s.number, name: s.name, studentId: s.studentId, changed: !pins[s.studentId], pin: pins[s.studentId] }; })
   };
 }
 
-/** 초기 비밀번호 바꾸기. 아직 비밀번호를 안 바꾼 학생 계정에도 함께 적용돼요. */
-function setInitialPassword(pw) {
+/** 첫 로그인 전인 학생 모두에게 처음 비밀번호를 새로 만들어요. (카드를 잃어버렸을 때) */
+function renewFirstPins() {
   requireTeacher_();
-  pw = String(pw || '').trim();
-  if (!/^\w{4,12}$/.test(pw)) throw new Error('초기 비밀번호는 4~12자의 영어나 숫자로 정해 주세요.');
-  props_().setProperty('INITIAL_PW', pw);
+  var n = 0;
   readTable_(classDb_(), 'accounts').forEach(function (a) {
-    if (isTrue_(a.mustChange)) {
-      var salt = newSalt_();
-      updateRecord_(classDb_(), 'accounts', a.id, { salt: salt, passwordHash: hashPassword_(pw, salt) });
-    }
+    if (isTrue_(a.mustChange) && a.status === 'active') { setFirstPin_(a); n++; }
   });
-  return getRoster();
+  var r = getRoster(); r.renewed = n;
+  return r;
 }
 
 function accountByNumber_(number) {
@@ -2046,20 +2243,29 @@ function unlockAccount(number) {
 function resetStudentPassword(number) {
   requireTeacher_();
   var acc = accountByNumber_(number);
-  var salt = newSalt_();
-  updateRecord_(classDb_(), 'accounts', acc.id, {
-    salt: salt, passwordHash: hashPassword_(initialPassword_(), salt), mustChange: true, locked: false, failCount: 0
-  });
-  return getRoster();
+  var pin = setFirstPin_(acc);
+  var r = getRoster(); r.pin = pin;
+  return r;
 }
 
 /** 계정이 생기기 전에 명단 id 로 저장된 기록을 새 학생 ID 로 옮겨요. */
 function moveKey_(oldKey, newKey) {
-  [[classDb_(), 'submissions'], [classDb_(), 'talks'], [classDb_(), 'roleChecks'], [privateDb_(), 'observations']].forEach(function (x) {
-    readTable_(x[0], x[1]).forEach(function (row) {
-      if (String(row.studentId) === oldKey) updateRecord_(x[0], x[1], row.id, { studentId: newKey });
-    });
+  var c = classDb_(), p = privateDb_();
+  [[c, 'submissions'], [c, 'talks'], [c, 'roleChecks'], [c, 'roleAssignments'], [p, 'observations'], [p, 'counselingNotes'],
+   [p, 'supportPlans'], [p, 'guardianContacts'], [p, 'behaviorGoals'], [p, 'conflicts']].forEach(function (x) {
+    try {
+      readTable_(x[0], x[1]).forEach(function (row) {
+        if (String(row.studentId) === oldKey) updateRecord_(x[0], x[1], row.id, { studentId: newKey });
+      });
+    } catch (e) {}
   });
+  // 자리 배치 안의 학생도 바꿔요.
+  try {
+    readTable_(c, 'seating').forEach(function (row) {
+      var raw = String(row.layout || '');
+      if (raw.indexOf('"' + oldKey + '"') >= 0) updateRecord_(c, 'seating', row.id, { layout: raw.split('"' + oldKey + '"').join('"' + newKey + '"') });
+    });
+  } catch (e) {}
 }
 
 // ==================== social.gs ====================
@@ -2082,9 +2288,8 @@ function saveMood(token, weather, reason) {
   if (MOOD_REASONS.indexOf(reason) < 0) reason = '';
   var today = todayStr_();
   var p = privateDb_();
-  var row = readTable_(p, 'moodChecks').filter(function (m) { return String(m.studentId) === String(acc.studentId) && fmtDate_(m.date) === today; })[0];
-  if (row) updateRecord_(p, 'moodChecks', row.id, { weather: weather, reason: reason });
-  else appendRecord_(p, 'moodChecks', { studentId: String(acc.studentId), date: today, weather: weather, reason: reason });
+  upsert_(p, 'moodChecks', function (m) { return String(m.studentId) === String(acc.studentId) && fmtDate_(m.date) === today; },
+    function (old) { return old ? { weather: weather, reason: reason } : { studentId: String(acc.studentId), date: today, weather: weather, reason: reason }; });
   return { weather: weather, reason: reason };
 }
 
@@ -2126,13 +2331,12 @@ function weekKey_(iso) {
 
 function saveBelonging(token, q1, q2, q3) {
   var acc = requireStudent_(token);
-  var v = [q1, q2, q3].map(function (x) { return Math.max(1, Math.min(4, Number(x) || 0)); });
+  var v = [q1, q2, q3].map(function (x) { x = Number(x); return x >= 1 && x <= 4 ? Math.round(x) : 0; });
   if (v.some(function (x) { return !x; })) throw new Error('세 문항에 모두 답해 주세요.');
   var week = weekKey_();
   var p = privateDb_();
-  var row = readTable_(p, 'belongingSurveys').filter(function (b) { return String(b.studentId) === String(acc.studentId) && String(b.week) === week; })[0];
-  if (row) updateRecord_(p, 'belongingSurveys', row.id, { q1: v[0], q2: v[1], q3: v[2] });
-  else appendRecord_(p, 'belongingSurveys', { week: week, studentId: String(acc.studentId), q1: v[0], q2: v[1], q3: v[2] });
+  upsert_(p, 'belongingSurveys', function (b) { return String(b.studentId) === String(acc.studentId) && String(b.week) === week; },
+    function (old) { return old ? { q1: v[0], q2: v[1], q3: v[2] } : { week: week, studentId: String(acc.studentId), q1: v[0], q2: v[1], q3: v[2] }; });
   return true;
 }
 
@@ -2187,7 +2391,7 @@ function friendSurveyFor_(acc) {
   var info = classInfo_();
   if (!isTrue_(info.friendOpen)) return null;
   var round = fmtDate_(info.friendRound);
-  var mine = readTable_(privateDb_(), 'friendSurveys').filter(function (f) { return String(f.round) === round && String(f.studentId) === String(acc.studentId); })[0];
+  var mine = readTable_(privateDb_(), 'friendSurveys').filter(function (f) { return fmtDate_(f.round) === round && String(f.studentId) === String(acc.studentId); })[0];
   return { question: String(info.friendQuestion), classmates: classmates_(acc), picks: mine ? String(mine.picks).split(',').filter(String) : [] };
 }
 
@@ -2199,9 +2403,8 @@ function saveFriendPicks(token, keys) {
   var valid = classmates_(acc).map(function (c) { return c.key; });
   keys = (keys || []).map(String).filter(function (k, i, arr) { return valid.indexOf(k) >= 0 && arr.indexOf(k) === i; }).slice(0, 3);
   var p = privateDb_();
-  var row = readTable_(p, 'friendSurveys').filter(function (f) { return String(f.round) === round && String(f.studentId) === String(acc.studentId); })[0];
-  if (row) updateRecord_(p, 'friendSurveys', row.id, { picks: keys.join(',') });
-  else appendRecord_(p, 'friendSurveys', { round: round, question: String(info.friendQuestion), studentId: String(acc.studentId), picks: keys.join(',') });
+  upsert_(p, 'friendSurveys', function (f) { return fmtDate_(f.round) === round && String(f.studentId) === String(acc.studentId); },
+    function (old) { return old ? { picks: keys.join(',') } : { round: round, question: String(info.friendQuestion), studentId: String(acc.studentId), picks: keys.join(',') }; });
   return true;
 }
 
@@ -2209,8 +2412,8 @@ function saveFriendPicks(token, keys) {
 function friendMap_() {
   var all = readTable_(privateDb_(), 'friendSurveys');
   if (!all.length) return null;
-  var round = all.map(function (f) { return String(f.round); }).sort().pop();
-  var rows = all.filter(function (f) { return String(f.round) === round; });
+  var round = all.map(function (f) { return fmtDate_(f.round); }).sort().pop();
+  var rows = all.filter(function (f) { return fmtDate_(f.round) === round; });
   var students = rosterList_().filter(function (r) { return r.studentId; });
   var received = {}; students.forEach(function (s) { received[s.key] = 0; });
   var edges = [];
@@ -2244,11 +2447,11 @@ function getSocial() {
   }
   if (enabled_('belonging')) {
     out.belonging = belongingSummary_();
-    out.belonging.low.forEach(function (r) { flag(r.key, r.name, r.number, '이번 주 소속감 설문이 낮았어요'); });
+    out.belonging.low.forEach(function (r) { flag(r.key, r.name, r.number, '이번 주 우리 반 마음 설문 점수가 낮았어요'); });
   }
   if (enabled_('friends')) {
     out.friends = friendMap_();
-    if (out.friends) out.friends.alone.forEach(function (r) { flag(r.key, r.name, r.number, '교우관계 설문에서 고름을 받지 못했어요'); });
+    if (out.friends) out.friends.alone.forEach(function (r) { flag(r.key, r.name, r.number, '친구 설문에서 이름이 나오지 않았어요'); });
   }
   if (enabled_('talk')) out.newHelp = readTable_(privateDb_(), 'helpRequests').filter(function (h) { return h.status === 'new'; }).length;
   out.watch = Object.keys(watch).map(function (k) { return watch[k]; }).sort(function (a, b) { return a.number - b.number; });
@@ -2330,9 +2533,11 @@ function manittoRound_() {
 function getManitto() {
   requireTeacher_();
   var rows = manittoRound_();
-  if (!rows) return { pairs: [] };
+  var noAccount = rosterList_().filter(function (r) { return !r.studentId; }).length;
+  if (!rows) return { pairs: [], noAccount: noAccount };
   var names = nameMap_();
   return {
+    noAccount: noAccount,
     revealDate: fmtDate_(rows[0].revealDate),
     pairs: rows.map(function (m) { return { giver: names[String(m.giverId)] ? names[String(m.giverId)].name : '', receiver: names[String(m.receiverId)] ? names[String(m.receiverId)].name : '' }; })
   };
@@ -2374,7 +2579,9 @@ function proposeAgenda(token, title) {
 function rulesFor_() {
   return {
     rules: readTable_(classDb_(), 'rules').filter(function (r) { return r.status === 'adopted'; }).map(function (r) { return String(r.text); }),
-    agenda: readTable_(classDb_(), 'meetingItems').reverse().slice(0, 15).map(function (m) { return { title: String(m.title), meetingDate: fmtDate_(m.meetingDate), decision: String(m.decision || '') }; })
+    // 선생님이 다모임 날짜나 정한 내용을 적은 안건만 학생에게 보내요.
+    agenda: readTable_(classDb_(), 'meetingItems').filter(function (m) { return m.meetingDate || String(m.decision || '').trim(); }).reverse().slice(0, 15)
+      .map(function (m) { return { title: String(m.title), meetingDate: fmtDate_(m.meetingDate), decision: String(m.decision || '') }; })
   };
 }
 
@@ -2417,16 +2624,37 @@ function pollList_() {
   }).reverse();
 }
 
+function parseTally_(raw, options) {
+  var t = []; try { t = JSON.parse(raw || '[]'); } catch (e) {}
+  return options.map(function (o, i) { return Number(t[i]) || 0; });
+}
+
 function pollCounts_(pollId, options) {
+  var p = readTable_(classDb_(), 'polls').filter(function (x) { return x.id === pollId; })[0];
+  if (p && isTrue_(p.anonymous)) {
+    // 익명 투표 결과 + (2.0.0 때 저장된 예전 방식 표)
+    var t = parseTally_(p.tally, options);
+    readTable_(classDb_(), 'pollVotes').forEach(function (v) { if (v.pollId === pollId) { var j = options.indexOf(String(v.choice)); if (j >= 0) t[j]++; } });
+    return t;
+  }
   var counts = options.map(function () { return 0; });
   readTable_(classDb_(), 'pollVotes').forEach(function (v) { if (v.pollId === pollId) { var i = options.indexOf(String(v.choice)); if (i >= 0) counts[i]++; } });
   return counts;
 }
 
 /** 익명 투표면 학생 ID 대신 알아볼 수 없게 바꾼 값을 저장해요 (두 번 투표만 막아요). */
+/** 2.0.0 때 쓰던 익명 투표 표시 (업데이트 전에 투표한 학생도 알아보려고) */
+function oldVoterId_(poll, acc) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, poll.id + '|' + acc.studentId + '|' + pepper_(), Utilities.Charset.UTF_8)).slice(0, 16);
+}
+function isMe_(v, poll, acc) {
+  var id = String(v.voterId).replace(/^'/, '');
+  return id === voterId_(poll, acc) || (poll.anonymous && id === oldVoterId_(poll, acc));
+}
+
 function voterId_(poll, acc) {
   if (!poll.anonymous) return String(acc.studentId);
-  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, poll.id + '|' + acc.studentId + '|' + pepper_(), Utilities.Charset.UTF_8)).slice(0, 16);
+  return 'v' + toHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, poll.id + '|' + acc.studentId + '|' + pepper_(), Utilities.Charset.UTF_8)).slice(0, 20);
 }
 
 function createPoll(question, options, anonymous, closesAt) {
@@ -2452,9 +2680,8 @@ function getPolls() {
 function pollsFor_(acc) {
   var votes = readTable_(classDb_(), 'pollVotes');
   return pollList_().slice(0, 10).map(function (p) {
-    var me = voterId_(p, acc);
-    var mine = votes.filter(function (v) { return v.pollId === p.id && String(v.voterId) === me; })[0];
-    var out = { id: p.id, question: p.question, options: p.options, open: p.open, myChoice: mine ? String(mine.choice) : '', anonymous: p.anonymous };
+    var mine = votes.filter(function (v) { return v.pollId === p.id && isMe_(v, p, acc); })[0];
+    var out = { id: p.id, question: p.question, options: p.options, open: p.open, myChoice: mine && !p.anonymous ? String(mine.choice) : '', voted: !!mine, anonymous: p.anonymous };
     if (!p.open) out.counts = pollCounts_(p.id, p.options);
     return out;
   });
@@ -2467,11 +2694,22 @@ function vote(token, pollId, choice) {
   if (!p.open) throw new Error('끝난 투표예요.');
   if (p.options.indexOf(String(choice)) < 0) throw new Error('선택지를 골라 주세요.');
   var me = voterId_(p, acc);
-  var opts = { pollId: pollId, voterId: me, choice: String(choice) };
-  if (p.anonymous) { opts.createdAt = todayStr_(); opts.createdBy = 'anonymous'; }
-  var mine = readTable_(classDb_(), 'pollVotes').filter(function (v) { return v.pollId === pollId && String(v.voterId) === me; })[0];
-  if (mine) updateRecord_(classDb_(), 'pollVotes', mine.id, { choice: String(choice) });
-  else appendRecord_(classDb_(), 'pollVotes', opts);
+  var ss = classDb_();
+  withLock_(function () {
+    forget_(ss, 'pollVotes');
+    var mine = readTable_(ss, 'pollVotes').filter(function (v) { return String(v.pollId) === pollId && isMe_(v, p, acc); })[0];
+    if (p.anonymous) {
+      // 익명 투표: "누가 투표했는지"와 "무엇을 골랐는지"를 따로 저장해서 서로 이을 수 없어요. 그래서 바꿀 수 없어요.
+      if (mine) throw new Error('이미 투표했어요. 익명 투표는 바꿀 수 없어요.');
+      appendRecord_(ss, 'pollVotes', { pollId: pollId, voterId: me, choice: '', createdAt: todayStr_(), createdBy: 'anonymous' });
+      forget_(ss, 'polls');
+      var row = readTable_(ss, 'polls').filter(function (x) { return x.id === pollId; })[0];
+      var tally = parseTally_(row && row.tally, p.options);
+      tally[p.options.indexOf(String(choice))]++;
+      updateRecord_(ss, 'polls', pollId, { tally: JSON.stringify(tally) });
+    } else if (mine) updateRecord_(ss, 'pollVotes', mine.id, { choice: String(choice) });
+    else appendRecord_(ss, 'pollVotes', { pollId: pollId, voterId: me, choice: String(choice) });
+  });
   return true;
 }
 
@@ -2522,11 +2760,11 @@ function submitQuiz(token, quizId, picks) {
   var acc = requireStudent_(token);
   var z = readTable_(classDb_(), 'quizzes').filter(function (x) { return x.id === quizId && isTrue_(x.open); })[0];
   if (!z) throw new Error('지금 풀 수 있는 퀴즈가 아니에요.');
-  if (readTable_(classDb_(), 'quizAnswers').some(function (a) { return a.quizId === quizId && String(a.studentId) === String(acc.studentId); })) throw new Error('이미 답을 냈어요.');
   var qs = JSON.parse(z.questions || '[]');
-  picks = (picks || []).map(Number);
+  picks = (picks || []).slice(0, qs.length).map(Number);
   var score = qs.filter(function (q, i) { return picks[i] === q.answer; }).length;
-  appendRecord_(classDb_(), 'quizAnswers', { quizId: quizId, studentId: String(acc.studentId), answers: JSON.stringify(picks), score: score });
+  upsert_(classDb_(), 'quizAnswers', function (a) { return String(a.quizId) === String(quizId) && String(a.studentId) === String(acc.studentId); },
+    function (old) { if (old) throw new Error('이미 답을 냈어요.'); return { quizId: quizId, studentId: String(acc.studentId), answers: JSON.stringify(picks), score: score }; });
   return { score: score, count: qs.length, correct: qs.map(function (q) { return q.answer; }) };
 }
 
@@ -2607,9 +2845,8 @@ function saveJournal(token, text) {
   text = requireText_(text, 300, '오늘 배운 것');
   var today = todayStr_();
   var p = privateDb_();
-  var row = readTable_(p, 'journals').filter(function (j) { return String(j.studentId) === String(acc.studentId) && fmtDate_(j.date) === today; })[0];
-  if (row) updateRecord_(p, 'journals', row.id, { text: text });
-  else appendRecord_(p, 'journals', { studentId: String(acc.studentId), date: today, text: text });
+  upsert_(p, 'journals', function (j) { return String(j.studentId) === String(acc.studentId) && fmtDate_(j.date) === today; },
+    function (old) { return old ? { text: text } : { studentId: String(acc.studentId), date: today, text: text }; });
   return myJournals_(acc);
 }
 
@@ -2713,9 +2950,8 @@ function archiveTask(taskId) {
 function setSubmission(taskId, key, status) {
   requireTeacher_();
   if (['done', 'missing', 'excused'].indexOf(status) < 0) throw new Error('알 수 없는 상태예요.');
-  var s = submissionMap_()[taskId + '|' + key];
-  if (s) updateRecord_(classDb_(), 'submissions', s.id, { status: status, checkedAt: new Date() });
-  else appendRecord_(classDb_(), 'submissions', { taskId: taskId, studentId: key, status: status, checkedAt: new Date() });
+  upsert_(classDb_(), 'submissions', function (s) { return String(s.taskId) === String(taskId) && String(s.studentId) === String(key); },
+    function (old) { return old ? { status: status, checkedAt: new Date() } : { taskId: taskId, studentId: String(key), status: status, checkedAt: new Date() }; });
   return getTaskDetail(taskId);
 }
 

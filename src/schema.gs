@@ -45,7 +45,8 @@ var SCHEMA = {
    "failCount",
    "locked",
    "status",
-   "lastLoginAt"
+   "lastLoginAt",
+   "firstPin"
   ],
   "notices": [
    "body",
@@ -111,7 +112,8 @@ var SCHEMA = {
    "question",
    "options",
    "anonymous",
-   "closesAt"
+   "closesAt",
+   "tally"
   ],
   "pollVotes": [
    "pollId",
@@ -328,3 +330,6 @@ var SCHEMA = {
 
 // 아직 쓰지 않는 탭 (2.5·3단계, 탭 색을 회색으로 표시)
 var LATER_TABS = ["staffNotices", "books", "bookLoans", "posts", "comments", "goals", "classMoney", "shopItems", "readingLogs", "dreamCards", "parents", "parentReads", "eventPrep", "counselingSlots", "classNews"];
+
+// 글자가 아닌 열 (숫자, 참/거짓, 날짜). 나머지 열은 모두 "일반 텍스트" 형식으로 둬요.
+var NONTEXT_COLS = {"settings": ["createdAt"], "schoolEvents": ["createdAt", "date", "endDate", "showStudents"], "crisisContacts": ["createdAt"], "staffNotices": ["createdAt", "pinned"], "classSettings": ["createdAt"], "accounts": ["createdAt", "number", "mustChange", "nameVerified", "failCount", "locked", "lastLoginAt"], "notices": ["createdAt", "startDate", "endDate", "pinned"], "classEvents": ["createdAt", "date", "showStudents", "showParents"], "tasks": ["createdAt", "dueDate", "archived"], "submissions": ["createdAt", "checkedAt"], "roles": ["createdAt", "seats", "order"], "roleAssignments": ["createdAt", "startDate"], "roleChecks": ["createdAt", "date", "done"], "talks": ["createdAt", "at"], "rules": ["createdAt"], "meetingItems": ["createdAt", "meetingDate"], "polls": ["createdAt", "anonymous", "closesAt"], "pollVotes": ["createdAt"], "praises": ["createdAt", "approved"], "manitto": ["createdAt", "revealDate"], "seating": ["createdAt", "date"], "quizzes": ["createdAt", "open"], "quizAnswers": ["createdAt", "score"], "books": ["createdAt", "available"], "bookLoans": ["createdAt", "loanDate", "returnDate"], "posts": ["createdAt", "approved"], "comments": ["createdAt"], "goals": ["createdAt"], "classMoney": ["createdAt", "amount"], "shopItems": ["createdAt", "price", "active"], "readingLogs": ["createdAt", "date"], "dreamCards": ["createdAt"], "parents": ["createdAt", "joinedAt"], "parentReads": ["createdAt", "readAt"], "eventPrep": ["createdAt", "consentReturned", "suppliesReady", "emergencyContact"], "counselingSlots": ["createdAt", "startAt", "endAt"], "classNews": ["createdAt", "publishedAt"], "roster": ["createdAt", "number", "consentBasic", "consentCounseling", "consentPhoto", "consentDate"], "observations": ["createdAt", "date", "forRecord"], "loginLog": ["createdAt", "at"], "helpRequests": ["createdAt", "anonymous", "scheduledDate"], "counselingNotes": ["createdAt", "date", "nextCheckDate"], "supportPlans": ["createdAt", "checkDate"], "guardianContacts": ["createdAt", "date"], "behaviorGoals": ["createdAt", "active"], "behaviorChecks": ["createdAt", "date", "done"], "teacherJournal": ["createdAt", "date"], "moodChecks": ["createdAt", "date", "weather"], "friendSurveys": ["createdAt"], "belongingSurveys": ["createdAt", "q1", "q2", "q3"], "conflicts": ["createdAt"], "journals": ["createdAt", "date"]};

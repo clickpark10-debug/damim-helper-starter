@@ -9,6 +9,7 @@ function enabled_(id) {
 /** 교사 홈 대시보드 */
 function getDashboard() {
   requireTeacher_();
+  if (enabled_('talk')) flushAnon_();
   var d = {};
   if (enabled_('board')) d.notices = activeNotices_();
   if (enabled_('calendar')) d.events = upcomingEvents_(false, 7).slice(0, 6);
@@ -40,7 +41,11 @@ function studentHome(token) {
   if (enabled_('submit')) h.tasks = myTasks_(acc);
   if (enabled_('calendar')) h.events = upcomingEvents_(true, 7).slice(0, 4).map(function (e) { return { date: e.date, title: e.title, kind: e.kind }; });
   if (enabled_('mood')) { h.moodOn = true; h.mood = myMoodToday_(acc); }
-  if (enabled_('timetable') && neisReady_()) h.timetable = todayTimetable_();
+  if (enabled_('timetable') && neisReady_()) {
+    var tt = todayTimetable_();
+    // 학생에게는 오류 문구를 보여 주지 않고, 받은 것만 보여요.
+    if (!tt.error && ((tt.periods || []).length || (tt.meal || []).length)) h.timetable = { periods: tt.periods || [], meal: tt.meal || [] };
+  }
   if (enabled_('seating')) h.seat = mySeat_(acc);
   h.tts = enabled_('tts');
   return h;

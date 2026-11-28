@@ -26,7 +26,7 @@ SPEC = [
     ('salt', '비밀번호 섞는 값', T, '(자동)'), ('mustChange', '비밀번호 바꿔야 함', B, 'TRUE'),
     ('nameVerified', '첫 로그인 이름 확인 완료', B, 'FALSE'), ('failCount', '연속으로 틀린 횟수', N, '0'),
     ('locked', '잠김', B, 'FALSE'), ('status', '상태', S + ': active / paused / moved', 'active'),
-    ('lastLoginAt', '마지막 로그인', DT, '')]),
+    ('lastLoginAt', '마지막 로그인 (날짜만)', D, ''), ('firstPin', '카드에 적는 처음 비밀번호 (첫 로그인을 마치면 지움)', T, '4821')]),
   ('class', 'notices', '1', '학생 알림판 공지', '담임 작성, 학생 읽기', [
     ('body', '내용', T, '5교시 체육은 강당에서 해요.'), ('startDate', '게시 시작', D, '2026-11-27'),
     ('endDate', '게시 끝', D, '2026-11-27'), ('pinned', '상단 고정', B, 'FALSE')]),
@@ -54,9 +54,9 @@ SPEC = [
   ('class', 'meetingItems', '2', '학급 다모임 안건', '학급 전체', [
     ('meetingDate', '회의 날짜', D, ''), ('title', '안건', T, ''), ('proposedBy', '제안한 학생', T, ''), ('decision', '결정 사항', T, '')]),
   ('class', 'polls', '2', '투표·설문', '학급 전체', [
-    ('question', '질문', T, ''), ('options', '선택지 (| 로 구분)', T, '과학관|박물관'), ('anonymous', '익명', B, 'TRUE'), ('closesAt', '마감', DT, '')]),
+    ('question', '질문', T, ''), ('options', '선택지 (| 로 구분)', T, '과학관|박물관'), ('anonymous', '익명', B, 'TRUE'), ('closesAt', '마감', DT, ''), ('tally', '익명 투표 결과 (보기별 표 수, 누가 골랐는지는 없음)', T, '[3,5]')]),
   ('class', 'pollVotes', '2', '투표 응답 (익명이면 학생 ID 저장 안 함)', '담임 (결과만 공개)', [
-    ('pollId', '투표 ID', T, ''), ('voterId', '투표한 학생 (익명이면 알아볼 수 없게 바꾼 값)', T, ''), ('choice', '선택', T, '')]),
+    ('pollId', '투표 ID', T, ''), ('voterId', '투표한 학생 (익명이면 알아볼 수 없게 바꾼 값)', T, ''), ('choice', '선택 (익명 투표는 비움)', T, '')]),
   ('class', 'praises', '2', '칭찬 릴레이·온도계', '학급 전체 (교사 승인 후)', [
     ('fromId', '보낸 학생', T, ''), ('toId', '받은 학생', T, ''), ('text', '칭찬 내용', T, ''), ('approved', '교사 승인', B, 'FALSE')]),
   ('class', 'manitto', '2', '마니또', '담임 (공개일까지 비공개)', [

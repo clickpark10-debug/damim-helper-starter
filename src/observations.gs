@@ -84,7 +84,7 @@ function getStudentCard(key) {
     consents: { basic: isTrue_(row.consentBasic), counseling: isTrue_(row.consentCounseling), photo: isTrue_(row.consentPhoto) },
     submitRate: tasks.length ? Math.round(done / tasks.length * 100) + '%' : '-',
     role: role || '-', talks: talks,
-    lastLogin: acc && acc.lastLoginAt ? Utilities.formatDate(new Date(acc.lastLoginAt), 'Asia/Seoul', 'M/d HH:mm') : '-',
+    lastLogin: acc && acc.lastLoginAt ? Utilities.formatDate(new Date(acc.lastLoginAt), 'Asia/Seoul', 'M/d') : '-',
     observations: obsList_().filter(function (o) { return o.key === key; }),
     extra: cardExtra_(key, isTrue_(row.consentCounseling))
   };
@@ -104,7 +104,7 @@ function exportObservations() {
   var sh = ss.getSheets()[0];
   var header = ['번호', '이름', '날짜', '종류', '영역', '내용', '생기부 후보'];
   sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
-  if (rows.length) sh.getRange(2, 1, rows.length, header.length).setValues(rows);
+  if (rows.length) sh.getRange(2, 1, rows.length, header.length).setValues(rows.map(function (r) { return r.map(cell_); }));
   sh.setFrozenRows(1);
   var folderId = props_().getProperty('FOLDER_ID');
   if (folderId) { try { DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(folderId)); } catch (e) {} }

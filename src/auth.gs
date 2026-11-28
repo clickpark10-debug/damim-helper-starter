@@ -25,15 +25,19 @@ function teacherOrNull_() {
 function requireTeacher_() {
   var t = teacherOrNull_();
   if (!t) throw new Error('담임 선생님만 할 수 있어요. 학교 계정으로 로그인했는지 확인해 주세요.');
+  ACTOR_ = t.email || t;
   return t;
 }
 
 /* ---------- 학생 토큰 ---------- */
 
+/** 비밀번호가 바뀌면 달라지는 짧은 지문. 초기화하면 예전 로그인은 저절로 끝나요. */
+function pwStamp_(acc) { return acc ? String(acc.passwordHash || '').slice(0, 10) : ''; }
+
 function issueToken_(studentId, scope) {
   var token = Utilities.getUuid() + Utilities.getUuid().slice(0, 8);
   var ttl = scope === 'setup' ? SETUP_TOKEN_MINUTES * 60 : TOKEN_HOURS * 3600;
-  CacheService.getScriptCache().put('tok:' + token, JSON.stringify({ sid: String(studentId), scope: scope }), ttl);
+  CacheService.getScriptCache().put('tok:' + token, JSON.stringify({ sid: String(studentId), scope: scope, pw: pwStamp_(findAccount_(studentId)) }), ttl);
   return token;
 }
 
@@ -49,9 +53,10 @@ function requireStudent_(token, scope) {
   if (scope !== 'setup' && t.scope !== 'full') throw new Error('먼저 첫 로그인을 마쳐 주세요.');
   if (scope === 'setup' && t.scope !== 'setup') throw new Error('이미 첫 로그인을 마쳤어요.');
   var acc = findAccount_(t.sid);
-  if (!acc || acc.status !== 'active' || isTrue_(acc.locked)) {
+  if (!acc || acc.status !== 'active' || isTrue_(acc.locked) || (t.pw !== undefined && t.pw !== pwStamp_(acc))) {
     dropToken_(token);
     throw new Error('지금은 들어올 수 없어요. 선생님께 확인해 주세요.');
   }
+  ACTOR_ = 'student';
   return acc;
 }

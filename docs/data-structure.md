@@ -95,7 +95,8 @@
 | `failCount` | 연속으로 틀린 횟수 | 숫자 | 0 |
 | `locked` | 잠김 | 참/거짓 | FALSE |
 | `status` | 상태 | 선택: active / paused / moved | active |
-| `lastLoginAt` | 마지막 로그인 | 날짜와 시각 |  |
+| `lastLoginAt` | 마지막 로그인 (날짜만) | 날짜 |  |
+| `firstPin` | 카드에 적는 처음 비밀번호 (첫 로그인을 마치면 지움) | 텍스트 | 4821 |
 
 
 ### notices  ·  1단계
@@ -228,6 +229,7 @@
 | `options` | 선택지 (| 로 구분) | 텍스트 | 과학관|박물관 |
 | `anonymous` | 익명 | 참/거짓 | TRUE |
 | `closesAt` | 마감 | 날짜와 시각 |  |
+| `tally` | 익명 투표 결과 (보기별 표 수, 누가 골랐는지는 없음) | 텍스트 | [3,5] |
 
 
 ### pollVotes  ·  2단계
@@ -238,7 +240,7 @@
 |---|---|---|---|
 | `pollId` | 투표 ID | 텍스트 |  |
 | `voterId` | 투표한 학생 (익명이면 알아볼 수 없게 바꾼 값) | 텍스트 |  |
-| `choice` | 선택 | 텍스트 |  |
+| `choice` | 선택 (익명 투표는 비움) | 텍스트 |  |
 
 
 ### praises  ·  2단계

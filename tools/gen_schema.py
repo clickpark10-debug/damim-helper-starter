@@ -4,17 +4,21 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from schema_spec import SPEC, FILES
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from schema_spec import N, B, D, DT
 schema = {f: {} for f, _, _ in FILES}
 later = []
+nontext = {}
 for f, tab, phase, use, who, cols in SPEC:
     schema[f][tab] = [c[0] for c in cols]
+    nontext[tab] = ['createdAt'] + [c[0] for c in cols if c[2] in (N, B, D, DT)]
     if phase not in ('1', '2'):
         later.append(tab)
 
 js = ('/**\n * 담임 도우미 - 데이터 구조 (자동 생성: tools/gen_schema.py)\n'
       ' * 모든 탭의 앞에는 id, createdAt, createdBy 열이 자동으로 붙어요.\n */\n'
       'var SCHEMA = ' + json.dumps(schema, ensure_ascii=False, indent=1) + ';\n\n'
-      '// 아직 쓰지 않는 탭 (2.5·3단계, 탭 색을 회색으로 표시)\nvar LATER_TABS = ' + json.dumps(later) + ';\n')
+      '// 아직 쓰지 않는 탭 (2.5·3단계, 탭 색을 회색으로 표시)\nvar LATER_TABS = ' + json.dumps(later) + ';\n\n'
+      '// 글자가 아닌 열 (숫자, 참/거짓, 날짜). 나머지 열은 모두 "일반 텍스트" 형식으로 둬요.\nvar NONTEXT_COLS = ' + json.dumps(nontext) + ';\n')
 open(os.path.join(root, 'src', 'schema.gs'), 'w', encoding='utf-8').write(js)
 
 out = ['# 데이터 구조\n',

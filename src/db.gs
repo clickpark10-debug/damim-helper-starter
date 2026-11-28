@@ -31,7 +31,9 @@ function privateDb_() { return openByProp_('PRIVATE_DB_ID'); }
 function commonDbOrNull_() {
   var id = props_().getProperty('COMMON_DB_ID');
   if (!id) return null;
-  try { return SpreadsheetApp.openById(id); } catch (e) { return null; }
+  if (MEMO_.files[id] !== undefined) return MEMO_.files[id];
+  try { MEMO_.files[id] = SpreadsheetApp.openById(id); } catch (e) { MEMO_.files[id] = null; }
+  return MEMO_.files[id];
 }
 
 function isInstalled_() {
@@ -54,7 +56,12 @@ function readTable_(ss, tab) {
   values.forEach(function (r) {
     if (r.join('') === '') return;
     var o = {};
-    header.forEach(function (k, j) { o[k] = r[j]; });
+    header.forEach(function (k, j) {
+      var v = r[j];
+      // cell_ 이 붙인 ' 가 '일반 텍스트' 칸에서는 그대로 남아요. 읽을 때 떼어 내요.
+      if (typeof v === 'string' && /^'[=+\-@\t\r]/.test(v)) v = v.slice(1);
+      o[k] = v;
+    });
     out.push(o);
   });
   MEMO_.tables[memoKey] = out;
@@ -70,10 +77,30 @@ function readKeyValues_(ss, tab) {
 
 /** key, value 탭에 값을 써요. 없으면 새 줄을 만들어요. */
 function setKeyValue_(ss, tab, key, value, note) {
-  var row = readTable_(ss, tab).filter(function (r) { return r.key === key; })[0];
-  if (row) return updateRecord_(ss, tab, row.id, { value: value });
-  return appendRecord_(ss, tab, { key: key, value: value, note: note || '' });
+  return upsert_(ss, tab, function (r) { return String(r.key) === key; }, function (old) { return old ? { value: value } : { key: key, value: value, note: note || '' }; });
 }
+
+/**
+ * 시트에 쓸 값을 안전하게 바꿔요.
+ * = + - @ 로 시작하는 글은 시트가 수식으로 읽어서 다른 탭 내용을 끌어올 수 있어요.
+ * 앞에 ' 를 붙이면 그냥 글자로 저장돼요. (읽을 때는 ' 가 보이지 않아요)
+ */
+function cell_(v) {
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(v)) return "'" + v;
+  return v;
+}
+/** 데이터 구조(SCHEMA)에는 있는데 시트에 아직 없는 열이 있으면 멈춰요. 그냥 쓰면 값이 조용히 사라져요. */
+function needCols_(tab, header, keys) {
+  if (typeof SCHEMA === 'undefined') return;
+  var cols = (SCHEMA['class'] && SCHEMA['class'][tab]) || (SCHEMA['private'] && SCHEMA['private'][tab]) || (SCHEMA.common && SCHEMA.common[tab]) || [];
+  var miss = keys.filter(function (k) { return cols.indexOf(k) >= 0 && header.indexOf(k) < 0; });
+  if (miss.length) throw new Error('새 버전에 필요한 칸(' + tab + '.' + miss.join(', ') + ')이 시트에 없어요. Apps Script 편집기에서 setupAll 을 한 번 실행해 주세요.');
+}
+
+/** 지금 기록하는 사람. 학생이 쓴 기록에는 학교 이메일을 남기지 않아요. */
+var ACTOR_ = null;
+function actor_() { return ACTOR_ || Session.getActiveUser().getEmail() || 'student'; }
 
 /** 한 줄을 추가해요. id, createdAt, createdBy 는 자동으로 채워요. */
 function appendRecord_(ss, tab, obj) {
@@ -83,8 +110,9 @@ function appendRecord_(ss, tab, obj) {
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
     obj.id = obj.id || newId_(tab);
     obj.createdAt = obj.createdAt || new Date();
-    obj.createdBy = obj.createdBy || Session.getActiveUser().getEmail() || 'student';
-    sh.appendRow(header.map(function (k) { return obj[k] === undefined || obj[k] === null ? '' : obj[k]; }));
+    obj.createdBy = obj.createdBy || actor_();
+    needCols_(tab, header, Object.keys(obj));
+    sh.appendRow(header.map(function (k) { return cell_(obj[k]); }));
     return obj;
   });
 }
@@ -96,11 +124,12 @@ function updateRecord_(ss, tab, id, patch) {
     var sh = sheet_(ss, tab);
     var values = sh.getDataRange().getValues();
     var header = values[0];
+    needCols_(tab, header, Object.keys(patch));
     for (var i = 1; i < values.length; i++) {
       if (String(values[i][0]) === String(id)) {
         Object.keys(patch).forEach(function (k) {
           var j = header.indexOf(k);
-          if (j >= 0) sh.getRange(i + 1, j + 1).setValue(patch[k]);
+          if (j >= 0) sh.getRange(i + 1, j + 1).setValue(cell_(patch[k]));
         });
         return true;
       }
@@ -109,10 +138,38 @@ function updateRecord_(ss, tab, id, patch) {
   });
 }
 
+var LOCK_DEPTH_ = 0;
+/** 여러 명이 동시에 써도 줄이 꼬이지 않게 한 번에 한 명씩 써요. 안에서 또 불러도 괜찮아요. */
 function withLock_(fn) {
+  if (LOCK_DEPTH_ > 0) return fn();
   var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try { return fn(); } finally { lock.releaseLock(); }
+  try { lock.waitLock(25000); } catch (e) { throw new Error('지금 쓰는 사람이 많아요. 잠시 뒤에 다시 눌러 주세요.'); }
+  LOCK_DEPTH_++;
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); }
+}
+
+/** 잠금을 바로 못 얻으면 그냥 건너뛰어요. (로그인 기록처럼 빠져도 괜찮은 것) */
+function tryLock_(fn) {
+  if (LOCK_DEPTH_ > 0) return fn();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1500)) return null;
+  LOCK_DEPTH_++;
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); }
+}
+
+/**
+ * 잠금 안에서 시트를 새로 읽고, match 에 맞는 줄이 있으면 고치고 없으면 새로 써요.
+ * 두 번 눌러도 줄이 두 개 생기지 않아요. decide(old) 가 돌려준 값으로 고치거나(객체), 막아요(throw).
+ */
+function upsert_(ss, tab, match, decide) {
+  return withLock_(function () {
+    forget_(ss, tab);
+    var old = readTable_(ss, tab).filter(match)[0] || null;
+    var obj = decide(old);
+    if (!obj) return old;
+    if (old) { updateRecord_(ss, tab, old.id, obj); return Object.assign(old, obj); }
+    return appendRecord_(ss, tab, obj);
+  });
 }
 
 function newId_(tab) {
@@ -147,10 +204,11 @@ function appendRecords_(ss, tab, objs) {
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-    var by = Session.getActiveUser().getEmail() || 'student';
+    var by = actor_();
+    needCols_(tab, header, Object.keys(objs[0]));
     var rows = objs.map(function (o) {
-      o.id = o.id || newId_(tab); o.createdAt = new Date(); o.createdBy = o.createdBy || by;
-      return header.map(function (k) { return o[k] === undefined || o[k] === null ? '' : o[k]; });
+      o.id = o.id || newId_(tab); o.createdAt = o.d || o.createdAt || new Date(); o.createdBy = o.createdBy || by;
+      return header.map(function (k) { return cell_(o[k]); });
     });
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, header.length).setValues(rows);
     return objs;

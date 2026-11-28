@@ -3,7 +3,7 @@
  * 이 앱은 반마다 사본으로 배포해요. 앱 주인 = 그 반 담임이에요.
  */
 var APP_NAME = '담임 도우미';
-var APP_VERSION = '2.0.0';
+var APP_VERSION = '2.1.0';
 
 function doGet(e) {
   var t = HtmlService.createTemplateFromFile('Index');

@@ -17,6 +17,8 @@ var SETUP = {
 
 /** 각 반 담임: 학급 DB와 비공개 DB를 만들어요. */
 function setupAll() {
+  editorOnly_();
+  checkTimeZone_();
   var p = props_();
   if (p.getProperty('CLASS_DB_ID')) {
     Logger.log('이미 설치되어 있어요. 새 버전에 필요한 탭과 열이 있는지 확인할게요.');
@@ -57,6 +59,7 @@ function setupAll() {
 
 /** 각 반 담임: 공통 DB 연결 (SETUP.commonDbUrl 에 주소를 넣고 실행) */
 function connectCommonDb() {
+  editorOnly_();
   var m = String(SETUP.commonDbUrl || '').match(/\/d\/([\w-]+)/);
   if (!m) throw new Error('SETUP.commonDbUrl 에 공통 DB 주소를 넣어 주세요.');
   var ss;
@@ -70,6 +73,7 @@ function connectCommonDb() {
 
 /** 총괄 관리자: 학교 공통 DB를 만들어요. (한 번만) */
 function setupCommon() {
+  editorOnly_();
   var folder = getOrCreateFolder_('담임 도우미 공통');
   var ss = createDb_('담임 도우미 공통 DB', SCHEMA.common, folder);
   [
@@ -105,12 +109,7 @@ function createDb_(name, tabs, folder) {
     var header = ['id', 'createdAt', 'createdBy'].concat(tabs[tab]);
     sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
     sh.setFrozenRows(1);
-    // ID 처럼 생긴 열은 숫자나 날짜로 바뀌지 않게 '텍스트' 형식으로 둬요.
-    header.forEach(function (col, j) {
-      if (col === 'id' || /Id$|Ids$/.test(col) || ['key', 'value', 'round', 'week', 'month', 'term', 'salt', 'passwordHash'].indexOf(col) >= 0) {
-        sh.getRange(1, j + 1, sh.getMaxRows(), 1).setNumberFormat('@');
-      }
-    });
+    textCols_(sh, tab, header);
     if (LATER_TABS.indexOf(tab) >= 0) sh.setTabColor('#BCC0D2');
   });
   DriveApp.getFileById(ss.getId()).moveTo(folder);
@@ -123,31 +122,37 @@ function createDb_(name, tabs, folder) {
  */
 function upgradeSheets() {
   requireTeacher_();
+  var added = ensureTabs_(classDb_(), SCHEMA['class']).concat(ensureTabs_(privateDb_(), SCHEMA['private']));
+  Logger.log(added.length ? '추가했어요: ' + added.join(', ') : '이미 최신 구조예요.');
+  return added;
+}
+
+/** 빠진 탭과 열을 더하고, 글자 열을 "일반 텍스트" 형식으로 맞춰요. 있던 기록은 그대로 둬요. */
+function ensureTabs_(ss, tabs) {
   var added = [];
-  [[classDb_(), SCHEMA['class']], [privateDb_(), SCHEMA['private']]].forEach(function (x) {
-    var ss = x[0], tabs = x[1];
-    Object.keys(tabs).forEach(function (tab) {
-      var header = ['id', 'createdAt', 'createdBy'].concat(tabs[tab]);
-      var sh = ss.getSheetByName(tab);
-      if (!sh) {
-        sh = ss.insertSheet(tab);
-        sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
-        sh.setFrozenRows(1);
-        added.push(tab);
-        return;
-      }
+  Object.keys(tabs).forEach(function (tab) {
+    var header = ['id', 'createdAt', 'createdBy'].concat(tabs[tab]);
+    var sh = ss.getSheetByName(tab);
+    if (!sh) {
+      sh = ss.insertSheet(tab);
+      sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
+      sh.setFrozenRows(1);
+      if (LATER_TABS.indexOf(tab) >= 0) sh.setTabColor('#BCC0D2');
+      added.push(tab);
+    } else {
       var have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
       header.forEach(function (col) {
         if (have.indexOf(col) < 0) {
-          var c = have.length + 1;
-          sh.getRange(1, c).setValue(col).setFontWeight('bold').setBackground('#ECEDFB');
+          sh.getRange(1, have.length + 1).setValue(col).setFontWeight('bold').setBackground('#ECEDFB');
           have.push(col);
           added.push(tab + '.' + col);
         }
       });
-    });
+      header = have;
+      if (LATER_TABS.indexOf(tab) < 0) { try { sh.setTabColor(null); } catch (e) {} }
+    }
+    textCols_(sh, tab, header);
   });
-  Logger.log(added.length ? '추가했어요: ' + added.join(', ') : '이미 최신 구조예요.');
   return added;
 }
 
@@ -157,26 +162,40 @@ function upgradeSheets() {
  */
 var COMMON_DB_URL_FOR_UPGRADE = '';
 function upgradeCommon() {
+  editorOnly_();
   var url = COMMON_DB_URL_FOR_UPGRADE || SETUP.commonDbUrl || '';
   var m = String(url).match(/\/d\/([a-zA-Z0-9_-]+)/);
   if (!m) throw new Error('COMMON_DB_URL_FOR_UPGRADE 에 공통 DB 주소를 넣어 주세요.');
-  var ss = SpreadsheetApp.openById(m[1]);
-  var added = [];
-  Object.keys(SCHEMA.common).forEach(function (tab) {
-    var header = ['id', 'createdAt', 'createdBy'].concat(SCHEMA.common[tab]);
-    var sh = ss.getSheetByName(tab);
-    if (!sh) {
-      sh = ss.insertSheet(tab);
-      sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
-      sh.setFrozenRows(1);
-      added.push(tab);
-      return;
-    }
-    var have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
-    header.forEach(function (col) {
-      if (have.indexOf(col) < 0) { sh.getRange(1, have.length + 1).setValue(col).setFontWeight('bold').setBackground('#ECEDFB'); have.push(col); added.push(tab + '.' + col); }
-    });
-  });
+  var added = ensureTabs_(SpreadsheetApp.openById(m[1]), SCHEMA.common);
   Logger.log(added.length ? '공통 DB에 추가했어요: ' + added.join(', ') : '공통 DB는 이미 최신 구조예요.');
   return added;
+}
+
+/**
+ * 글자 열은 "일반 텍스트" 형식으로 둬요.
+ * 그래야 아이디 50207, 날짜처럼 보이는 글(3/4), 2026-W48 같은 값이 숫자나 날짜로 바뀌지 않아요.
+ */
+function textCols_(sh, tab, header) {
+  var skip = (typeof NONTEXT_COLS !== 'undefined' && NONTEXT_COLS[tab]) || ['createdAt'];
+  var rows = sh.getMaxRows();
+  header.forEach(function (col, j) {
+    if (skip.indexOf(col) < 0) sh.getRange(1, j + 1, rows, 1).setNumberFormat('@');
+  });
+}
+
+/**
+ * 편집기에서 직접 실행할 때만 통과해요.
+ * 웹앱에서 학생이 google.script.run 으로 설치 함수를 부르면 막아요.
+ */
+function editorOnly_() {
+  var active = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+  var me = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  if (!active || active !== me) throw new Error('이 함수는 Apps Script 편집기에서만 실행할 수 있어요.');
+}
+
+/** 프로젝트 시간대가 서울이 아니면 알려 줘요. (트리거 시각이 어긋나요) */
+function checkTimeZone_() {
+  var tz = Session.getScriptTimeZone();
+  if (tz !== 'Asia/Seoul') Logger.log('⚠ 프로젝트 시간대가 ' + tz + ' 이에요. 왼쪽 톱니바퀴(프로젝트 설정) → 시간대를 "(GMT+09:00) 서울"로 바꿔 주세요.');
+  return tz;
 }

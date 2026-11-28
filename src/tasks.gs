@@ -65,9 +65,8 @@ function archiveTask(taskId) {
 function setSubmission(taskId, key, status) {
   requireTeacher_();
   if (['done', 'missing', 'excused'].indexOf(status) < 0) throw new Error('알 수 없는 상태예요.');
-  var s = submissionMap_()[taskId + '|' + key];
-  if (s) updateRecord_(classDb_(), 'submissions', s.id, { status: status, checkedAt: new Date() });
-  else appendRecord_(classDb_(), 'submissions', { taskId: taskId, studentId: key, status: status, checkedAt: new Date() });
+  upsert_(classDb_(), 'submissions', function (s) { return String(s.taskId) === String(taskId) && String(s.studentId) === String(key); },
+    function (old) { return old ? { status: status, checkedAt: new Date() } : { taskId: taskId, studentId: String(key), status: status, checkedAt: new Date() }; });
   return getTaskDetail(taskId);
 }
 

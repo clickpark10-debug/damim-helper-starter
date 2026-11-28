@@ -17,9 +17,8 @@ function saveMood(token, weather, reason) {
   if (MOOD_REASONS.indexOf(reason) < 0) reason = '';
   var today = todayStr_();
   var p = privateDb_();
-  var row = readTable_(p, 'moodChecks').filter(function (m) { return String(m.studentId) === String(acc.studentId) && fmtDate_(m.date) === today; })[0];
-  if (row) updateRecord_(p, 'moodChecks', row.id, { weather: weather, reason: reason });
-  else appendRecord_(p, 'moodChecks', { studentId: String(acc.studentId), date: today, weather: weather, reason: reason });
+  upsert_(p, 'moodChecks', function (m) { return String(m.studentId) === String(acc.studentId) && fmtDate_(m.date) === today; },
+    function (old) { return old ? { weather: weather, reason: reason } : { studentId: String(acc.studentId), date: today, weather: weather, reason: reason }; });
   return { weather: weather, reason: reason };
 }
 
@@ -61,13 +60,12 @@ function weekKey_(iso) {
 
 function saveBelonging(token, q1, q2, q3) {
   var acc = requireStudent_(token);
-  var v = [q1, q2, q3].map(function (x) { return Math.max(1, Math.min(4, Number(x) || 0)); });
+  var v = [q1, q2, q3].map(function (x) { x = Number(x); return x >= 1 && x <= 4 ? Math.round(x) : 0; });
   if (v.some(function (x) { return !x; })) throw new Error('세 문항에 모두 답해 주세요.');
   var week = weekKey_();
   var p = privateDb_();
-  var row = readTable_(p, 'belongingSurveys').filter(function (b) { return String(b.studentId) === String(acc.studentId) && String(b.week) === week; })[0];
-  if (row) updateRecord_(p, 'belongingSurveys', row.id, { q1: v[0], q2: v[1], q3: v[2] });
-  else appendRecord_(p, 'belongingSurveys', { week: week, studentId: String(acc.studentId), q1: v[0], q2: v[1], q3: v[2] });
+  upsert_(p, 'belongingSurveys', function (b) { return String(b.studentId) === String(acc.studentId) && String(b.week) === week; },
+    function (old) { return old ? { q1: v[0], q2: v[1], q3: v[2] } : { week: week, studentId: String(acc.studentId), q1: v[0], q2: v[1], q3: v[2] }; });
   return true;
 }
 
@@ -122,7 +120,7 @@ function friendSurveyFor_(acc) {
   var info = classInfo_();
   if (!isTrue_(info.friendOpen)) return null;
   var round = fmtDate_(info.friendRound);
-  var mine = readTable_(privateDb_(), 'friendSurveys').filter(function (f) { return String(f.round) === round && String(f.studentId) === String(acc.studentId); })[0];
+  var mine = readTable_(privateDb_(), 'friendSurveys').filter(function (f) { return fmtDate_(f.round) === round && String(f.studentId) === String(acc.studentId); })[0];
   return { question: String(info.friendQuestion), classmates: classmates_(acc), picks: mine ? String(mine.picks).split(',').filter(String) : [] };
 }
 
@@ -134,9 +132,8 @@ function saveFriendPicks(token, keys) {
   var valid = classmates_(acc).map(function (c) { return c.key; });
   keys = (keys || []).map(String).filter(function (k, i, arr) { return valid.indexOf(k) >= 0 && arr.indexOf(k) === i; }).slice(0, 3);
   var p = privateDb_();
-  var row = readTable_(p, 'friendSurveys').filter(function (f) { return String(f.round) === round && String(f.studentId) === String(acc.studentId); })[0];
-  if (row) updateRecord_(p, 'friendSurveys', row.id, { picks: keys.join(',') });
-  else appendRecord_(p, 'friendSurveys', { round: round, question: String(info.friendQuestion), studentId: String(acc.studentId), picks: keys.join(',') });
+  upsert_(p, 'friendSurveys', function (f) { return fmtDate_(f.round) === round && String(f.studentId) === String(acc.studentId); },
+    function (old) { return old ? { picks: keys.join(',') } : { round: round, question: String(info.friendQuestion), studentId: String(acc.studentId), picks: keys.join(',') }; });
   return true;
 }
 
@@ -144,8 +141,8 @@ function saveFriendPicks(token, keys) {
 function friendMap_() {
   var all = readTable_(privateDb_(), 'friendSurveys');
   if (!all.length) return null;
-  var round = all.map(function (f) { return String(f.round); }).sort().pop();
-  var rows = all.filter(function (f) { return String(f.round) === round; });
+  var round = all.map(function (f) { return fmtDate_(f.round); }).sort().pop();
+  var rows = all.filter(function (f) { return fmtDate_(f.round) === round; });
   var students = rosterList_().filter(function (r) { return r.studentId; });
   var received = {}; students.forEach(function (s) { received[s.key] = 0; });
   var edges = [];
@@ -179,11 +176,11 @@ function getSocial() {
   }
   if (enabled_('belonging')) {
     out.belonging = belongingSummary_();
-    out.belonging.low.forEach(function (r) { flag(r.key, r.name, r.number, '이번 주 소속감 설문이 낮았어요'); });
+    out.belonging.low.forEach(function (r) { flag(r.key, r.name, r.number, '이번 주 우리 반 마음 설문 점수가 낮았어요'); });
   }
   if (enabled_('friends')) {
     out.friends = friendMap_();
-    if (out.friends) out.friends.alone.forEach(function (r) { flag(r.key, r.name, r.number, '교우관계 설문에서 고름을 받지 못했어요'); });
+    if (out.friends) out.friends.alone.forEach(function (r) { flag(r.key, r.name, r.number, '친구 설문에서 이름이 나오지 않았어요'); });
   }
   if (enabled_('talk')) out.newHelp = readTable_(privateDb_(), 'helpRequests').filter(function (h) { return h.status === 'new'; }).length;
   out.watch = Object.keys(watch).map(function (k) { return watch[k]; }).sort(function (a, b) { return a.number - b.number; });
@@ -265,9 +262,11 @@ function manittoRound_() {
 function getManitto() {
   requireTeacher_();
   var rows = manittoRound_();
-  if (!rows) return { pairs: [] };
+  var noAccount = rosterList_().filter(function (r) { return !r.studentId; }).length;
+  if (!rows) return { pairs: [], noAccount: noAccount };
   var names = nameMap_();
   return {
+    noAccount: noAccount,
     revealDate: fmtDate_(rows[0].revealDate),
     pairs: rows.map(function (m) { return { giver: names[String(m.giverId)] ? names[String(m.giverId)].name : '', receiver: names[String(m.receiverId)] ? names[String(m.receiverId)].name : '' }; })
   };
@@ -309,7 +308,9 @@ function proposeAgenda(token, title) {
 function rulesFor_() {
   return {
     rules: readTable_(classDb_(), 'rules').filter(function (r) { return r.status === 'adopted'; }).map(function (r) { return String(r.text); }),
-    agenda: readTable_(classDb_(), 'meetingItems').reverse().slice(0, 15).map(function (m) { return { title: String(m.title), meetingDate: fmtDate_(m.meetingDate), decision: String(m.decision || '') }; })
+    // 선생님이 다모임 날짜나 정한 내용을 적은 안건만 학생에게 보내요.
+    agenda: readTable_(classDb_(), 'meetingItems').filter(function (m) { return m.meetingDate || String(m.decision || '').trim(); }).reverse().slice(0, 15)
+      .map(function (m) { return { title: String(m.title), meetingDate: fmtDate_(m.meetingDate), decision: String(m.decision || '') }; })
   };
 }
 
@@ -352,16 +353,37 @@ function pollList_() {
   }).reverse();
 }
 
+function parseTally_(raw, options) {
+  var t = []; try { t = JSON.parse(raw || '[]'); } catch (e) {}
+  return options.map(function (o, i) { return Number(t[i]) || 0; });
+}
+
 function pollCounts_(pollId, options) {
+  var p = readTable_(classDb_(), 'polls').filter(function (x) { return x.id === pollId; })[0];
+  if (p && isTrue_(p.anonymous)) {
+    // 익명 투표 결과 + (2.0.0 때 저장된 예전 방식 표)
+    var t = parseTally_(p.tally, options);
+    readTable_(classDb_(), 'pollVotes').forEach(function (v) { if (v.pollId === pollId) { var j = options.indexOf(String(v.choice)); if (j >= 0) t[j]++; } });
+    return t;
+  }
   var counts = options.map(function () { return 0; });
   readTable_(classDb_(), 'pollVotes').forEach(function (v) { if (v.pollId === pollId) { var i = options.indexOf(String(v.choice)); if (i >= 0) counts[i]++; } });
   return counts;
 }
 
 /** 익명 투표면 학생 ID 대신 알아볼 수 없게 바꾼 값을 저장해요 (두 번 투표만 막아요). */
+/** 2.0.0 때 쓰던 익명 투표 표시 (업데이트 전에 투표한 학생도 알아보려고) */
+function oldVoterId_(poll, acc) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, poll.id + '|' + acc.studentId + '|' + pepper_(), Utilities.Charset.UTF_8)).slice(0, 16);
+}
+function isMe_(v, poll, acc) {
+  var id = String(v.voterId).replace(/^'/, '');
+  return id === voterId_(poll, acc) || (poll.anonymous && id === oldVoterId_(poll, acc));
+}
+
 function voterId_(poll, acc) {
   if (!poll.anonymous) return String(acc.studentId);
-  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, poll.id + '|' + acc.studentId + '|' + pepper_(), Utilities.Charset.UTF_8)).slice(0, 16);
+  return 'v' + toHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, poll.id + '|' + acc.studentId + '|' + pepper_(), Utilities.Charset.UTF_8)).slice(0, 20);
 }
 
 function createPoll(question, options, anonymous, closesAt) {
@@ -387,9 +409,8 @@ function getPolls() {
 function pollsFor_(acc) {
   var votes = readTable_(classDb_(), 'pollVotes');
   return pollList_().slice(0, 10).map(function (p) {
-    var me = voterId_(p, acc);
-    var mine = votes.filter(function (v) { return v.pollId === p.id && String(v.voterId) === me; })[0];
-    var out = { id: p.id, question: p.question, options: p.options, open: p.open, myChoice: mine ? String(mine.choice) : '', anonymous: p.anonymous };
+    var mine = votes.filter(function (v) { return v.pollId === p.id && isMe_(v, p, acc); })[0];
+    var out = { id: p.id, question: p.question, options: p.options, open: p.open, myChoice: mine && !p.anonymous ? String(mine.choice) : '', voted: !!mine, anonymous: p.anonymous };
     if (!p.open) out.counts = pollCounts_(p.id, p.options);
     return out;
   });
@@ -402,11 +423,22 @@ function vote(token, pollId, choice) {
   if (!p.open) throw new Error('끝난 투표예요.');
   if (p.options.indexOf(String(choice)) < 0) throw new Error('선택지를 골라 주세요.');
   var me = voterId_(p, acc);
-  var opts = { pollId: pollId, voterId: me, choice: String(choice) };
-  if (p.anonymous) { opts.createdAt = todayStr_(); opts.createdBy = 'anonymous'; }
-  var mine = readTable_(classDb_(), 'pollVotes').filter(function (v) { return v.pollId === pollId && String(v.voterId) === me; })[0];
-  if (mine) updateRecord_(classDb_(), 'pollVotes', mine.id, { choice: String(choice) });
-  else appendRecord_(classDb_(), 'pollVotes', opts);
+  var ss = classDb_();
+  withLock_(function () {
+    forget_(ss, 'pollVotes');
+    var mine = readTable_(ss, 'pollVotes').filter(function (v) { return String(v.pollId) === pollId && isMe_(v, p, acc); })[0];
+    if (p.anonymous) {
+      // 익명 투표: "누가 투표했는지"와 "무엇을 골랐는지"를 따로 저장해서 서로 이을 수 없어요. 그래서 바꿀 수 없어요.
+      if (mine) throw new Error('이미 투표했어요. 익명 투표는 바꿀 수 없어요.');
+      appendRecord_(ss, 'pollVotes', { pollId: pollId, voterId: me, choice: '', createdAt: todayStr_(), createdBy: 'anonymous' });
+      forget_(ss, 'polls');
+      var row = readTable_(ss, 'polls').filter(function (x) { return x.id === pollId; })[0];
+      var tally = parseTally_(row && row.tally, p.options);
+      tally[p.options.indexOf(String(choice))]++;
+      updateRecord_(ss, 'polls', pollId, { tally: JSON.stringify(tally) });
+    } else if (mine) updateRecord_(ss, 'pollVotes', mine.id, { choice: String(choice) });
+    else appendRecord_(ss, 'pollVotes', { pollId: pollId, voterId: me, choice: String(choice) });
+  });
   return true;
 }
 
@@ -457,11 +489,11 @@ function submitQuiz(token, quizId, picks) {
   var acc = requireStudent_(token);
   var z = readTable_(classDb_(), 'quizzes').filter(function (x) { return x.id === quizId && isTrue_(x.open); })[0];
   if (!z) throw new Error('지금 풀 수 있는 퀴즈가 아니에요.');
-  if (readTable_(classDb_(), 'quizAnswers').some(function (a) { return a.quizId === quizId && String(a.studentId) === String(acc.studentId); })) throw new Error('이미 답을 냈어요.');
   var qs = JSON.parse(z.questions || '[]');
-  picks = (picks || []).map(Number);
+  picks = (picks || []).slice(0, qs.length).map(Number);
   var score = qs.filter(function (q, i) { return picks[i] === q.answer; }).length;
-  appendRecord_(classDb_(), 'quizAnswers', { quizId: quizId, studentId: String(acc.studentId), answers: JSON.stringify(picks), score: score });
+  upsert_(classDb_(), 'quizAnswers', function (a) { return String(a.quizId) === String(quizId) && String(a.studentId) === String(acc.studentId); },
+    function (old) { if (old) throw new Error('이미 답을 냈어요.'); return { quizId: quizId, studentId: String(acc.studentId), answers: JSON.stringify(picks), score: score }; });
   return { score: score, count: qs.length, correct: qs.map(function (q) { return q.answer; }) };
 }
 
@@ -542,9 +574,8 @@ function saveJournal(token, text) {
   text = requireText_(text, 300, '오늘 배운 것');
   var today = todayStr_();
   var p = privateDb_();
-  var row = readTable_(p, 'journals').filter(function (j) { return String(j.studentId) === String(acc.studentId) && fmtDate_(j.date) === today; })[0];
-  if (row) updateRecord_(p, 'journals', row.id, { text: text });
-  else appendRecord_(p, 'journals', { studentId: String(acc.studentId), date: today, text: text });
+  upsert_(p, 'journals', function (j) { return String(j.studentId) === String(acc.studentId) && fmtDate_(j.date) === today; },
+    function (old) { return old ? { text: text } : { studentId: String(acc.studentId), date: today, text: text }; });
   return myJournals_(acc);
 }
 

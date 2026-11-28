@@ -14,12 +14,25 @@ function pepper_() {
   return p;
 }
 
-function hashPassword_(password, salt) {
+/** 비밀번호를 알아볼 수 없는 값으로 바꿔요. 저장은 16진수(0-9a-f)로 해서 시트가 수식으로 착각하지 않아요. */
+function hashPassword_(password, salt) { return hashBoth_(password, salt).hex; }
+function hashBoth_(password, salt) {
   var v = salt + '|' + password + '|' + pepper_();
+  var bytes = null;
   for (var i = 0; i < HASH_ROUNDS; i++) {
-    v = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, v, Utilities.Charset.UTF_8));
+    bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, v, Utilities.Charset.UTF_8);
+    v = Utilities.base64Encode(bytes);
   }
-  return v;
+  return { b64: v, hex: toHex_(bytes) };
+}
+function toHex_(bytes) {
+  return bytes.map(function (b) { var x = (b < 0 ? b + 256 : b).toString(16); return x.length < 2 ? '0' + x : x; }).join('');
+}
+/** 1.2.0 까지 저장한 값(base64)도 맞는지 봐요. */
+function passwordOk_(password, acc) {
+  var h = hashBoth_(String(password), String(acc.salt));
+  var stored = String(acc.passwordHash || '').replace(/^'/, '');
+  return stored === h.hex || stored === h.b64;
 }
 
 function newSalt_() {
@@ -51,21 +64,32 @@ function addFail_(acc) {
 /* ---------- 브라우저에서 부르는 함수 ---------- */
 
 /** 1단계: 아이디와 비밀번호 확인 */
+/** 한 학교 계정에서 10분 동안 40번 넘게 틀리면 잠깐 쉬게 해요. 친구 계정을 일부러 잠그는 장난을 줄여요. */
+function callerKey_() { var e = String(Session.getActiveUser().getEmail() || '').toLowerCase(); return e ? 'lf:' + e : ''; }
+function tooManyFails_() { var k = callerKey_(); return !!k && Number(CacheService.getScriptCache().get(k) || 0) >= 40; }
+function countCallerFail_() {
+  var c = CacheService.getScriptCache(), k = callerKey_();
+  if (k) c.put(k, String(Number(c.get(k) || 0) + 1), 600);
+}
+
 function studentLogin(studentId, password) {
   if (!String(studentId || '').trim() || !password) return { ok: false, msg: '아이디와 비밀번호를 넣어 주세요.' };
+  if (tooManyFails_()) return { ok: false, msg: '너무 많이 틀렸어요. 10분 뒤에 다시 해 보고, 안 되면 선생님께 말해 주세요.' };
   var acc = findAccount_(studentId);
-  if (!acc) return { ok: false, msg: '아이디나 비밀번호가 맞지 않아요.' };
+  if (!acc) { countCallerFail_(); return { ok: false, msg: '아이디나 비밀번호가 맞지 않아요.' }; }
   if (acc.status === 'paused') return { ok: false, msg: '지금은 쓸 수 없는 계정이에요. 선생님께 확인해 주세요.' };
   if (acc.status === 'moved') return { ok: false, msg: '더 이상 쓰지 않는 계정이에요.' };
   if (isTrue_(acc.locked)) { logLogin_(acc.studentId, 'locked'); return { ok: false, msg: '비밀번호를 ' + MAX_FAIL + '번 틀려서 잠겼어요. 선생님께 풀어 달라고 말해 주세요.' }; }
 
-  if (hashPassword_(String(password), acc.salt) !== acc.passwordHash) {
+  if (!passwordOk_(password, acc)) {
+    countCallerFail_();
     var left = addFail_(acc);
     logLogin_(acc.studentId, 'wrong');
     return { ok: false, msg: left > 0 ? '아이디나 비밀번호가 맞지 않아요. (남은 기회 ' + left + '번)' : '5번 틀려서 잠겼어요. 선생님께 말해 주세요.' };
   }
 
-  updateRecord_(classDb_(), 'accounts', acc.id, { failCount: 0, lastLoginAt: new Date() });
+  // 학생이 한꺼번에 들어올 때 덜 붐비게, 바뀐 것이 있을 때만 써요.
+  if (Number(acc.failCount) || fmtDate_(acc.lastLoginAt) !== todayStr_()) updateRecord_(classDb_(), 'accounts', acc.id, { failCount: 0, lastLoginAt: todayStr_() });
   logLogin_(acc.studentId, 'ok');
   if (!isTrue_(acc.nameVerified)) return { ok: true, step: 'name', token: issueToken_(acc.studentId, 'setup') };
   if (isTrue_(acc.mustChange)) return { ok: true, step: 'password', token: issueToken_(acc.studentId, 'setup') };
@@ -95,9 +119,9 @@ function setMyPassword(token, newPassword) {
   if (pw.length < 4) return { ok: false, msg: '비밀번호는 4글자 이상으로 만들어 주세요.' };
   if (pw.length > 30) return { ok: false, msg: '비밀번호가 너무 길어요. 30글자 안으로 만들어 주세요.' };
   if (pw === String(acc.studentId)) return { ok: false, msg: '아이디와 같은 비밀번호는 쓸 수 없어요.' };
-  if (pw === props_().getProperty('INITIAL_PW')) return { ok: false, msg: '처음 받은 비밀번호와 다르게 만들어 주세요.' };
+  if (pw === String(acc.firstPin || '') || pw === props_().getProperty('INITIAL_PW')) return { ok: false, msg: '카드에 적힌 처음 비밀번호와 다르게 만들어 주세요.' };
   var salt = newSalt_();
-  updateRecord_(classDb_(), 'accounts', acc.id, { salt: salt, passwordHash: hashPassword_(pw, salt), mustChange: false });
+  updateRecord_(classDb_(), 'accounts', acc.id, { salt: salt, passwordHash: hashPassword_(pw, salt), mustChange: false, firstPin: '' });
   dropToken_(token);
   return { ok: true, step: 'done', token: issueToken_(acc.studentId, 'full') };
 }
