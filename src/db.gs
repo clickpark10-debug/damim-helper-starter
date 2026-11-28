@@ -105,6 +105,7 @@ function actor_() { return ACTOR_ || Session.getActiveUser().getEmail() || 'stud
 /** 한 줄을 추가해요. id, createdAt, createdBy 는 자동으로 채워요. */
 function appendRecord_(ss, tab, obj) {
   forget_(ss, tab);
+  touched_(tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
@@ -120,6 +121,7 @@ function appendRecord_(ss, tab, obj) {
 /** id 로 찾은 줄의 일부 열만 고쳐요. */
 function updateRecord_(ss, tab, id, patch) {
   forget_(ss, tab);
+  touched_(tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var values = sh.getDataRange().getValues();
@@ -145,7 +147,7 @@ function withLock_(fn) {
   var lock = LockService.getScriptLock();
   try { lock.waitLock(25000); } catch (e) { throw new Error('지금 쓰는 사람이 많아요. 잠시 뒤에 다시 눌러 주세요.'); }
   LOCK_DEPTH_++;
-  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); }
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); flushTouched_(); }
 }
 
 /** 잠금을 바로 못 얻으면 그냥 건너뛰어요. (로그인 기록처럼 빠져도 괜찮은 것) */
@@ -154,7 +156,7 @@ function tryLock_(fn) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1500)) return null;
   LOCK_DEPTH_++;
-  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); }
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); flushTouched_(); }
 }
 
 /**
@@ -187,6 +189,7 @@ function isTrue_(v) {
 /** id 로 찾은 줄을 지워요. */
 function deleteRecord_(ss, tab, id) {
   forget_(ss, tab);
+  touched_(tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var values = sh.getDataRange().getValues();
@@ -201,6 +204,7 @@ function deleteRecord_(ss, tab, id) {
 function appendRecords_(ss, tab, objs) {
   forget_(ss, tab);
   if (!objs.length) return [];
+  touched_(tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
@@ -239,4 +243,85 @@ function rosterList_() {
   return readTable_(privateDb_(), 'roster').map(function (r) {
     return { key: studentKey_(r), number: Number(r.number), name: String(r.name), studentId: String(r.studentId || '') };
   }).sort(function (a, b) { return a.number - b.number; });
+}
+
+/* ---------- 짧은 캐시 (자주 묻는 화면이 시트를 덜 읽게) ---------- */
+
+/*
+ * 캐시 묶음마다 "버전" 을 CacheService 에 둬요. 시트가 바뀌면 버전을 새로 바꿔서 예전 캐시를 한꺼번에 버려요.
+ * 버전은 쓰기가 끝나고(flush 뒤) 바꿔요. 그래서 바뀌기 전 내용이 새 버전으로 남지 않아요.
+ *   acc : 학생 계정 (accounts)          → requireStudent_
+ *   cfg : 학급 설정 (classSettings)     → enabled_
+ *   ph  : 사진이 붙는 탭               → photoAllowed_
+ */
+var CACHE_GROUPS_ = { accounts: ['acc'], classSettings: ['cfg'], materials: ['ph'], assignmentSubs: ['ph'], boardPosts: ['ph'], album: ['ph'] };
+var TOUCHED_ = {};
+
+/** 이 탭이 바뀐다고 적어 둬요. 쓰기 함수는 모두 withLock_ 안에서 쓰고, 가장 바깥 잠금이 끝날 때(flush 뒤) 버전을 바꿔요. */
+function touched_(tab) {
+  (CACHE_GROUPS_[tab] || []).forEach(function (g) { TOUCHED_[g] = true; });
+}
+function flushTouched_() {
+  if (LOCK_DEPTH_ > 0) return;
+  var gs = Object.keys(TOUCHED_);
+  if (!gs.length) return;
+  TOUCHED_ = {};
+  gs.forEach(bumpCacheVer_);
+}
+function cacheVer_(group) {
+  var c = CacheService.getScriptCache(), k = 'ver:' + group, v = c.get(k);
+  if (!v) { v = Utilities.getUuid().slice(0, 8); c.put(k, v, 21600); }
+  return v;
+}
+function bumpCacheVer_(group) {
+  try { CacheService.getScriptCache().put('ver:' + group, Utilities.getUuid().slice(0, 8), 21600); } catch (e) {}
+}
+/** group 버전이 같은 동안 key 값을 sec 초 기억해요. 너무 크면(90KB 넘게) 기억하지 않아요. */
+function cached_(groups, key, sec, make) {
+  groups = [].concat(groups);
+  // 이번 실행에서 방금 바꾼 묶음이면 캐시를 쓰지 않고 새로 읽어요.
+  if (groups.some(function (g) { return TOUCHED_[g]; })) return make();
+  var c = CacheService.getScriptCache();
+  var k = 'cc:' + groups.map(cacheVer_).join('.') + ':' + key;
+  var raw = null;
+  try { raw = c.get(k); } catch (e) {}
+  if (raw) { try { return JSON.parse(raw); } catch (e) {} }
+  var v = make();
+  try { var s = JSON.stringify(v); if (s.length < 90000) c.put(k, s, sec); } catch (e) {}
+  return v;
+}
+
+/**
+ * match(줄) 이 true 인 줄을 한 번에 지우고 지운 줄 목록을 돌려줘요.
+ * 시트를 한 번 읽고, 처음 지우는 줄부터 아래를 남길 줄로 다시 쓴 뒤 남은 끝 줄을 비워요.
+ */
+function deleteRecords_(ss, tab, match) {
+  forget_(ss, tab);
+  touched_(tab);
+  return withLock_(function () {
+    var sh = sheet_(ss, tab);
+    var values = sh.getDataRange().getValues();
+    var header = values[0];
+    var removed = [], keep = [], first = -1;
+    for (var i = 1; i < values.length; i++) {
+      var r = values[i];
+      if (r.join('') !== '') {
+        var o = {};
+        header.forEach(function (k, j) {
+          var v = r[j];
+          if (typeof v === 'string' && /^'[=+\-@\t\r]/.test(v)) v = v.slice(1);
+          o[k] = v;
+        });
+        if (match(o)) { removed.push(o); if (first < 0) first = i; continue; }
+      }
+      if (first >= 0) keep.push(r);
+    }
+    if (!removed.length) return [];
+    // first = 처음 지운 줄(0부터, 머리글 = 0). 그 아래를 남길 줄로 채우고 끝을 비워요.
+    var n = values.length - first, w = header.length;
+    if (keep.length) sh.getRange(first + 1, 1, keep.length, w).setValues(keep.map(function (r) { return r.slice(0, w).map(cell_); }));
+    if (n > keep.length) sh.getRange(first + 1 + keep.length, 1, n - keep.length, w).clearContent();
+    forget_(ss, tab);
+    return removed;
+  });
 }

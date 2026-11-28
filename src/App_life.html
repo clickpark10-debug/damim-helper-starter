@@ -1,0 +1,1105 @@
+<style>
+  /* ---------- 학급살이 (App_life) ---------- */
+  .lt-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .lt-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 132px; padding: 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-align: left; cursor: pointer; font: inherit; transition: border-color .15s, transform .15s; }
+  .lt-tile:hover { border-color: var(--main-line); transform: translateY(-1px); }
+  .lt-tile:focus-visible { outline: 3px solid var(--apricot); outline-offset: 2px; }
+  .lt-tile .ic { width: 48px; height: 48px; border-radius: 12px; background: var(--main-soft); color: var(--main); display: inline-flex; align-items: center; justify-content: center; }
+  .lt-tile.warm .ic { background: var(--apricot-soft); color: var(--apricot-text); }
+  .lt-tile b { font-size: 17px; }
+  .lt-tile span.d { font-size: 13px; color: var(--sub); line-height: 1.45; }
+  .lt-tv { overflow-y: auto; }
+  .lt-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .lt-title { font-size: 22px; font-weight: 700; }
+  .lt-sub { color: #C3C8E8; font-size: 14px; }
+  .lt-body { flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+  .lt-panel { background: #fff; color: var(--ink); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 860px; margin: 0 auto; }
+  .lt-panel h3 { margin: 0; font-size: 16px; }
+  .lt-panel label.l { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--sub); }
+  .lt-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .lt-row.end { justify-content: flex-end; }
+  .lt-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 260px; overflow-y: auto; padding: 2px; }
+  .lt-chips .chip.off { background: var(--bg); color: #9A9DB0; text-decoration: line-through; border-style: dashed; }
+  .tv .lt-bar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .tv .btn.big { min-height: 64px; padding: 0 32px; font-size: 20px; border-radius: 14px; }
+  .tv .btn.warm { background: var(--apricot); color: #2A1A00; }
+  .tv .chip { background: transparent; color: #fff; border-color: #5A63A8; }
+  .tv .chip.on { background: var(--apricot); border-color: var(--apricot); color: #2A1A00; font-weight: 600; }
+  .tv .lt-panel .chip { background: #fff; color: var(--ink); border-color: #CBCEDB; }
+  .tv .lt-panel .chip.on { background: var(--main); border-color: var(--main); color: #fff; }
+  .tv .lt-panel .btn.ghost { background: #fff; color: var(--ink); border-color: #CBCEDB; }
+  .tv input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--apricot); }
+  /* TV 안의 흰 설정 판: 어두운 TV 글자색이 새어 들지 않게 */
+  .tv .lt-panel, .tv .lt-panel label, .tv .lt-panel .lt-row { color: var(--ink); }
+  .tv .lt-panel .muted { color: var(--sub); }
+  .tv .lt-panel label.l { color: var(--sub); }
+  .tv .lt-panel input[type=checkbox] { accent-color: var(--main); }
+  .tv .lt-panel .hint { color: var(--main-dark); }
+  .tv .btn.warm:disabled { background: #2C3570; color: #C3C8E8; opacity: 1; }
+  /* 사다리 */
+  .ld-wrap { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 360px; }
+  .ld-labels { display: grid; gap: 4px; }
+  .ld-labels button, .ld-labels div { min-height: 52px; border-radius: 10px; border: 2px solid #5A63A8; background: #2C3570; color: #fff; font: inherit; font-weight: 600; font-size: clamp(12px, 1.6vw, 20px); display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px; cursor: pointer; overflow: hidden; word-break: keep-all; }
+  .ld-labels div { cursor: default; background: transparent; border-style: dashed; }
+  .ld-labels div.open { background: #fff; color: var(--ink); border-style: solid; border-color: #fff; }
+  .ld-labels div.win { background: var(--apricot); border-color: var(--apricot); color: #2A1A00; }
+  .ld-labels button.done { opacity: .75; }
+  .ld-svg { flex: 1; width: 100%; min-height: 240px; display: block; }
+  .ld-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .ld-list span { padding: 6px 12px; border-radius: 999px; background: #2C3570; font-size: 15px; }
+  .ld-list span.win { background: var(--apricot); color: #2A1A00; font-weight: 600; }
+  /* 룰렛 */
+  .rl-stage { position: relative; flex: none; width: min(calc(100vh - 360px), 88vw, 620px); height: min(calc(100vh - 360px), 88vw, 620px); min-width: 220px; min-height: 220px; margin: 0 auto; }
+  .rl-layout { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+  .rl-side { display: flex; flex-direction: column; align-items: center; gap: 18px; width: 100%; }
+  @media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+    .rl-layout { flex-direction: row; gap: 40px; }
+    .rl-stage { width: min(calc(100vh - 150px), 52vw, 640px); height: min(calc(100vh - 150px), 52vw, 640px); margin: 0; }
+    .rl-side { flex: 0 1 460px; }
+  }
+  .rl-wheel { width: 100%; height: 100%; transition: transform 4.6s cubic-bezier(.12,.76,.16,1); }
+  .rl-wheel svg { width: 100%; height: 100%; display: block; }
+  .rl-pin { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); width: 0; height: 0; border-left: 18px solid transparent; border-right: 18px solid transparent; border-top: 34px solid var(--apricot); filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); z-index: 2; }
+  .rl-hub { position: absolute; left: 50%; top: 50%; width: 16%; height: 16%; transform: translate(-50%, -50%); border-radius: 50%; background: #171D3F; border: 4px solid #fff; z-index: 2; }
+  .lt-result { text-align: center; font-size: clamp(36px, 7vw, 88px); font-weight: 700; line-height: 1.1; min-height: 1.1em; }
+  .lt-result.pop { animation: ltPop .5s ease-out; }
+  @keyframes ltPop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+  /* 카드 뒤집기 */
+  .fc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+  .fc { perspective: 800px; height: 136px; border: 0; padding: 0; background: transparent; cursor: pointer; font: inherit; }
+  .fc .in { position: relative; width: 100%; height: 100%; transition: transform .55s; transform-style: preserve-3d; }
+  .fc.on .in { transform: rotateY(180deg); }
+  .fc .f, .fc .b { position: absolute; inset: 0; border-radius: 14px; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; padding: 6px; text-align: center; word-break: keep-all; }
+  .fc .f { background: repeating-linear-gradient(45deg, #3A43A6, #3A43A6 10px, #343C98 10px, #343C98 20px); border: 3px solid #5A63A8; color: #fff; font-size: 40px; font-weight: 700; }
+  .fc .b { background: #fff; color: var(--ink); transform: rotateY(180deg); font-size: 24px; font-weight: 700; border: 3px solid var(--apricot); }
+  /* 순서 */
+  .od-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .od-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: #2C3570; font-size: 22px; font-weight: 600; animation: ltPop .35s ease-out; }
+  .od-item b { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--apricot); color: #2A1A00; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; }
+  /* 모둠 만들기, 점수판 */
+  .gm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .gm-box { border-radius: 14px; background: #fff; color: var(--ink); overflow: hidden; display: flex; flex-direction: column; }
+  .gm-box h4 { margin: 0; padding: 10px 14px; color: #fff; font-size: 18px; display: flex; justify-content: space-between; }
+  .gm-box ul { margin: 0; padding: 10px 14px 14px; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+  .gm-box li { padding: 4px 10px; border-radius: 999px; background: var(--bg); font-size: 16px; }
+  .sb-board { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: clamp(10px, 2vw, 28px); min-height: 320px; padding-top: 24px; }
+  .sb-col { flex: 1; max-width: 170px; display: flex; flex-direction: column; align-items: center; gap: 8px; height: 100%; justify-content: flex-end; }
+  .sb-pts { font-size: clamp(28px, 4vw, 52px); font-weight: 700; line-height: 1; display: flex; align-items: center; gap: 4px; }
+  .sb-board.zero { flex: 0 1 auto; margin: auto 0; min-height: 0; }
+  .sb-bar { width: 100%; border-radius: 12px 12px 4px 4px; min-height: 8px; transition: height .4s; }
+  .sb-name { font-size: clamp(16px, 2vw, 24px); font-weight: 600; text-align: center; word-break: keep-all; }
+  .sb-btns { display: flex; gap: 6px; }
+  .sb-btns .btn { min-height: 48px; min-width: 52px; justify-content: center; font-size: 18px; }
+  /* 타이머 */
+  .tm-digits { font-size: clamp(96px, 24vw, 280px); font-weight: 700; line-height: 1; letter-spacing: .02em; font-variant-numeric: tabular-nums; text-align: center; }
+  .tm-digits.end { color: var(--apricot); animation: ltBlink 1s steps(2) infinite; }
+  .tm-track { height: 14px; border-radius: 7px; background: #2C3570; overflow: hidden; width: min(900px, 100%); margin: 0 auto; }
+  .tm-track i { display: block; height: 100%; background: var(--apricot); border-radius: 7px; transition: width .25s linear; }
+  @keyframes ltBlink { 50% { opacity: .35; } }
+  /* 목소리 크기 */
+  .vc-levels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .vc-levels button { min-height: 72px; border-radius: 14px; border: 2px solid #5A63A8; background: transparent; color: #fff; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .vc-levels button small { font-size: 12px; font-weight: 400; color: #C3C8E8; }
+  .vc-levels button.on { background: var(--apricot); border-color: var(--apricot); color: #2A1A00; }
+  .vc-levels button.on small { color: #5A2A08; }
+  .vc-big { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .vc-big .n { font-size: clamp(120px, 26vw, 300px); font-weight: 700; line-height: 1; color: var(--apricot); }
+  .vc-big .t { font-size: clamp(32px, 6vw, 72px); font-weight: 700; }
+  .vc-big .s { font-size: clamp(18px, 2.4vw, 28px); color: #C3C8E8; }
+  /* 교사 탭 카드 */
+  .lt-score { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--muted); flex-wrap: wrap; }
+  .lt-score:first-of-type { border-top: 0; }
+  .lt-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .lt-score .nm { flex: 1 1 140px; display: flex; flex-direction: column; gap: 6px; min-width: 120px; }
+  .lt-score .nm b { font-size: 16px; }
+  .lt-score .pts { flex: none; width: 56px; text-align: right; font-size: 22px; font-weight: 700; }
+  .lt-score .bt { display: flex; gap: 6px; }
+  .lt-score .bt .btn { min-width: 52px; justify-content: center; }
+  .lt-mbar { height: 10px; border-radius: 5px; background: var(--muted); overflow: hidden; }
+  .lt-mbar i { display: block; height: 100%; border-radius: 5px; }
+  .lt-swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lt-swatches button { width: 44px; height: 44px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+  .lt-swatches button.on { box-shadow: 0 0 0 3px var(--ink); }
+  .lt-assign { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+  .lt-assign label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--bg); font-size: 14px; }
+  .lt-assign label span { flex: 1; }
+  .lt-assign select { min-height: 44px; max-width: 120px; }
+  .lt-amt.plus { color: var(--main-dark); font-weight: 600; }
+  .lt-amt.minus { color: var(--warn); font-weight: 600; }
+  .lt-hero { border-radius: 16px; padding: 20px; background: var(--main); color: #fff; display: flex; flex-direction: column; gap: 4px; }
+  .lt-hero .k { color: #DCDFFA; font-size: 14px; }
+  .lt-hero .v { font-size: 40px; font-weight: 700; line-height: 1.1; }
+  .lt-hero.warm { background: var(--apricot-soft); color: var(--apricot-text); }
+  .lt-hero.warm .k { color: var(--apricot-text); }
+  .lt-item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--muted); flex-wrap: wrap; }
+  .lt-item:first-of-type { border-top: 0; }
+  .lt-item .grow { flex: 1 1 160px; }
+  .lt-item .price { font-weight: 700; color: var(--main-dark); white-space: nowrap; }
+  .lt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .lt-stats button.stat { border: 0; text-align: left; font: inherit; cursor: pointer; color: inherit; }
+  .lt-pick { display: flex; flex-wrap: wrap; gap: 6px; max-height: 240px; overflow-y: auto; }
+  .lt-tablerow { cursor: pointer; }
+  .lt-tablerow:hover td { background: var(--bg); }
+  body.lower .lt-hero .v { font-size: 48px; }
+  @media (max-width: 760px) {
+    .lt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lt-tile { min-height: 120px; padding: 14px; }
+    .vc-levels { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .lt-score .pts { width: 44px; }
+    .fc-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
+    .fc { height: 104px; } .fc .f { font-size: 30px; } .fc .b { font-size: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .rl-wheel { transition-duration: .8s; } .fc .in, .lt-result.pop, .od-item { transition: none; animation: none; } }
+</style>
+<script>
+/* 담임 도우미 - 학급살이 화면 (DH 에 기능을 꽂아요): 수업 도구, 모둠·점수, 학급 화폐·가게 */
+(function (D) {
+  'use strict';
+  var h = D.h, add = D.add, card = D.card, col = D.col;
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var PALETTE = ['#3A43A6', '#E76F51', '#2A9D8F', '#E9A23B', '#8E5BB5', '#4C78B8', '#C44569', '#5C8A3A', '#7A5230', '#5E6275'];
+
+  // 선 아이콘 (App.html 의 ICON 에 더해요)
+  var MORE_ICONS = {
+    ladder: '<path d="M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10"/>',
+    wheel: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/><circle cx="12" cy="12" r="2" fill="currentColor"/>',
+    cards: '<rect x="3" y="6" width="11" height="15" rx="2"/><path d="M8 6V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-5"/>',
+    order: '<path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 5h1.5v4M3.5 9h3.5M3.5 14.5a1.5 1.5 0 1 1 2.5 1.1L3.5 19H7"/>',
+    groups: '<circle cx="7" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><path d="M2 20a5 5 0 0 1 10 0M12 20a5 5 0 0 1 10 0"/>',
+    timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/>',
+    voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    coin: '<circle cx="12" cy="12" r="9"/><path d="M9 9.5c0-1.4 1.3-2.2 3-2.2s3 .8 3 2.1c0 3-6 1.6-6 4.6 0 1.3 1.3 2.2 3 2.2s3-.8 3-2.2M12 5.5v1.8M12 16.7v1.8"/>',
+    shop: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z"/><path d="M5 13.5V20h14v-6.5M10 20v-4h4v4"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 21h7M9.5 17h5v4h-5z"/>',
+    shuffle: '<path d="M16 4h4v4M4 20l16-16M20 16v4h-4M15 15l5 5M4 4l5 5"/>',
+    play: '<path d="M7 4.5v15l12-7.5z"/>',
+    pause: '<path d="M8 5v14M16 5v14"/>',
+    reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 3.5v5h5"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    gift: '<rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v8h14v-8M12 8v13M12 8c-1-3-5-4-5-1.5S10 8 12 8zM12 8c1-3 5-4 5-1.5S14 8 12 8z"/>',
+    minus: '<path d="M5 12h14"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>'
+  };
+  Object.keys(MORE_ICONS).forEach(function (k) { if (!D.ICON[k]) D.ICON[k] = MORE_ICONS[k]; });
+  var icon = D.icon;
+
+  /* ---------- 작은 도구 ---------- */
+  function hidden() { return !!(D.S.boot && D.S.boot.hideNames); }
+  /** TV·도구에 쓰는 학생 이름표: 이름 가리기 중에는 번호만 */
+  function label(s) { return hidden() ? s.number + '번' : s.name; }
+  function full(s) { return s.number + '번 ' + D.nm(s.name); }
+  function rid() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function svg(tag, attrs) {
+    var el = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+    for (var i = 2; i < arguments.length; i++) { var c = arguments[i]; if (c) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }
+    return el;
+  }
+  function later(fn, ms) { return setTimeout(fn, ms); }
+  function signed(n, unit) { return (n > 0 ? '+' : '') + n + (unit || ''); }
+  function textList(t) { return String(t || '').split(/[\n,]/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 60); }
+
+  /** 짧은 소리 (WebAudio). 소리를 낼 수 없는 기기에서는 조용히 넘어가요. */
+  var AUD = { ctx: null, on: true };
+  function audio() {
+    try {
+      if (!AUD.ctx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; AUD.ctx = new AC(); }
+      if (AUD.ctx.state === 'suspended' && AUD.ctx.resume) AUD.ctx.resume();
+      return AUD.ctx;
+    } catch (e) { return null; }
+  }
+  function tone(freqs, len, gap) {
+    if (!AUD.on) return;
+    var ac = audio(); if (!ac) return;
+    try {
+      freqs.forEach(function (f, i) {
+        var t0 = ac.currentTime + i * (gap || 0.22);
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + (len || 0.35));
+        o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + (len || 0.35) + 0.05);
+      });
+    } catch (e) {}
+  }
+  function chime() { tone([784, 1047], 0.5, 0.18); }
+  function alarm() { tone([880, 880, 880, 1175], 0.28, 0.32); }
+
+  /** 큰 화면(TV) 창. Esc 나 닫기로 끝나요. alive() 가 false 면 움직임을 멈춰요. */
+  function toolTv(title, sub, onClose) {
+    var body = h('div', { class: 'lt-body' });
+    var closeBtn = h('button', { type: 'button', class: 'btn ghost', onclick: function () { close(); } }, icon('close'), '닫기');
+    var tv = h('div', { class: 'tv lt-tv', role: 'dialog', 'aria-label': title },
+      h('div', { class: 'lt-head' }, h('div', null, h('div', { class: 'lt-title' }, title), h('div', { class: 'lt-sub' }, sub || '')), closeBtn), body);
+    function close() { if (tv.parentNode) tv.parentNode.removeChild(tv); if (onClose) onClose(); }
+    document.body.appendChild(tv);
+    try { closeBtn.focus(); } catch (e) {}
+    return { tv: tv, body: body, close: close, alive: function () { return !!tv.parentNode; }, clear: function () { body.innerHTML = ''; } };
+  }
+
+  /* ---------- 고를 사람·항목 (사다리·룰렛·카드·순서·모둠 만들기가 같이 써요) ---------- */
+  var MEM = { absent: {}, text: {}, mode: {} }; // 이번 창에서만 기억해요 (결석한 학생 빼기 등)
+  function sourceBox(roster, tool, opts) {
+    opts = opts || {};
+    var mode = MEM.mode[tool] || (roster.length ? 'roster' : 'text');
+    var box = h('div', { style: 'display:flex;flex-direction:column;gap:10px' });
+    var ta = h('textarea', { 'aria-label': '항목 직접 쓰기', placeholder: opts.placeholder || '한 줄에 하나씩 (쉼표로 나눠도 돼요)', style: 'min-height:120px' });
+    ta.value = MEM.text[tool] !== undefined ? MEM.text[tool] : (opts.defaultText || '');
+    ta.addEventListener('input', function () { MEM.text[tool] = ta.value; });
+    function draw() {
+      box.innerHTML = '';
+      var modes = h('div', { class: 'chips', role: 'group', 'aria-label': '무엇으로 할까요' },
+        roster.length ? h('button', { type: 'button', class: 'chip' + (mode === 'roster' ? ' on' : ''), 'aria-pressed': mode === 'roster' ? 'true' : 'false', onclick: function () { mode = MEM.mode[tool] = 'roster'; draw(); } }, '우리 반 학생') : null,
+        h('button', { type: 'button', class: 'chip' + (mode === 'text' ? ' on' : ''), 'aria-pressed': mode === 'text' ? 'true' : 'false', onclick: function () { mode = MEM.mode[tool] = 'text'; draw(); } }, '직접 쓰기'));
+      add(box, modes);
+      if (mode === 'text') { add(box, ta); return; }
+      var count = h('span', { class: 'muted' });
+      var chips = h('div', { class: 'lt-chips' });
+      function upd() { count.textContent = '참여 ' + roster.filter(function (s) { return !MEM.absent[s.key]; }).length + '명 · 누르면 빼거나 넣어요 (결석한 친구 빼기)'; }
+      roster.forEach(function (s) {
+        var c = h('button', { type: 'button', class: 'chip' + (MEM.absent[s.key] ? ' off' : ' on'), 'aria-pressed': MEM.absent[s.key] ? 'false' : 'true', onclick: function () {
+          if (MEM.absent[s.key]) delete MEM.absent[s.key]; else MEM.absent[s.key] = true;
+          c.className = 'chip' + (MEM.absent[s.key] ? ' off' : ' on'); c.setAttribute('aria-pressed', MEM.absent[s.key] ? 'false' : 'true'); upd();
+        } }, full(s));
+        chips.appendChild(c);
+      });
+      upd();
+      add(box, [h('div', { class: 'lt-row' }, count,
+        h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { MEM.absent = {}; draw(); } }, '모두 넣기'),
+        h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { roster.forEach(function (s) { MEM.absent[s.key] = true; }); draw(); } }, '모두 빼기')), chips]);
+    }
+    draw();
+    return {
+      node: box,
+      isRoster: function () { return mode === 'roster'; },
+      items: function () {
+        if (mode === 'roster') return roster.filter(function (s) { return !MEM.absent[s.key]; }).map(function (s) { return { label: label(s), key: s.key, number: s.number }; });
+        return textList(ta.value).map(function (t) { return { label: t }; });
+      }
+    };
+  }
+
+  var ROSTER_P = null;
+  function rosterP() {
+    if (!ROSTER_P) ROSTER_P = D.run('getPickerStudents').catch(function (e) { ROSTER_P = null; throw e; });
+    return ROSTER_P;
+  }
+  /** 도구 창 열기: 명단을 불러온 다음 setup(창, 명단) */
+  function openTool(title, sub, setup) {
+    var w = toolTv(title, sub);
+    w.body.appendChild(h('div', { class: 'lt-panel' }, D.loading()));
+    rosterP().then(function (roster) { if (w.alive()) { w.clear(); setup(w, roster || []); } })
+      .catch(function (e) { w.clear(); w.body.appendChild(h('div', { class: 'lt-panel' }, D.errorBox(e))); });
+    return w;
+  }
+  function needItems(list, min) {
+    if (list.length < (min || 2)) { D.toast('항목을 ' + (min || 2) + '개 이상 넣어 주세요'); return false; }
+    return true;
+  }
+  function setupPanel(title, src, extra, startLabel, onStart) {
+    var go = h('button', { type: 'button', class: 'btn', onclick: function () { audio(); onStart(); } }, icon('play'), startLabel || '시작');
+    return h('div', { class: 'lt-panel' }, h('h3', null, title), src.node, extra || null, h('div', { class: 'lt-row end' }, go));
+  }
+
+  /* ---------- 1. 사다리타기 ---------- */
+  function ladderTool() {
+    openTool('사다리타기', '이름을 누르면 길을 따라가요', function (w, roster) {
+      var src = sourceBox(roster, 'ladder', { defaultText: '1모둠\n2모둠\n3모둠\n4모둠' });
+      var res = h('textarea', { 'aria-label': '결과', placeholder: '결과를 한 줄에 하나씩 (예: 청소, 발표, 통과). 모자라면 "통과"로 채워요.', style: 'min-height:90px' });
+      res.value = MEM.ladderRes || '';
+      res.addEventListener('input', function () { MEM.ladderRes = res.value; });
+      var winN = h('input', { type: 'number', min: '1', max: '30', value: '1', 'aria-label': '당첨 개수', style: 'width:90px' });
+      var fill = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () {
+        var n = src.items().length, k = Math.max(1, Math.min(n, Number(winN.value) || 1));
+        var a = []; for (var i = 0; i < n; i++) a.push(i < k ? '당첨' : '통과');
+        res.value = MEM.ladderRes = a.join('\n');
+      } }, '당첨·통과로 채우기');
+      var showRes = h('input', { type: 'checkbox' });
+      var extra = h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('label', { class: 'l' }, '아래 칸 결과', res),
+        h('div', { class: 'lt-row' }, h('span', { class: 'muted' }, '당첨'), winN, h('span', { class: 'muted' }, '개'), fill),
+        h('label', { class: 'lt-row', style: 'min-height:44px' }, showRes, '결과를 처음부터 보여 주기'));
+      function setup() { w.clear(); w.body.appendChild(setupPanel('누가 사다리를 탈까요?', src, extra, '사다리 만들기', start)); }
+      function start() {
+        var people = src.items();
+        if (!needItems(people)) return;
+        if (people.length > 30) { D.toast('사다리는 30칸까지 돼요'); return; }
+        var results = textList(res.value);
+        while (results.length < people.length) results.push('통과');
+        results = results.slice(0, people.length);
+        board(people, results, showRes.checked);
+      }
+      function board(people, results, openAll) {
+        w.clear();
+        var n = people.length, rows = Math.max(8, Math.min(14, n + 4));
+        var rung = [], i, r;
+        for (r = 0; r < rows; r++) { rung.push([]); for (i = 0; i < n - 1; i++) rung[r].push(!rung[r][i - 1] && Math.random() < 0.42); }
+        for (i = 0; i < n - 1; i++) { // 이웃끼리 적어도 한 번은 이어지게
+          var has = false; for (r = 0; r < rows; r++) if (rung[r][i]) has = true;
+          if (!has) { var rr = Math.floor(Math.random() * rows); rung[rr][i] = true; if (i > 0) rung[rr][i - 1] = false; if (i < n - 2) rung[rr][i + 1] = false; }
+        }
+        var W = n * 100, H = (rows + 1) * 100;
+        var X = function (c) { return c * 100 + 50; };
+        var s = svg('svg', { class: 'ld-svg', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img', 'aria-label': '사다리' });
+        for (i = 0; i < n; i++) s.appendChild(svg('line', { x1: X(i), y1: 0, x2: X(i), y2: H, stroke: '#7C84C8', 'stroke-width': 4, 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' }));
+        for (r = 0; r < rows; r++) for (i = 0; i < n - 1; i++) if (rung[r][i]) s.appendChild(svg('line', { x1: X(i), y1: (r + 1) * 100, x2: X(i + 1), y2: (r + 1) * 100, stroke: '#7C84C8', 'stroke-width': 4, 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' }));
+        function path(c) {
+          var x = c, pts = [[X(x), 0]];
+          for (var r2 = 0; r2 < rows; r2++) {
+            var y = (r2 + 1) * 100;
+            if (rung[r2][x]) { pts.push([X(x), y]); x++; pts.push([X(x), y]); }
+            else if (x > 0 && rung[r2][x - 1]) { pts.push([X(x), y]); x--; pts.push([X(x), y]); }
+          }
+          pts.push([X(x), H]);
+          return { pts: pts, end: x };
+        }
+        var cols = 'grid-template-columns:repeat(' + n + ',minmax(0,1fr))';
+        var tops = h('div', { class: 'ld-labels', style: cols });
+        var bots = h('div', { class: 'ld-labels', style: cols });
+        var list = h('div', { class: 'ld-list', 'aria-live': 'polite' });
+        var botCells = results.map(function (t) { var d = h('div', { class: openAll ? 'open' + (t === '당첨' ? ' win' : '') : '' }, openAll ? t : '?'); bots.appendChild(d); return d; });
+        var done = {}, running = 0;
+        var topBtns = people.map(function (p, c) {
+          var b = h('button', { type: 'button', title: p.label, onclick: function () { reveal(c); } }, p.label);
+          tops.appendChild(b); return b;
+        });
+        function reveal(c, cb) {
+          if (done[c]) { if (cb) cb(); return; }
+          done[c] = true; running++;
+          var p = path(c), color = PALETTE[c % PALETTE.length];
+          var line = svg('polyline', { fill: 'none', stroke: color, 'stroke-width': 9, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke', points: p.pts[0].join(',') });
+          s.appendChild(line);
+          topBtns[c].style.borderColor = color; topBtns[c].style.background = color; topBtns[c].classList.add('done');
+          animatePath(line, p.pts, 1400, w.alive, function () {
+            running--;
+            var t = results[p.end];
+            botCells[p.end].className = 'open' + (t === '당첨' ? ' win' : '');
+            botCells[p.end].textContent = t; botCells[p.end].style.borderColor = color;
+            list.appendChild(h('span', { class: t === '당첨' ? 'win' : '' }, people[c].label + ' → ' + t));
+            if (t === '당첨') chime();
+            if (cb) cb();
+          });
+        }
+        var allBtn = h('button', { type: 'button', class: 'btn warm big', onclick: function () {
+          allBtn.disabled = true;
+          var order = []; for (var k = 0; k < n; k++) if (!done[k]) order.push(k);
+          (function next() { if (!order.length || !w.alive()) return; reveal(order.shift(), function () { later(next, 150); }); })();
+        } }, icon('eye'), '모두 보기');
+        add(w.body, [h('div', { class: 'ld-wrap' }, tops, s, bots), list,
+          h('div', { class: 'lt-bar' }, allBtn,
+            h('button', { type: 'button', class: 'btn ghost big', onclick: function () { board(people, shuffle(results), openAll); } }, icon('shuffle'), '새 사다리'),
+            h('button', { type: 'button', class: 'btn ghost big', onclick: setup }, '설정으로'))]);
+      }
+      setup();
+    });
+  }
+  /** 꺾은선을 조금씩 그려요 (setTimeout 으로, 창을 닫으면 멈춰요) */
+  function animatePath(line, pts, dur, alive, done) {
+    var segs = [], total = 0, i;
+    for (i = 1; i < pts.length; i++) { var l = Math.abs(pts[i][0] - pts[i - 1][0]) + Math.abs(pts[i][1] - pts[i - 1][1]); segs.push(l); total += l; }
+    var t0 = Date.now();
+    (function step() {
+      if (!alive()) return;
+      var f = Math.min(1, (Date.now() - t0) / dur), want = f * total, acc = 0, out = [pts[0].join(',')];
+      for (var j = 0; j < segs.length; j++) {
+        if (acc + segs[j] <= want) { out.push(pts[j + 1].join(',')); acc += segs[j]; continue; }
+        var k = segs[j] ? (want - acc) / segs[j] : 0;
+        out.push((pts[j][0] + (pts[j + 1][0] - pts[j][0]) * k) + ',' + (pts[j][1] + (pts[j + 1][1] - pts[j][1]) * k));
+        break;
+      }
+      line.setAttribute('points', out.join(' '));
+      if (f < 1) later(step, 16); else done();
+    })();
+  }
+
+  /* ---------- 2. 룰렛 ---------- */
+  function rouletteTool() {
+    openTool('룰렛 돌리기', '원판을 돌려서 하나를 골라요', function (w, roster) {
+      var src = sourceBox(roster, 'roulette', { defaultText: '칭찬 스티커\n한 번 더\n자유 발표\n노래 한 소절\n선생님과 하이파이브\n박수 세 번' });
+      var drop = h('input', { type: 'checkbox', checked: !!MEM.rlDrop, onchange: function () { MEM.rlDrop = drop.checked; } });
+      var extra = h('label', { class: 'lt-row', style: 'min-height:44px' }, drop, '나온 항목은 원판에서 빼기');
+      function setup() { w.clear(); w.body.appendChild(setupPanel('원판에 무엇을 넣을까요?', src, extra, '원판 만들기', function () { var it = src.items(); if (!needItems(it)) return; wheel(it); })); }
+      function wheel(items) {
+        w.clear();
+        var rot = 0, spinning = false;
+        var stage = h('div', { class: 'rl-stage' });
+        var wrap = h('div', { class: 'rl-wheel' });
+        var result = h('div', { class: 'lt-result', 'aria-live': 'polite' }, '');
+        var picked = h('div', { class: 'ld-list' });
+        function drawWheel() {
+          wrap.innerHTML = '';
+          var n = items.length, a = 360 / n, R = 200;
+          var s = svg('svg', { viewBox: '-205 -205 410 410', role: 'img', 'aria-label': '룰렛 원판' });
+          items.forEach(function (it, i) {
+            var a0 = (i * a - 90) * Math.PI / 180, a1 = ((i + 1) * a - 90) * Math.PI / 180;
+            var d = n === 1 ? 'M -200 0 A 200 200 0 1 1 200 0 A 200 200 0 1 1 -200 0 Z' :
+              'M 0 0 L ' + (R * Math.cos(a0)).toFixed(2) + ' ' + (R * Math.sin(a0)).toFixed(2) + ' A ' + R + ' ' + R + ' 0 ' + (a > 180 ? 1 : 0) + ' 1 ' + (R * Math.cos(a1)).toFixed(2) + ' ' + (R * Math.sin(a1)).toFixed(2) + ' Z';
+            var fill = n % PALETTE.length === 1 && i === n - 1 ? PALETTE[(i + 2) % PALETTE.length] : PALETTE[i % PALETTE.length];
+            s.appendChild(svg('path', { d: d, fill: fill, stroke: '#fff', 'stroke-width': 2 }));
+            var mid = (i + 0.5) * a;
+            // 글자는 가운데에서 바깥쪽으로 (왼쪽 절반은 뒤집어서 바로 읽히게)
+            var txt = it.label.length > 10 ? it.label.slice(0, 9) + '…' : it.label;
+            var fs = Math.max(9, Math.min(26, 360 / n + 4, 135 / Math.max(2, txt.length)));
+            var left = mid > 180;
+            s.appendChild(svg('text', { x: (left ? -1 : 1) * R * 0.6, y: 0, transform: 'rotate(' + (left ? mid + 90 : mid - 90) + ')', fill: '#fff', 'font-size': fs, 'font-weight': 700, 'text-anchor': 'middle', 'dominant-baseline': 'middle', 'font-family': 'IBM Plex Sans KR, sans-serif' }, txt));
+          });
+          s.appendChild(svg('circle', { cx: 0, cy: 0, r: 202, fill: 'none', stroke: '#fff', 'stroke-width': 4 }));
+          wrap.appendChild(s);
+        }
+        drawWheel();
+        add(stage, [h('div', { class: 'rl-pin', 'aria-hidden': 'true' }), wrap, h('div', { class: 'rl-hub', 'aria-hidden': 'true' })]);
+        var spinBtn = h('button', { type: 'button', class: 'btn pick', onclick: function () {
+          if (spinning || !items.length) return;
+          spinning = true; spinBtn.disabled = true; result.textContent = ''; result.classList.remove('pop');
+          var n = items.length, a = 360 / n, win = Math.floor(Math.random() * n);
+          var jitter = (Math.random() - 0.5) * a * 0.7;
+          var target = (360 - ((win + 0.5) * a + jitter)) % 360; if (target < 0) target += 360;
+          var cur = ((rot % 360) + 360) % 360;
+          rot = rot + 360 * 6 + ((target - cur + 360) % 360);
+          wrap.style.transform = 'rotate(' + rot + 'deg)';
+          later(function () {
+            if (!w.alive()) return;
+            spinning = false; spinBtn.disabled = false;
+            var it = items[win];
+            result.textContent = it.label; void result.offsetWidth; result.classList.add('pop');
+            picked.appendChild(h('span', null, it.label));
+            chime();
+            if (drop.checked) {
+              items = items.filter(function (x, i) { return i !== win; });
+              later(function () {
+                if (!w.alive()) return;
+                wrap.style.transition = 'none'; rot = 0; wrap.style.transform = 'rotate(0deg)'; drawWheel();
+                void wrap.offsetWidth; wrap.style.transition = '';
+                if (!items.length) { spinBtn.disabled = true; result.textContent = '모두 나왔어요'; }
+              }, 1400);
+            }
+          }, 4700);
+        } }, '돌리기');
+        add(w.body, [h('div', { class: 'rl-layout' }, stage, h('div', { class: 'rl-side' }, result,
+          h('div', { class: 'lt-bar' }, spinBtn, h('button', { type: 'button', class: 'btn ghost big', onclick: setup }, '항목 고치기')), picked))]);
+      }
+      setup();
+    });
+  }
+
+  /* ---------- 3. 카드 뒤집기 ---------- */
+  function cardsTool() {
+    openTool('카드 뒤집기', '번호 카드를 누르면 뒤집혀요', function (w, roster) {
+      var src = sourceBox(roster, 'cards', { defaultText: '발표\n칠판 정리\n통과\n한 번 더' });
+      function setup() { w.clear(); w.body.appendChild(setupPanel('카드 뒤에 무엇을 넣을까요?', src, h('p', { class: 'muted' }, '카드 순서는 매번 섞여요. 학생에게 번호를 고르게 하고 뒤집어 보세요.'), '카드 깔기', function () { var it = src.items(); if (!needItems(it)) return; deal(it); })); }
+      function deal(items) {
+        w.clear();
+        var mixed = shuffle(items), opened = 0;
+        var count = h('span', { class: 'lt-sub' });
+        function upd() { count.textContent = '뒤집은 카드 ' + opened + ' / ' + mixed.length; }
+        var cards = mixed.map(function (it, i) {
+          var c = h('button', { type: 'button', class: 'fc', 'aria-label': (i + 1) + '번 카드', onclick: function () {
+            if (c.classList.contains('on')) return;
+            c.classList.add('on'); c.setAttribute('aria-label', (i + 1) + '번 카드: ' + it.label); opened++; upd(); chime();
+          } }, h('div', { class: 'in' }, h('div', { class: 'f' }, String(i + 1)), h('div', { class: 'b' }, it.label)));
+          return c;
+        });
+        upd();
+        add(w.body, [h('div', { class: 'fc-grid' }, cards), h('div', { class: 'lt-bar' }, count),
+          h('div', { class: 'lt-bar' },
+            h('button', { type: 'button', class: 'btn warm big', onclick: function () { cards.forEach(function (c) { if (!c.classList.contains('on')) c.click(); }); } }, icon('eye'), '모두 뒤집기'),
+            h('button', { type: 'button', class: 'btn ghost big', onclick: function () { deal(items); } }, icon('shuffle'), '다시 섞기'),
+            h('button', { type: 'button', class: 'btn ghost big', onclick: setup }, '설정으로'))]);
+      }
+      setup();
+    });
+  }
+
+  /* ---------- 4. 순서 정하기 ---------- */
+  function orderTool() {
+    openTool('순서 정하기', '무작위로 순서를 정해요', function (w, roster) {
+      var src = sourceBox(roster, 'order', { defaultText: '1모둠\n2모둠\n3모둠\n4모둠\n5모둠\n6모둠' });
+      function setup() { w.clear(); w.body.appendChild(setupPanel('누구의 순서를 정할까요?', src, null, '순서 정하기', function () { var it = src.items(); if (!needItems(it)) return; show(shuffle(it), false); })); }
+      function show(list, oneByOne) {
+        w.clear();
+        var grid = h('div', { class: 'od-grid', 'aria-live': 'polite' });
+        var shown = 0;
+        function put(k) { grid.appendChild(h('div', { class: 'od-item' }, h('b', null, String(k + 1)), h('span', null, list[k].label))); }
+        var nextBtn = h('button', { type: 'button', class: 'btn warm big', onclick: function () {
+          if (shown < list.length) { put(shown); shown++; chime(); }
+          if (shown >= list.length) nextBtn.disabled = true;
+        } }, '다음 순서');
+        if (!oneByOne) {
+          nextBtn.disabled = true;
+          (function step() { if (!w.alive() || shown >= list.length) return; put(shown); shown++; later(step, list.length > 20 ? 60 : 140); })();
+        }
+        var copy = h('button', { type: 'button', class: 'btn ghost big', onclick: function () {
+          var t = list.map(function (x, i) { return (i + 1) + '. ' + x.label; }).join('\n');
+          try { navigator.clipboard.writeText(t).then(function () { D.toast('순서를 복사했어요'); }, function () { D.toast('복사가 안 돼요'); }); } catch (e) { D.toast('복사가 안 돼요'); }
+        } }, '복사');
+        add(w.body, [grid, h('div', { class: 'lt-bar' }, nextBtn,
+          h('button', { type: 'button', class: 'btn ghost big', onclick: function () { show(shuffle(list), false); } }, icon('shuffle'), '한 번에 다시'),
+          h('button', { type: 'button', class: 'btn ghost big', onclick: function () { show(shuffle(list), true); } }, '한 명씩 공개'),
+          copy, h('button', { type: 'button', class: 'btn ghost big', onclick: setup }, '설정으로'))]);
+      }
+      setup();
+    });
+  }
+
+  /* ---------- 5. 모둠 만들기 ---------- */
+  /** 항목을 k 모둠으로 고르게 나눠요 */
+  function split(items, k) {
+    var groups = []; for (var i = 0; i < k; i++) groups.push([]);
+    items.forEach(function (it, j) { groups[j % k].push(it); });
+    return groups;
+  }
+  function groupMakerTool() {
+    openTool('모둠 만들기', '무작위로 모둠을 나눠요', function (w, roster) {
+      var src = sourceBox(roster, 'gmake', { defaultText: '' });
+      var how = h('select', { 'aria-label': '나누는 방법' }, h('option', { value: 'k' }, '모둠 수로'), h('option', { value: 'n' }, '한 모둠 사람 수로'));
+      how.value = MEM.gmHow || 'k';
+      var num = h('input', { type: 'number', min: '2', max: '12', value: String(MEM.gmNum || 6), 'aria-label': '숫자', style: 'width:96px' });
+      var extra = h('div', { class: 'lt-row' }, how, num, h('span', { class: 'muted' }, '(모둠 수로: 몇 모둠 / 사람 수로: 한 모둠에 몇 명)'));
+      function setup() { w.clear(); w.body.appendChild(setupPanel('누구를 나눌까요?', src, extra, '모둠 나누기', start)); }
+      function start() {
+        var items = src.items();
+        if (!needItems(items, 2)) return;
+        var v = Math.max(1, Math.min(30, Math.floor(Number(num.value) || 0)));
+        MEM.gmHow = how.value; MEM.gmNum = v;
+        var k = how.value === 'k' ? Math.min(12, v, items.length) : Math.min(12, Math.ceil(items.length / Math.max(1, v)));
+        if (k < 1) k = 1;
+        show(items, k, src.isRoster());
+      }
+      function show(items, k, fromRoster) {
+        w.clear();
+        var groups = split(shuffle(items), k);
+        var grid = h('div', { class: 'gm-grid' }, groups.map(function (g, i) {
+          return h('div', { class: 'gm-box' }, h('h4', { style: 'background:' + PALETTE[i % PALETTE.length] }, h('span', null, (i + 1) + '모둠'), h('span', null, g.length + '명')),
+            h('ul', null, g.map(function (it) { return h('li', null, it.label); })));
+        }));
+        var canSave = fromRoster && D.mod('groups');
+        var saveBtn = canSave ? h('button', { type: 'button', class: 'btn warm big', onclick: function () {
+          if (!confirm('지금 우리 반 모둠을 이 모둠으로 바꿀까요? 모둠 점수는 새 판으로 시작해요. (지난 점수는 내역에 남아요)')) return;
+          D.busy(saveBtn, true);
+          var list = groups.map(function (g, i) { return { name: (i + 1) + '모둠', color: PALETTE[i % PALETTE.length], members: g.map(function (it) { return it.key; }) }; });
+          D.run('saveGroups', list, D.S.boot.today + ' 모둠', true).then(function () { D.toast('우리 반 모둠으로 저장했어요'); saveBtn.textContent = '저장했어요'; })
+            .catch(function (e) { D.busy(saveBtn, false); D.toast(D.errMsg(e)); });
+        } }, icon('check'), '우리 반 모둠으로 저장') : null;
+        add(w.body, [grid, h('div', { class: 'lt-bar' },
+          h('button', { type: 'button', class: 'btn ghost big', onclick: function () { show(items, k, fromRoster); } }, icon('shuffle'), '다시 섞기'),
+          saveBtn, h('button', { type: 'button', class: 'btn ghost big', onclick: setup }, '설정으로')),
+          fromRoster && !D.mod('groups') ? h('p', { class: 'lt-sub', style: 'text-align:center' }, '모둠·모둠 점수 기능을 켜면 이 모둠을 저장해서 점수판에 쓸 수 있어요.') : null]);
+      }
+      setup();
+    });
+  }
+
+  /* ---------- 6. 타이머 ---------- */
+  function timerTool() {
+    var w = toolTv('타이머', '시간이 끝나면 소리가 나요');
+    var total = (MEM.tmSec || 180), left = total, running = false, endAt = 0, tick = null;
+    var digits = h('div', { class: 'tm-digits', 'aria-live': 'off', role: 'timer' });
+    var fillBar = h('i');
+    var playBtn = h('button', { type: 'button', class: 'btn pick', onclick: function () { audio(); running ? pause() : play(); } });
+    var sound = h('input', { type: 'checkbox', checked: AUD.on, onchange: function () { AUD.on = sound.checked; } });
+    function fmt(s) { s = Math.max(0, Math.ceil(s)); var m = Math.floor(s / 60), r = s % 60; return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r; }
+    function paint() {
+      digits.textContent = fmt(left);
+      digits.className = 'tm-digits' + (left <= 0 && total > 0 ? ' end' : '');
+      fillBar.style.width = (total ? Math.max(0, left / total * 100) : 0) + '%';
+      playBtn.innerHTML = ''; add(playBtn, running ? [icon('pause', 26), ' 잠깐 멈춤'] : [icon('play', 26), left < total && left > 0 ? ' 이어서' : ' 시작']);
+    }
+    function loop() {
+      if (!w.alive()) { clearInterval(tick); return; }
+      left = (endAt - Date.now()) / 1000;
+      if (left <= 0) { left = 0; running = false; clearInterval(tick); paint(); alarm(); digits.setAttribute('aria-label', '시간 끝'); D.toast('시간이 끝났어요'); return; }
+      paint();
+    }
+    function play() { if (left <= 0) left = total; if (!total) return; running = true; endAt = Date.now() + left * 1000; clearInterval(tick); tick = setInterval(loop, 200); paint(); }
+    function pause() { running = false; clearInterval(tick); left = Math.max(0, (endAt - Date.now()) / 1000); paint(); }
+    function set(sec) { sec = Math.max(0, Math.min(99 * 60, sec)); MEM.tmSec = total = sec; left = sec; if (running) endAt = Date.now() + left * 1000; paint(); }
+    function addSec(d) { if (running) { endAt += d * 1000; left = Math.max(0, (endAt - Date.now()) / 1000); total = Math.max(total, Math.ceil(left)); paint(); } else set(Math.max(0, Math.round(left) + d)); }
+    var presets = h('div', { class: 'lt-bar' }, [1, 3, 5, 10].map(function (m) {
+      return h('button', { type: 'button', class: 'btn ghost big', onclick: function () { running = false; clearInterval(tick); set(m * 60); } }, m + '분');
+    }));
+    var adjust = h('div', { class: 'lt-bar' },
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { addSec(-60); } }, icon('minus'), '1분'),
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { addSec(60); } }, icon('plus'), '1분'),
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { addSec(-10); } }, icon('minus'), '10초'),
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { addSec(10); } }, icon('plus'), '10초'),
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { running = false; clearInterval(tick); left = total; paint(); } }, icon('reset'), '처음으로'),
+      h('label', { class: 'chip', style: 'gap:8px' }, sound, '소리'));
+    add(w.body, h('div', { class: 'center', style: 'gap:22px' }, digits, h('div', { class: 'tm-track', style: 'width:min(900px,100%)' }, fillBar), playBtn, presets, adjust));
+    paint();
+  }
+
+  /* ---------- 7. 목소리 크기 · 주목 신호 ---------- */
+  var VOICE = [
+    { n: 0, t: '조용히', s: '혼자 생각하고 쓰는 시간' }, { n: 1, t: '속삭이기', s: '짝에게만 들리게' },
+    { n: 2, t: '짝 대화', s: '옆 친구와 이야기해요' }, { n: 3, t: '모둠 대화', s: '우리 모둠에게만 들리게' }, { n: 4, t: '발표', s: '교실 모두에게 또렷하게' }];
+  function voiceTool() {
+    var w = toolTv('목소리 크기 · 주목 신호', '지금 쓸 목소리를 크게 보여 줘요');
+    var cur = MEM.voice === undefined ? 0 : MEM.voice;
+    var big = h('div', { class: 'vc-big', 'aria-live': 'polite' });
+    var lv = h('div', { class: 'vc-levels', role: 'group', 'aria-label': '목소리 단계' });
+    function paint() {
+      big.innerHTML = '';
+      var v = VOICE[cur];
+      add(big, [h('div', { class: 'n' }, String(v.n)), h('div', { class: 't' }, v.t), h('div', { class: 's' }, v.s)]);
+      lv.innerHTML = '';
+      VOICE.forEach(function (x) { lv.appendChild(h('button', { type: 'button', class: x.n === cur ? 'on' : '', 'aria-pressed': x.n === cur ? 'true' : 'false', onclick: function () { cur = MEM.voice = x.n; paint(); } }, x.n + '단계', h('small', null, x.t))); });
+    }
+    var attn = h('button', { type: 'button', class: 'btn warm big', onclick: function () {
+      audio(); chime();
+      var ov = h('div', { class: 'tv', role: 'dialog', 'aria-label': '주목', style: 'z-index:25;background:#F4A261;color:#2A1A00;cursor:pointer', onclick: function () { ov.remove(); } },
+        h('div', { class: 'center' }, icon('bell', 120), h('div', { style: 'font-size:clamp(44px,9vw,120px);font-weight:700;text-align:center;line-height:1.15' }, '잠깐!', h('br'), '선생님을 봐 주세요'),
+          h('div', { style: 'font-size:18px' }, '누르면 닫혀요')));
+      document.body.appendChild(ov);
+    } }, icon('bell'), '주목 신호');
+    add(w.body, h('div', { class: 'center', style: 'gap:24px' }, big, h('div', { style: 'width:min(900px,100%)' }, lv), h('div', { class: 'lt-bar' }, attn,
+      h('button', { type: 'button', class: 'btn ghost big', onclick: function () { audio(); chime(); } }, icon('sound'), '종소리만'))));
+    paint();
+  }
+
+  /* ---------- 수업 도구 탭 ---------- */
+  var TOOLS = [
+    { id: 'picker', name: '발표자 뽑기', d: '뽑힌 친구는 다시 안 나오고, 발표 기록이 남아요', ic: 'picker', warm: true, open: function () {
+      rosterP().then(function (list) {
+        if (!list.length) return D.toast('먼저 학생 명단을 넣어 주세요');
+        // 오늘 뽑힌 친구 목록 (App.html 의 pickerView 와 같은 곳에 저장돼요)
+        if (!D.S.picked) { try { D.S.picked = JSON.parse(localStorage.getItem('damim_picked_' + D.S.boot.today) || '[]'); } catch (e) { D.S.picked = []; } }
+        D.openTv(list);
+      }).catch(function (e) { D.toast(D.errMsg(e)); });
+    } },
+    { id: 'ladder', name: '사다리타기', d: '이름과 결과를 넣고 길 따라가기', ic: 'ladder', open: ladderTool },
+    { id: 'roulette', name: '룰렛', d: '원판을 돌려서 하나 고르기', ic: 'wheel', open: rouletteTool },
+    { id: 'cards', name: '카드 뒤집기', d: '번호 카드를 골라 뒤집기', ic: 'cards', open: cardsTool },
+    { id: 'order', name: '순서 정하기', d: '발표·모둠 순서를 무작위로', ic: 'order', open: orderTool },
+    { id: 'gmake', name: '모둠 만들기', d: '모둠 수나 사람 수로 나누기', ic: 'groups', open: groupMakerTool },
+    { id: 'timer', name: '타이머', d: '1·3·5·10분, 끝나면 소리', ic: 'timer', warm: true, open: timerTool },
+    { id: 'voice', name: '목소리 크기', d: '0~4단계 목소리, 주목 신호', ic: 'voice', open: voiceTool }
+  ];
+  D.lifeTools = TOOLS; // 다른 화면에서 열 때 (예: 홈)
+  D.tv.tools = function () {
+    ROSTER_P = null; // 명단이 바뀌었을 수 있어요
+    return col(
+      card('수업 도구', null,
+        h('p', { class: 'muted' }, '교실 TV(전자칠판)에 크게 띄워 쓰는 도구예요. 닫기나 Esc 키로 끝나요. 학생에게는 아무것도 보내지 않아요.'),
+        hidden() ? h('div', { class: 'warn' }, '이름 가리기가 켜져 있어서 학생 이름 대신 번호로 보여요.') : null,
+        h('div', { class: 'lt-tiles' }, TOOLS.map(function (t) {
+          return h('button', { type: 'button', class: 'lt-tile' + (t.warm ? ' warm' : ''), 'data-tool': t.id, onclick: function () { t.open(); } },
+            h('span', { class: 'ic' }, icon(t.ic, 28)), h('b', null, t.name), h('span', { class: 'd' }, t.d));
+        }))));
+  };
+
+  /* ========== 모둠·점수 ========== */
+  var GSTATE = { reason: '' };
+  var REASONS = ['협동', '정리 정돈', '발표', '약속 지키기', '응원'];
+  function maxPts(groups) { return Math.max(1, Math.max.apply(null, groups.map(function (g) { return Math.abs(g.points); }).concat([1]))); }
+
+  function scoreTv(start, onClose) {
+    var w = toolTv('모둠 점수판', '', onClose);
+    function draw(r) {
+      w.clear();
+      w.tv.querySelector('.lt-sub').textContent = r.period + '번째 판 · 누르면 바로 점수가 들어가요';
+      if (!r.groups.length) { w.body.appendChild(h('div', { class: 'lt-panel' }, h('p', null, '아직 모둠이 없어요.'))); return; }
+      var m = maxPts(r.groups), top = Math.max.apply(null, r.groups.map(function (g) { return g.points; }));
+      var board = h('div', { class: 'sb-board' + (top > 0 ? '' : ' zero') }, r.groups.map(function (g) {
+        var b1 = h('button', { type: 'button', class: 'btn warm', 'aria-label': g.name + ' 1점 더하기', onclick: function () { give(b1, g.id, 1); } }, '+1');
+        var b2 = h('button', { type: 'button', class: 'btn ghost', 'aria-label': g.name + ' 1점 빼기', onclick: function () { give(b2, g.id, -1); } }, '−1');
+        return h('div', { class: 'sb-col' },
+          h('div', { class: 'sb-pts' }, top > 0 && g.points === top ? icon('trophy', 36) : null, String(g.points)),
+          h('div', { class: 'sb-bar', style: 'background:' + g.color + ';height:' + (4 + Math.round(Math.max(0, g.points) / m * 50)) + 'vh' }),
+          h('div', { class: 'sb-name' }, g.name), h('div', { class: 'sb-btns' }, b1, b2));
+      }));
+      w.body.appendChild(board);
+    }
+    function give(btn, id, amt) {
+      D.busy(btn, true);
+      D.run('addGroupPoints', [id], amt, GSTATE.reason, rid()).then(function (r) { if (amt > 0) chime(); draw(r); }).catch(function (e) { D.busy(btn, false); D.toast(D.errMsg(e)); });
+    }
+    draw(start);
+    return w;
+  }
+
+  D.tv.groups = function () {
+    var box = col(D.loading());
+    function reload() { D.loadInto(box, 'getGroups', [], draw); }
+    function draw(r) {
+      var out = [];
+      if (!r.groups.length) out.push(quickCard(r));
+      else out.push(boardCard(r));
+      out.push(editCard(r));
+      if (r.history.length || r.past.length) out.push(historyCard(r));
+      return out;
+    }
+    function quickCard(r) {
+      var k = h('select', { 'aria-label': '모둠 수' }, [3, 4, 5, 6, 7, 8].map(function (n) { return h('option', { value: String(n) }, n + '모둠'); }));
+      k.value = '6';
+      function make(btn, random) {
+        var list = r.students.slice();
+        if (random) list = shuffle(list);
+        var n = Number(k.value);
+        var gs = random ? split(list, n) : (function () { var per = Math.ceil(list.length / n), a = []; for (var i = 0; i < n; i++) a.push(list.slice(i * per, (i + 1) * per)); return a; })();
+        D.act2(btn, box, draw, 'saveGroups', gs.map(function (g, i) { return { name: (i + 1) + '모둠', color: r.colors[i % r.colors.length], members: g.map(function (s) { return s.key; }) }; }), '', false)
+          .then(function (x) { if (x) D.toast('모둠을 만들었어요'); });
+      }
+      var b1 = h('button', { type: 'button', class: 'btn', onclick: function () { make(b1, false); } }, '번호순으로 나누기');
+      var b2 = h('button', { type: 'button', class: 'btn ghost', onclick: function () { make(b2, true); } }, icon('shuffle'), '무작위로 나누기');
+      return card('아직 모둠이 없어요', null,
+        r.students.length ? [h('p', { class: 'muted' }, '몇 모둠으로 나눌지 고르면 바로 만들어요. 아래 "모둠 고치기"에서 이름·색·모둠원을 바꿀 수 있어요.'), h('div', { class: 'form-row' }, k, b1, b2),
+          h('p', { class: 'muted' }, '수업 도구 → 모둠 만들기에서 TV로 섞어 본 뒤 저장해도 돼요.')] : h('p', { class: 'muted' }, '먼저 설정 → 학생 명단·계정에서 명단을 넣어 주세요.'));
+    }
+    function boardCard(r) {
+      var reason = h('input', { type: 'text', placeholder: '이유 (안 써도 돼요)', 'aria-label': '점수 이유', maxlength: '40', value: GSTATE.reason, style: 'flex:1 1 200px' });
+      reason.addEventListener('input', function () { GSTATE.reason = reason.value; });
+      var chips = h('div', { class: 'chips', role: 'group', 'aria-label': '자주 쓰는 이유' });
+      function paintChips() {
+        chips.innerHTML = '';
+        REASONS.forEach(function (t) { chips.appendChild(h('button', { type: 'button', class: 'chip' + (GSTATE.reason === t ? ' on' : ''), 'aria-pressed': GSTATE.reason === t ? 'true' : 'false', onclick: function () { GSTATE.reason = reason.value = (GSTATE.reason === t ? '' : t); paintChips(); } }, t)); });
+      }
+      paintChips();
+      reason.addEventListener('input', paintChips);
+      var m = maxPts(r.groups);
+      function give(btn, ids, amt) {
+        D.act2(btn, box, draw, 'addGroupPoints', ids, amt, GSTATE.reason, rid()).then(function (x) { if (x) D.toast((ids.length > 1 ? '모든 모둠 ' : '') + signed(amt) + '점'); });
+      }
+      var rows = r.groups.map(function (g) {
+        var p1 = h('button', { type: 'button', class: 'btn mini', 'aria-label': g.name + ' 1점', onclick: function () { give(p1, [g.id], 1); } }, '+1');
+        var p3 = h('button', { type: 'button', class: 'btn mini', 'aria-label': g.name + ' 3점', onclick: function () { give(p3, [g.id], 3); } }, '+3');
+        var m1 = h('button', { type: 'button', class: 'btn ghost mini', 'aria-label': g.name + ' 1점 빼기', onclick: function () { give(m1, [g.id], -1); } }, '−1');
+        return h('div', { class: 'lt-score' },
+          h('span', { class: 'lt-dot', style: 'background:' + g.color }),
+          h('div', { class: 'nm' }, h('b', null, g.name, h('span', { class: 'muted', style: 'font-weight:400' }, ' · ' + g.members.length + '명')),
+            h('div', { class: 'lt-mbar' }, h('i', { style: 'background:' + g.color + ';width:' + Math.round(Math.max(0, g.points) / m * 100) + '%' }))),
+          h('span', { class: 'pts' }, String(g.points)), h('div', { class: 'bt' }, p1, p3, m1));
+      });
+      var allBtn = h('button', { type: 'button', class: 'btn ghost', onclick: function () { give(allBtn, r.groups.map(function (g) { return g.id; }), 1); } }, '모든 모둠 +1');
+      var resetBtn = h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+        if (!confirm('점수를 0으로 새로 시작할까요? 지금 점수는 "지난 판"에 남아요.')) return;
+        D.act2(resetBtn, box, draw, 'resetGroupPoints', r.period).then(function (x) { if (x) D.toast('새 판을 시작했어요'); });
+      } }, icon('reset'), '점수 새로 시작');
+      var conv = null;
+      if (r.moneyOn) {
+        conv = r.rate > 0 ? h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+          if (!confirm('지금 점수를 학급 화폐로 바꿀까요? 모둠원 모두 (점수 × ' + r.rate + r.unit + ')씩 받아요. 이번 판에 한 번만 돼요.')) return;
+          D.act2(conv, box, draw, 'groupsToMoney').then(function (x) { if (x) D.toast(x.paidCount ? x.paidCount + '명에게 넣었어요' : '새로 넣을 것이 없어요 (이미 바꿨거나 점수가 0이에요)'); });
+        } }, icon('coin'), '학급 화폐로 바꾸기') : h('button', { type: 'button', class: 'btn ghost', onclick: function () { D.go('settings', 'feature'); } }, icon('coin'), '화폐로 바꾸려면 1점당 금액 정하기');
+      }
+      return card('모둠 점수판 · ' + r.period + '번째 판', h('button', { type: 'button', class: 'chip', onclick: function () { scoreTv(r, reload); } }, 'TV로 크게'),
+        h('div', { class: 'form-row' }, reason), chips, rows,
+        h('div', { class: 'lt-row' }, allBtn, resetBtn, conv));
+    }
+    function editCard(r) {
+      var gs = r.groups.map(function (g) { return { id: g.id, name: g.name, color: g.color }; });
+      var where = {}; r.groups.forEach(function (g, i) { g.members.forEach(function (s) { where[s.key] = i; }); });
+      var body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' });
+      function paint() {
+        body.innerHTML = '';
+        gs.forEach(function (g, i) {
+          var name = h('input', { type: 'text', value: g.name, maxlength: '20', 'aria-label': (i + 1) + '번째 모둠 이름', style: 'flex:1 1 140px' });
+          name.addEventListener('input', function () { g.name = name.value; });
+          var sw = h('div', { class: 'lt-swatches', role: 'group', 'aria-label': '색' }, PALETTE.map(function (c) {
+            return h('button', { type: 'button', class: g.color === c ? 'on' : '', style: 'background:' + c, 'aria-label': '색 ' + c, 'aria-pressed': g.color === c ? 'true' : 'false', onclick: function () { g.color = c; paint(); } });
+          }));
+          var del = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () {
+            gs.splice(i, 1);
+            Object.keys(where).forEach(function (k) { if (where[k] === i) delete where[k]; else if (where[k] > i) where[k]--; });
+            paint();
+          } }, '빼기');
+          body.appendChild(h('div', { class: 'msg' }, h('div', { class: 'lt-row' }, h('span', { class: 'lt-dot', style: 'background:' + g.color }), name, del), sw));
+        });
+        if (gs.length < 12) body.appendChild(h('button', { type: 'button', class: 'btn ghost', style: 'align-self:flex-start', onclick: function () { gs.push({ name: (gs.length + 1) + '모둠', color: PALETTE[gs.length % PALETTE.length] }); paint(); } }, icon('plus'), '모둠 더하기'));
+        if (gs.length && r.students.length) {
+          body.appendChild(h('h3', { class: 'group-title' }, '모둠원 정하기'));
+          body.appendChild(h('div', { class: 'lt-assign' }, r.students.map(function (s) {
+            var sel = h('select', { 'aria-label': full(s) + ' 모둠' }, h('option', { value: '' }, '없음'), gs.map(function (g, i) { return h('option', { value: String(i) }, g.name || (i + 1) + '모둠'); }));
+            sel.value = where[s.key] !== undefined ? String(where[s.key]) : '';
+            sel.addEventListener('change', function () { if (sel.value === '') delete where[s.key]; else where[s.key] = Number(sel.value); });
+            return h('label', null, h('span', null, full(s)), sel);
+          })));
+        }
+        var save = h('button', { type: 'button', class: 'btn', style: 'align-self:flex-start', onclick: function () {
+          var list = gs.map(function (g, i) { return { id: g.id || '', name: g.name, color: g.color, members: r.students.filter(function (s) { return where[s.key] === i; }).map(function (s) { return s.key; }) }; });
+          D.act2(save, box, draw, 'saveGroups', list, r.setName || '', false).then(function (x) { if (x) D.toast('모둠을 저장했어요'); });
+        } }, '모둠 저장');
+        body.appendChild(save);
+      }
+      paint();
+      return h('details', { class: 'card', open: r.groups.length ? null : true }, h('summary', null, '모둠 고치기 (이름·색·모둠원)'),
+        h('p', { class: 'muted' }, '모둠을 빼도 지난 점수 내역은 남아요. 한 학생은 한 모둠에만 들어가요.'), body);
+    }
+    function historyCard(r) {
+      return card('점수 내역', null,
+        r.history.slice(0, 15).map(function (x) {
+          var undo = x.now ? h('button', { type: 'button', class: 'btn ghost mini', 'aria-label': '이 점수 지우기', onclick: function () { D.act2(undo, box, draw, 'undoGroupPoint', x.id); } }, '지우기') : null;
+          return h('div', { class: 'list-row' }, h('span', { class: 'when' }, D.shortDate(x.date)), h('span', { class: 'grow' }, x.group + (x.reason ? ' · ' + x.reason : '') + (x.now ? '' : ' (' + x.period + '번째 판)')),
+            h('b', { class: 'lt-amt ' + (x.amount > 0 ? 'plus' : 'minus') }, signed(x.amount)), undo);
+        }),
+        r.past.length ? h('details', null, h('summary', null, '지난 판 결과'), r.past.map(function (p) {
+          return h('div', { class: 'list-row' }, h('span', { class: 'when' }, p.period + '번째 판'), h('span', { class: 'grow' }, p.rows.map(function (x) { return x.name + ' ' + x.points + '점'; }).join(' · ')));
+        })) : null);
+    }
+    reload();
+    return box;
+  };
+
+  /* ========== 학급 화폐 ========== */
+  var KIND_LABEL = { give: '선생님', fine: '빼기', role: '1인 1역', salary: '월급', group: '모둠 점수', shop: '가게', etc: '기타' };
+  var ORDER_LABEL = { requested: '기다리는 중', approved: '샀어요', rejected: '못 샀어요', used: '썼어요', canceled: '취소' };
+  var MSTATE = { sel: {}, amount: 10, reason: '' };
+
+  D.tv.money = function () {
+    var box = col(D.loading());
+    function draw(r) {
+      var u = r.settings.unit;
+      return [statsCard(r, u), giveCard(r, u), ordersCard(r, u), balanceCard(r, u), shopCard(r, u), recentCard(r, u)];
+    }
+    function statsCard(r, u) {
+      return card('학급 화폐 · ' + r.settings.moneyName, h('button', { type: 'button', class: 'chip', onclick: function () { D.go('settings', 'feature'); } }, '이름·월급 정하기'),
+        h('div', { class: 'lt-stats' },
+          h('div', { class: 'stat' }, '학생 통장', h('b', null, r.students.length + '개')),
+          h('div', { class: 'stat' + (r.pending.length ? ' warn' : '') }, '가게 신청 기다림', h('b', null, r.pending.length + '건')),
+          h('div', { class: 'stat' }, D.S.boot.today.slice(5, 7).replace(/^0/, '') + '월 월급', h('b', null, r.salaryDone ? '줬어요' : r.settings.monthlyPay ? '아직' : '안 정함'))),
+        salaryRow(r, u));
+    }
+    function salaryRow(r, u) {
+      var s = r.settings;
+      var pay = h('button', { type: 'button', class: 'btn', disabled: r.salaryDone || !s.monthlyPay || !r.rolePeople, onclick: function () {
+        if (!confirm('1인 1역을 맡은 ' + r.rolePeople + '명에게 ' + s.monthlyPay + u + '씩 이번 달 월급을 줄까요? (한 달에 한 번만 돼요)')) return;
+        D.act2(pay, box, draw, 'paySalary').then(function (x) { if (x) D.toast(x.paidCount + '명에게 월급을 줬어요'); });
+      } }, icon('coin'), r.salaryDone ? '이번 달 월급을 줬어요' : '이번 달 월급 주기');
+      return h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, h('div', { class: 'lt-row' }, pay),
+        h('p', { class: 'muted' }, (s.monthlyPay ? '한 달 월급 ' + s.monthlyPay + u + ' (1인 1역 맡은 학생 ' + r.rolePeople + '명)' : '한 달 월급을 아직 안 정했어요') +
+          (s.dailyPay ? ' · "오늘 했어요"를 누르면 하루 ' + s.dailyPay + u : '') + (s.groupRate ? ' · 모둠 점수 1점 = ' + s.groupRate + u : '')));
+    }
+    function giveCard(r, u) {
+      var pick = h('div', { class: 'lt-pick', role: 'group', 'aria-label': '학생 고르기' });
+      var count = h('span', { class: 'muted' });
+      function upd() { count.textContent = '고른 학생 ' + r.students.filter(function (s) { return MSTATE.sel[s.key]; }).length + '명'; }
+      r.students.forEach(function (s) {
+        var c = h('button', { type: 'button', class: 'chip' + (MSTATE.sel[s.key] ? ' on' : ''), 'aria-pressed': MSTATE.sel[s.key] ? 'true' : 'false', onclick: function () {
+          if (MSTATE.sel[s.key]) delete MSTATE.sel[s.key]; else MSTATE.sel[s.key] = true;
+          c.className = 'chip' + (MSTATE.sel[s.key] ? ' on' : ''); c.setAttribute('aria-pressed', MSTATE.sel[s.key] ? 'true' : 'false'); upd();
+        } }, full(s) + ' · ' + s.balance);
+        pick.appendChild(c);
+      });
+      upd();
+      var amt = h('input', { type: 'number', min: '1', max: '100000', value: String(MSTATE.amount), 'aria-label': '금액', style: 'width:110px' });
+      amt.addEventListener('input', function () { MSTATE.amount = amt.value; });
+      var reason = h('input', { type: 'text', placeholder: '이유 (예: 숙제 다 함)', maxlength: '40', value: MSTATE.reason, 'aria-label': '이유', style: 'width:100%' });
+      reason.addEventListener('input', function () { MSTATE.reason = reason.value; });
+      function keys() { return r.students.filter(function (s) { return MSTATE.sel[s.key]; }).map(function (s) { return s.key; }); }
+      function act(btn, take) {
+        var k = keys();
+        if (!k.length) return D.toast('학생을 골라 주세요');
+        D.act2(btn, box, draw, 'giveMoney', k, Number(amt.value), reason.value, take, rid()).then(function (x) {
+          if (x) { D.toast(k.length + '명에게 ' + amt.value + u + (take ? ' 뺐어요' : ' 줬어요')); MSTATE.reason = ''; }
+        });
+      }
+      var giveBtn = h('button', { type: 'button', class: 'btn', onclick: function () { act(giveBtn, false); } }, icon('plus'), '주기');
+      var takeBtn = h('button', { type: 'button', class: 'btn ghost', onclick: function () { act(takeBtn, true); } }, icon('minus'), '빼기');
+      return card('주기 · 빼기', h('div', { class: 'chips' },
+        h('button', { type: 'button', class: 'chip', onclick: function () { r.students.forEach(function (s) { MSTATE.sel[s.key] = true; }); box.innerHTML = ''; add(box, draw(r)); } }, '모두 고르기'),
+        h('button', { type: 'button', class: 'chip', onclick: function () { MSTATE.sel = {}; box.innerHTML = ''; add(box, draw(r)); } }, '모두 풀기')),
+        r.students.length ? [pick, count] : h('p', { class: 'muted' }, '학생 명단이 없어요.'),
+        h('div', { class: 'form-row' }, h('label', null, '금액(' + u + ')', amt), h('label', { style: 'flex:1 1 180px' }, '이유', reason)),
+        h('div', { class: 'chips' }, [1, 5, 10, 20, 50].map(function (n) { return h('button', { type: 'button', class: 'chip', onclick: function () { amt.value = MSTATE.amount = n; } }, n + u); })),
+        h('div', { class: 'lt-row' }, giveBtn, takeBtn),
+        h('p', { class: 'muted' }, '잔액은 0보다 작아질 수 없어요. 뺄 때 모자란 학생이 있으면 아무에게도 빼지 않고 알려 줘요.'));
+    }
+    function ordersCard(r, u) {
+      return card('가게 신청', null,
+        r.pending.length ? r.pending.map(function (o) {
+          var ok = h('button', { type: 'button', class: 'btn mini', disabled: o.balance < o.price, onclick: function () { D.act2(ok, box, draw, 'decideOrder', o.id, true).then(function (x) { if (x) D.toast('승인했어요. 통장에서 ' + o.price + u + ' 뺐어요'); }); } }, '승인');
+          var no = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { D.act2(no, box, draw, 'decideOrder', o.id, false).then(function (x) { if (x) D.toast('거절했어요'); }); } }, '거절');
+          return h('div', { class: 'lt-item' }, h('div', { class: 'grow' }, h('b', null, o.itemName), h('div', { class: 'muted' }, full(o) + ' · 잔액 ' + o.balance + u + (o.balance < o.price ? ' (모자라요)' : ''))),
+            h('span', { class: 'price' }, o.price + u), ok, no);
+        }) : h('p', { class: 'muted' }, '기다리는 신청이 없어요. 학생이 "사고 싶어요"를 누르면 여기에 나와요.'),
+        r.decided.length ? h('details', null, h('summary', null, '최근에 정한 신청'), r.decided.map(function (o) {
+          var used = o.status === 'approved' ? h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { D.act2(used, box, draw, 'markOrderUsed', o.id); } }, '썼어요') : null;
+          return h('div', { class: 'list-row' }, h('span', { class: 'when' }, D.shortDate(o.date)), h('span', { class: 'grow' }, full(o) + ' · ' + o.itemName), h('span', { class: 'tag ' + (o.status === 'rejected' ? 'due' : 'class') }, ORDER_LABEL[o.status] || o.status), used);
+        })) : null);
+    }
+    function balanceCard(r, u) {
+      var sorted = r.students.slice();
+      return card('통장 잔액', null,
+        sorted.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'roster', style: 'min-width:300px' },
+          h('thead', null, h('tr', null, h('th', { scope: 'col' }, '번호'), h('th', { scope: 'col' }, '이름'), h('th', { scope: 'col', style: 'text-align:right' }, '잔액'), h('th', { scope: 'col' }, ''))),
+          h('tbody', null, sorted.map(function (s) {
+            var open = h('button', { type: 'button', class: 'btn ghost mini', 'aria-label': full(s) + ' 통장 보기', onclick: function () { ledgerPanel(s, u); } }, '내역');
+            return h('tr', null, h('td', null, s.number), h('td', null, D.nm(s.name)), h('td', { style: 'text-align:right;font-weight:600' }, s.balance + u), h('td', { style: 'text-align:right' }, open));
+          })))) : h('p', { class: 'muted' }, '학생 명단이 없어요.'));
+    }
+    function ledgerPanel(s, u) {
+      var b = col(D.loading());
+      D.openPanel(full(s) + ' 통장', b);
+      D.loadInto(b, 'getStudentLedger', [s.key], function (x) {
+        return [h('div', { class: 'lt-hero' }, h('span', { class: 'k' }, '잔액'), h('span', { class: 'v' }, x.balance + u)),
+          x.list.length ? x.list.map(function (l) { return h('div', { class: 'list-row' }, h('span', { class: 'when' }, D.shortDate(l.date)), h('span', { class: 'grow' }, (l.reason || KIND_LABEL[l.kind] || '') + ' · ' + (KIND_LABEL[l.kind] || '')), h('b', { class: 'lt-amt ' + (l.amount > 0 ? 'plus' : 'minus') }, signed(l.amount, u))); })
+            : h('p', { class: 'muted' }, '아직 내역이 없어요.')];
+      });
+    }
+    function shopCard(r, u) {
+      var editing = null;
+      var name = h('input', { type: 'text', placeholder: '예: 자리 바꾸기 쿠폰', maxlength: '30', 'aria-label': '물건 이름', style: 'width:100%' });
+      var price = h('input', { type: 'number', min: '0', value: '20', 'aria-label': '가격', style: 'width:100px' });
+      var stock = h('input', { type: 'number', min: '0', placeholder: '무제한', 'aria-label': '남은 개수 (비우면 무제한)', style: 'width:110px' });
+      var desc = h('input', { type: 'text', placeholder: '설명 (안 써도 돼요)', maxlength: '100', 'aria-label': '설명', style: 'width:100%' });
+      var on = h('input', { type: 'checkbox', checked: true });
+      var save = h('button', { type: 'button', class: 'btn', onclick: function () {
+        D.act2(save, box, draw, 'saveShopItem', editing || '', name.value, Number(price.value), stock.value === '' ? -1 : Number(stock.value), desc.value, on.checked)
+          .then(function (x) { if (x) D.toast(editing ? '물건을 고쳤어요' : '가게에 넣었어요'); });
+      } }, '가게에 넣기');
+      var form = h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
+        h('div', { class: 'form-row' }, h('label', { style: 'flex:2 1 180px' }, '이름', name), h('label', null, '가격(' + u + ')', price), h('label', null, '남은 개수', stock)),
+        h('div', { class: 'form-row' }, h('label', { style: 'flex:2 1 200px' }, '설명', desc), h('label', { class: 'check' }, on, '판매 중'), save));
+      return card('가게 물건', null,
+        r.items.length ? r.items.map(function (it) {
+          var ed = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () {
+            editing = it.id; name.value = it.name; price.value = it.price; stock.value = it.stock < 0 ? '' : it.stock; desc.value = it.description; on.checked = it.active; save.textContent = '고치기 저장';
+            try { name.focus(); } catch (e) {}
+          } }, '고치기');
+          var del = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { if (confirm(it.name + '을(를) 가게에서 지울까요? 산 기록은 남아요.')) D.act2(del, box, draw, 'deleteShopItem', it.id); } }, '지우기');
+          return h('div', { class: 'lt-item' }, h('span', { class: 'ic', style: 'color:var(--main)' }, icon('gift', 22)),
+            h('div', { class: 'grow' }, h('b', null, it.name), it.description ? h('div', { class: 'muted' }, it.description) : null),
+            h('span', { class: 'price' }, it.price + u), h('span', { class: 'tag ' + (!it.active || it.stock === 0 ? 'due' : 'class') }, !it.active ? '쉬는 중' : it.stock === 0 ? '다 팔림' : it.stock < 0 ? '무제한' : it.stock + '개 남음'), ed, del);
+        }) : h('p', { class: 'muted' }, '아직 물건이 없어요. 쿠폰(자리 바꾸기, 급식 먼저 먹기, 숙제 하루 쉬기 등)을 넣어 보세요.'),
+        h('h3', { class: 'group-title' }, '물건 넣기 · 고치기'), form);
+    }
+    function recentCard(r, u) {
+      return h('details', { class: 'card' }, h('summary', null, '최근 내역 (' + r.recent.length + ')'),
+        r.recent.length ? r.recent.map(function (l) {
+          return h('div', { class: 'list-row' }, h('span', { class: 'when' }, D.shortDate(l.date)), h('span', { class: 'grow' }, (l.number ? l.number + '번 ' : '') + D.nm(l.name) + ' · ' + (l.reason || KIND_LABEL[l.kind] || '')),
+            h('span', { class: 'tag class' }, KIND_LABEL[l.kind] || l.kind), h('b', { class: 'lt-amt ' + (l.amount > 0 ? 'plus' : 'minus') }, signed(l.amount, u)));
+        }) : h('p', { class: 'muted' }, '아직 내역이 없어요.'));
+    }
+    D.loadInto(box, 'getMoney', [], draw);
+    return box;
+  };
+
+  /* 설정 → 기능별 설정: 학급 화폐 */
+  D.settingsCards.push({ mod: 'money', render: function () {
+    var c = card('학급 화폐', null, D.loading());
+    D.run('getMoneySettings').then(function (s) {
+      c.innerHTML = '';
+      var name = h('input', { type: 'text', value: s.moneyName, maxlength: '10', 'aria-label': '화폐 이름' });
+      var unit = h('input', { type: 'text', value: s.unit, maxlength: '5', 'aria-label': '단위', style: 'width:100px' });
+      var daily = h('input', { type: 'number', min: '0', max: '1000', value: String(s.dailyPay), 'aria-label': '하루 수당', style: 'width:110px' });
+      var monthly = h('input', { type: 'number', min: '0', value: String(s.monthlyPay), 'aria-label': '한 달 월급', style: 'width:110px' });
+      var rate = h('input', { type: 'number', min: '0', max: '1000', value: String(s.groupRate), 'aria-label': '모둠 점수 1점당', style: 'width:110px' });
+      var save = h('button', { type: 'button', class: 'btn', onclick: function () {
+        D.busy(save, true);
+        D.run('saveMoneySettings', name.value, unit.value, daily.value, monthly.value, rate.value).then(function () { D.busy(save, false); D.toast('학급 화폐 설정을 저장했어요'); })
+          .catch(function (e) { D.busy(save, false); D.toast(D.errMsg(e)); });
+      } }, '저장');
+      add(c, [h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;gap:8px' }, h('h2', null, '학급 화폐')),
+        h('div', { class: 'form-row' }, h('label', null, '화폐 이름', name), h('label', null, '단위', unit)),
+        h('div', { class: 'form-row' }, h('label', null, '1인 1역 하루 수당', daily), h('label', null, '1인 1역 한 달 월급', monthly), h('label', null, '모둠 점수 1점당', rate)),
+        h('p', { class: 'muted' }, '0으로 두면 쓰지 않아요. 하루 수당은 학생이 "오늘 했어요"를 누를 때 하루 한 번 들어가요. 월급은 학급살이 → 학급 화폐에서 한 달에 한 번 줘요.'), save]);
+    }).catch(function (e) { c.innerHTML = ''; c.appendChild(D.errorBox(e)); });
+    return c;
+  } });
+
+  /* 교사 홈 카드: 모둠 점수, 가게 신청 */
+  var HOME_P = null;
+  function lifeHome() {
+    if (!HOME_P || Date.now() - HOME_P.t > 3000) HOME_P = { t: Date.now(), p: D.run('getLifeHome') };
+    return HOME_P.p;
+  }
+  D.homeCards.push({ mod: 'groups', render: function () {
+    var body = h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, D.loading());
+    var c = card('모둠 점수', h('button', { type: 'button', class: 'chip', onclick: function () { D.go('life', 'groups'); } }, '점수 주기'), body);
+    lifeHome().then(function (d) {
+      body.innerHTML = '';
+      var gs = d.groups || [];
+      if (!gs.length) { body.appendChild(h('p', { class: 'muted' }, '아직 모둠이 없어요. 학급살이 → 모둠·점수에서 만들어요.')); return; }
+      var m = maxPts(gs);
+      gs.forEach(function (g) {
+        body.appendChild(h('div', { class: 'lt-row', style: 'flex-wrap:nowrap' }, h('span', { class: 'lt-dot', style: 'background:' + g.color }),
+          h('span', { style: 'width:72px;flex:none;font-size:14px' }, g.name),
+          h('div', { class: 'lt-mbar', style: 'flex:1' }, h('i', { style: 'background:' + g.color + ';width:' + Math.round(Math.max(0, g.points) / m * 100) + '%' })),
+          h('b', { style: 'width:36px;text-align:right' }, String(g.points))));
+      });
+      body.appendChild(h('button', { type: 'button', class: 'btn ghost mini', style: 'align-self:flex-start', onclick: function () { D.run('getGroups').then(function (r) { scoreTv(r); }).catch(function (e) { D.toast(D.errMsg(e)); }); } }, 'TV 점수판'));
+    }).catch(function (e) { body.innerHTML = ''; body.appendChild(D.errorBox(e)); });
+    return c;
+  } });
+  D.homeCards.push({ mod: 'money', render: function () {
+    var body = h('div', { class: 'lt-stats' }, D.loading());
+    var c = card('학급 가게', h('button', { type: 'button', class: 'chip', onclick: function () { D.go('life', 'money'); } }, '학급 화폐'), body);
+    lifeHome().then(function (d) {
+      body.innerHTML = '';
+      add(body, [h('button', { type: 'button', class: 'stat' + (d.pending ? ' warn' : ''), onclick: function () { D.go('life', 'money'); } }, '가게 신청 기다림', h('b', null, (d.pending || 0) + '건')),
+        h('div', { class: 'stat' }, '이번 달 월급', h('b', null, d.salaryDone ? '줬어요' : d.monthlyPay ? '아직' : '안 정함'))]);
+    }).catch(function (e) { body.innerHTML = ''; body.appendChild(D.errorBox(e)); });
+    return c;
+  } });
+
+  /* ========== 학생 화면 ========== */
+  var SAMPLE_MONEY = {
+    name: '별', unit: '별', balance: 120, available: 100,
+    ledger: [{ amount: 5, reason: '1인 1역 했어요', kind: 'role', date: '' }, { amount: 30, reason: '11월 월급 (1인 1역)', kind: 'salary', date: '' }, { amount: -20, reason: '가게: 급식 먼저 먹기', kind: 'shop', date: '' }],
+    items: [{ id: 'x1', name: '자리 바꾸기 쿠폰', price: 50, soldOut: false, description: '하루 동안 원하는 자리에 앉아요' }, { id: 'x2', name: '급식 먼저 먹기', price: 20, soldOut: false, description: '' }, { id: 'x3', name: '숙제 하루 쉬기', price: 150, soldOut: false, description: '' }],
+    orders: [{ id: 'o1', itemName: '급식 먼저 먹기', price: 20, status: 'requested', date: '' }]
+  };
+  D.sv.money = function (ctx) {
+    var box = h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
+    function draw(d) {
+      box.innerHTML = '';
+      var u = d.unit;
+      function buy(btn, it) {
+        if (ctx.preview) return D.toast('미리보기에서는 보내지 않아요');
+        D.busy(btn, true);
+        D.run('requestPurchase', ctx.token, it.id).then(function (x) { D.toast('선생님께 신청했어요. 선생님이 확인하면 통장에서 빠져요'); draw(x); }).catch(function (e) { D.busy(btn, false); D.toast(D.errMsg(e)); if (/로그인/.test(D.errMsg(e))) ctx.lost(e); });
+      }
+      function cancel(btn, o) {
+        if (ctx.preview) return D.toast('미리보기에서는 보내지 않아요');
+        D.busy(btn, true);
+        D.run('cancelPurchase', ctx.token, o.id).then(function (x) { D.toast('신청을 취소했어요'); draw(x); }).catch(function (e) { D.busy(btn, false); D.toast(D.errMsg(e)); });
+      }
+      add(box, [
+        ctx.preview ? h('div', { class: 'hint' }, '미리보기 예시예요. 학생에게는 자기 통장만 보여요.') : null,
+        h('section', { class: 'lt-hero' }, h('span', { class: 'k' }, '내 통장 · ' + d.name), h('span', { class: 'v' }, d.balance + u),
+          d.available !== d.balance ? h('span', { class: 'k' }, '선생님 확인을 기다리는 신청이 있어서 지금 쓸 수 있는 건 ' + d.available + u + '예요') : null),
+        card('학급 가게', null, d.items.length ? d.items.map(function (it) {
+          var can = !it.soldOut && d.available >= it.price;
+          var waiting = d.orders.some(function (o) { return o.status === 'requested' && o.itemName === it.name; });
+          var b = h('button', { type: 'button', class: 'done-btn', disabled: !can || waiting, onclick: function () { buy(b, it); } }, waiting ? '기다리는 중' : it.soldOut ? '다 팔렸어요' : can ? '사고 싶어요' : '모자라요');
+          return h('div', { class: 'lt-item' }, h('div', { class: 'grow' }, h('b', null, it.name), it.description ? h('div', { class: 'muted' }, it.description) : null), h('span', { class: 'price' }, it.price + u), b);
+        }) : h('p', { class: 'muted' }, '아직 가게에 물건이 없어요.')),
+        d.orders.length ? card('내 신청', null, d.orders.map(function (o) {
+          var x = o.status === 'requested' ? h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { cancel(x, o); } }, '취소') : null;
+          return h('div', { class: 'list-row' }, h('span', { class: 'grow' }, o.itemName + ' · ' + o.price + u), h('span', { class: 'status-pill ' + (o.status === 'rejected' ? 'missing' : o.status === 'requested' ? 'excused' : 'done') }, ORDER_LABEL[o.status] || o.status), x);
+        })) : null,
+        card('최근 내역', null, d.ledger.length ? d.ledger.map(function (l) {
+          return h('div', { class: 'list-row' }, h('span', { class: 'when' }, l.date ? D.shortDate(l.date) : ''), h('span', { class: 'grow' }, l.reason || KIND_LABEL[l.kind] || ''), h('b', { class: 'lt-amt ' + (l.amount > 0 ? 'plus' : 'minus') }, signed(l.amount, u)));
+        }) : h('p', { class: 'muted' }, '아직 내역이 없어요. 1인 1역을 하고 "오늘 했어요"를 눌러 보세요.'))]);
+    }
+    if (ctx.preview) { draw(SAMPLE_MONEY); return box; }
+    box.appendChild(D.loading());
+    D.run('myMoney', ctx.token).then(draw).catch(ctx.lost);
+    return box;
+  };
+
+  var SAMPLE_GROUPS = { mine: { name: '2모둠', color: '#E76F51', points: 12, size: 4 }, board: [
+    { name: '1모둠', color: '#3A43A6', points: 9 }, { name: '2모둠', color: '#E76F51', points: 12, mine: true }, { name: '3모둠', color: '#2A9D8F', points: 7 }, { name: '4모둠', color: '#E9A23B', points: 10 }] };
+  D.sv.groups = function (ctx) {
+    var box = h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
+    function draw(d) {
+      box.innerHTML = '';
+      var m = maxPts(d.board);
+      var sorted = d.board.slice().sort(function (a, b) { return b.points - a.points; });
+      add(box, [
+        ctx.preview ? h('div', { class: 'hint' }, '미리보기 예시예요. 학생에게는 모둠 이름과 점수만 보이고, 친구 이름은 보이지 않아요.') : null,
+        d.mine ? h('section', { class: 'lt-hero', style: 'background:' + d.mine.color }, h('span', { class: 'k', style: 'color:rgba(255,255,255,.85)' }, '우리 모둠'),
+          h('span', { class: 'v' }, d.mine.name), h('span', { style: 'font-size:18px' }, d.mine.points + '점 · ' + d.mine.size + '명')) :
+          card('우리 모둠', null, h('p', { class: 'muted' }, '아직 모둠이 정해지지 않았어요.')),
+        card('모둠 점수판', null, sorted.length ? sorted.map(function (g, i) {
+          return h('div', { class: 'lt-score' }, h('span', { class: 'lt-dot', style: 'background:' + g.color }),
+            h('div', { class: 'nm' }, h('b', null, (i + 1) + '위 · ' + g.name, g.mine ? h('span', { class: 'tag class', style: 'margin-left:6px' }, '우리 모둠') : null),
+              h('div', { class: 'lt-mbar' }, h('i', { style: 'background:' + g.color + ';width:' + Math.round(Math.max(0, g.points) / m * 100) + '%' }))),
+            h('span', { class: 'pts' }, String(g.points)));
+        }) : h('p', { class: 'muted' }, '아직 모둠이 없어요.'))]);
+    }
+    if (ctx.preview) { draw(SAMPLE_GROUPS); return box; }
+    box.appendChild(D.loading());
+    D.run('myGroups', ctx.token).then(draw).catch(ctx.lost);
+    return box;
+  };
+})(window.DH);
+</script>

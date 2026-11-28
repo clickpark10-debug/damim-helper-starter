@@ -140,7 +140,8 @@
   .tag.observe { background: #E8EEF7; color: #1E3A66; }
   .tag.watch { background: var(--warn-soft); color: var(--warn); }
   .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
-  .form-row label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--sub); }
+  .form-row label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--sub); min-width: 0; max-width: 100%; }
+  .form-row input, .form-row select, .form-row textarea { max-width: 100%; }
   input[type=date] { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid #CBCEDB; font: inherit; }
   .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
   .cal .dow { padding: 8px; font-size: 13px; font-weight: 600; background: var(--bg); color: #40445A; }
@@ -234,4 +235,57 @@
   body.lower textarea, body.lower input, body.lower select { font-size: 18px; }
   body.lower .btn { min-height: 52px; font-size: 18px; }
   .idle-note { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #171D3F; color: #fff; padding: 12px 16px; border-radius: 10px; z-index: 60; }
+
+  /* 3.0.0: 묶음 안의 탭, 넓은 창, 알림장 */
+  .hub { display: flex; flex-direction: column; gap: 16px; }
+  .subtabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .subtab { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; font-size: 15px; }
+  .subtab:hover { border-color: var(--main-line); }
+  .subtab.on { background: var(--main); border-color: var(--main); color: #fff; font-weight: 600; }
+  .subtab:focus-visible { outline: 3px solid var(--apricot); outline-offset: 2px; }
+  .panel.wide { width: min(1100px, 100%); max-width: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .task-line { display: flex; flex-direction: column; gap: 6px; padding: 8px; margin: 0 -8px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+  .task-line:hover { background: var(--bg); }
+  .note-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; }
+  .note-item.old { border-top: 1px solid var(--muted); opacity: .85; }
+  .note-lines { margin: 0; padding-left: 22px; font-size: 16px; }
+  .note-lines li { padding: 2px 0; }
+  body.lower .note-lines { font-size: 20px; }
+  @media (max-width: 760px) { .subtabs { flex-wrap: nowrap; overflow-x: auto; } .subtab { flex: none; } }
+
+  /* 3.0.1: 화면 검토 반영 */
+  @media (max-width: 760px) {
+    .form-row > label { flex: 1 1 100% !important; }
+    .form-row > label > input, .form-row > label > select, .form-row > label > textarea { width: 100%; }
+    .content { max-width: 100vw; overflow-x: hidden; }
+    .tab.plus { position: relative; }
+    .tab.plus .cap { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; color: var(--sub); font-weight: 500; }
+  }
+  label.check { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-size: 15px; color: var(--ink); }
+  label.check input[type=checkbox], label.check input[type=radio] { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--main); }
+  .mod-row { cursor: pointer; min-height: 56px; }
+  .mod-row .switch { width: 56px; height: 34px; }
+  .mod-row .switch span { width: 28px; height: 28px; }
+  /* 휴대폰: 넓은 표는 옆으로 밀어 보기 안내 */
+  @media (max-width: 760px) {
+    .table-wrap { -webkit-overflow-scrolling: touch; }
+    .table-wrap:not(.fit)::before { content: '표는 옆으로 밀어서 볼 수 있어요 \2192'; position: sticky; left: 0; display: block; font-size: 13px; color: var(--sub); padding: 0 0 6px; white-space: nowrap; }
+  }
+  .list-row.keep { flex-wrap: nowrap; align-items: center; }
+  .list-row.keep .grow { flex: 1 1 auto; flex-basis: auto; order: 0; }
+  .list-row.keep > .btn, .list-row.keep > .status-pill, .list-row.keep > span:not(.grow) { flex: none; }
+  .done-btn { white-space: nowrap; flex: none; }
+  .act-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .act-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 96px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .act-tile b { font-size: 16px; word-break: keep-all; }
+  .act-tile .ic { width: 40px; height: 40px; border-radius: 10px; background: var(--main-soft); color: var(--main); display: inline-flex; align-items: center; justify-content: center; }
+  .act-tile .d { font-size: 13px; color: var(--sub); line-height: 1.4; }
+  .act-tile.calm { grid-column: 1 / -1; background: #F3F6F4; border-color: #CFE0D6; }
+  .act-tile.calm .ic { background: #E1EEE6; color: #2F6B4A; }
+  .act-tile:focus-visible { outline: 3px solid var(--apricot); outline-offset: 2px; }
+  body.lower .act-tile b { font-size: 19px; }
+  .student .form-row > input[type=text], .student .form-row > select { flex: 1 1 200px; }
+  .mood-cell { border: 0; background: transparent; min-width: 40px; min-height: 40px; padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+  .mood-cell:hover, .mood-cell:focus-visible { background: var(--main-soft); }
+  .setup-banner { padding: 12px 16px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 15px; font-weight: 500; }
 </style>

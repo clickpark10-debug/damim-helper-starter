@@ -72,7 +72,8 @@ var SCHEMA = {
    "studentId",
    "status",
    "checkedAt",
-   "response"
+   "response",
+   "selfChecked"
   ],
   "roles": [
    "name",
@@ -147,87 +148,219 @@ var SCHEMA = {
    "answers",
    "score"
   ],
-  "books": [
+  "notes": [
+   "date",
+   "body",
+   "forParents"
+  ],
+  "noteReads": [
+   "noteId",
+   "who",
+   "readAt"
+  ],
+  "links": [
    "title",
-   "available"
+   "url",
+   "audience",
+   "order"
   ],
-  "bookLoans": [
-   "bookId",
-   "studentId",
-   "loanDate",
-   "returnDate"
+  "groups": [
+   "name",
+   "members",
+   "color",
+   "active",
+   "setName"
   ],
-  "posts": [
-   "authorId",
-   "text",
-   "fileId",
-   "approved"
-  ],
-  "comments": [
-   "postId",
-   "authorId",
-   "text"
-  ],
-  "goals": [
-   "studentId",
-   "month",
-   "goal",
-   "reflection"
+  "groupPoints": [
+   "groupId",
+   "amount",
+   "reason",
+   "date",
+   "period"
   ],
   "classMoney": [
    "studentId",
    "amount",
-   "reason"
+   "reason",
+   "kind",
+   "date",
+   "ref"
   ],
   "shopItems": [
    "name",
    "price",
+   "stock",
+   "description",
    "active"
+  ],
+  "shopOrders": [
+   "itemId",
+   "studentId",
+   "price",
+   "status",
+   "itemName",
+   "decidedAt"
+  ],
+  "materials": [
+   "title",
+   "body",
+   "links",
+   "fileId",
+   "thumbId",
+   "subject",
+   "targetDate",
+   "pinned",
+   "visible"
+  ],
+  "assignments": [
+   "title",
+   "body",
+   "dueDate",
+   "submitType",
+   "open",
+   "taskId"
+  ],
+  "assignmentSubs": [
+   "assignmentId",
+   "studentId",
+   "text",
+   "fileIds",
+   "thumbIds",
+   "status",
+   "feedback",
+   "stamp",
+   "submittedAt",
+   "late"
+  ],
+  "boards": [
+   "title",
+   "prompt",
+   "open",
+   "needApproval",
+   "authorMode",
+   "allowLikes",
+   "layout",
+   "columns"
+  ],
+  "boardPosts": [
+   "boardId",
+   "authorId",
+   "text",
+   "fileId",
+   "thumbId",
+   "approved",
+   "hidden",
+   "likes",
+   "color",
+   "column"
+  ],
+  "liveQuestions": [
+   "question",
+   "kind",
+   "options",
+   "scaleMax",
+   "open",
+   "anonymous"
+  ],
+  "liveAnswers": [
+   "questionId",
+   "studentId",
+   "text"
+  ],
+  "surveys": [
+   "title",
+   "intro",
+   "questions",
+   "anonymous",
+   "open",
+   "closesAt",
+   "forStudents",
+   "forParents"
+  ],
+  "surveyResponses": [
+   "surveyId",
+   "respondentId",
+   "answers"
+  ],
+  "album": [
+   "albumName",
+   "caption",
+   "fileId",
+   "thumbId",
+   "date",
+   "audience"
+  ],
+  "goals": [
+   "studentId",
+   "period",
+   "goal",
+   "steps",
+   "status",
+   "reflection",
+   "teacherComment",
+   "periodType",
+   "rating",
+   "stamp"
   ],
   "readingLogs": [
    "studentId",
    "title",
+   "author",
+   "date",
+   "rating",
    "oneLine",
-   "date"
+   "teacherComment"
   ],
   "dreamCards": [
    "studentId",
    "term",
-   "interests",
-   "dream"
+   "dream",
+   "why",
+   "likes",
+   "nowDo",
+   "roleModel",
+   "teacherComment"
   ],
   "parents": [
    "studentId",
    "label",
-   "pinHash",
-   "joinedAt"
+   "codeHash",
+   "salt",
+   "status",
+   "lastLoginAt",
+   "failCount"
   ],
-  "parentReads": [
-   "noticeId",
-   "parentId",
+  "letters": [
+   "title",
+   "body",
+   "link",
+   "needsReply",
+   "replyOptions",
+   "dueDate"
+  ],
+  "letterReplies": [
+   "letterId",
+   "studentId",
+   "choice",
+   "comment",
    "readAt"
   ],
-  "eventPrep": [
-   "eventTitle",
-   "studentId",
-   "consentReturned",
-   "suppliesReady",
-   "emergencyContact"
-  ],
   "counselingSlots": [
-   "startAt",
-   "endAt",
+   "date",
+   "time",
+   "minutes",
    "status",
    "studentId",
-   "method"
-  ],
-  "classNews": [
-   "text",
-   "fileIds",
-   "publishedAt"
+   "method",
+   "topic",
+   "noteId"
   ]
  },
  "private": {
+  "parentCodes": [
+   "studentId",
+   "code"
+  ],
   "roster": [
    "number",
    "name",
@@ -265,7 +398,9 @@ var SCHEMA = {
    "requestId",
    "summary",
    "agreements",
-   "nextCheckDate"
+   "nextCheckDate",
+   "target",
+   "method"
   ],
   "supportPlans": [
    "studentId",
@@ -329,7 +464,7 @@ var SCHEMA = {
 };
 
 // 아직 쓰지 않는 탭 (2.5·3단계, 탭 색을 회색으로 표시)
-var LATER_TABS = ["staffNotices", "books", "bookLoans", "posts", "comments", "goals", "classMoney", "shopItems", "readingLogs", "dreamCards", "parents", "parentReads", "eventPrep", "counselingSlots", "classNews"];
+var LATER_TABS = ["staffNotices"];
 
 // 글자가 아닌 열 (숫자, 참/거짓, 날짜). 나머지 열은 모두 "일반 텍스트" 형식으로 둬요.
-var NONTEXT_COLS = {"settings": ["createdAt"], "schoolEvents": ["createdAt", "date", "endDate", "showStudents"], "crisisContacts": ["createdAt"], "staffNotices": ["createdAt", "pinned"], "classSettings": ["createdAt"], "accounts": ["createdAt", "number", "mustChange", "nameVerified", "failCount", "locked", "lastLoginAt"], "notices": ["createdAt", "startDate", "endDate", "pinned"], "classEvents": ["createdAt", "date", "showStudents", "showParents"], "tasks": ["createdAt", "dueDate", "archived"], "submissions": ["createdAt", "checkedAt"], "roles": ["createdAt", "seats", "order"], "roleAssignments": ["createdAt", "startDate"], "roleChecks": ["createdAt", "date", "done"], "talks": ["createdAt", "at"], "rules": ["createdAt"], "meetingItems": ["createdAt", "meetingDate"], "polls": ["createdAt", "anonymous", "closesAt"], "pollVotes": ["createdAt"], "praises": ["createdAt", "approved"], "manitto": ["createdAt", "revealDate"], "seating": ["createdAt", "date"], "quizzes": ["createdAt", "open"], "quizAnswers": ["createdAt", "score"], "books": ["createdAt", "available"], "bookLoans": ["createdAt", "loanDate", "returnDate"], "posts": ["createdAt", "approved"], "comments": ["createdAt"], "goals": ["createdAt"], "classMoney": ["createdAt", "amount"], "shopItems": ["createdAt", "price", "active"], "readingLogs": ["createdAt", "date"], "dreamCards": ["createdAt"], "parents": ["createdAt", "joinedAt"], "parentReads": ["createdAt", "readAt"], "eventPrep": ["createdAt", "consentReturned", "suppliesReady", "emergencyContact"], "counselingSlots": ["createdAt", "startAt", "endAt"], "classNews": ["createdAt", "publishedAt"], "roster": ["createdAt", "number", "consentBasic", "consentCounseling", "consentPhoto", "consentDate"], "observations": ["createdAt", "date", "forRecord"], "loginLog": ["createdAt", "at"], "helpRequests": ["createdAt", "anonymous", "scheduledDate"], "counselingNotes": ["createdAt", "date", "nextCheckDate"], "supportPlans": ["createdAt", "checkDate"], "guardianContacts": ["createdAt", "date"], "behaviorGoals": ["createdAt", "active"], "behaviorChecks": ["createdAt", "date", "done"], "teacherJournal": ["createdAt", "date"], "moodChecks": ["createdAt", "date", "weather"], "friendSurveys": ["createdAt"], "belongingSurveys": ["createdAt", "q1", "q2", "q3"], "conflicts": ["createdAt"], "journals": ["createdAt", "date"]};
+var NONTEXT_COLS = {"settings": ["createdAt"], "schoolEvents": ["createdAt", "date", "endDate", "showStudents"], "crisisContacts": ["createdAt"], "staffNotices": ["createdAt", "pinned"], "classSettings": ["createdAt"], "accounts": ["createdAt", "number", "mustChange", "nameVerified", "failCount", "locked", "lastLoginAt"], "notices": ["createdAt", "startDate", "endDate", "pinned"], "classEvents": ["createdAt", "date", "showStudents", "showParents"], "tasks": ["createdAt", "dueDate", "archived"], "submissions": ["createdAt", "checkedAt", "selfChecked"], "roles": ["createdAt", "seats", "order"], "roleAssignments": ["createdAt", "startDate"], "roleChecks": ["createdAt", "date", "done"], "talks": ["createdAt", "at"], "rules": ["createdAt"], "meetingItems": ["createdAt", "meetingDate"], "polls": ["createdAt", "anonymous", "closesAt"], "pollVotes": ["createdAt"], "praises": ["createdAt", "approved"], "manitto": ["createdAt", "revealDate"], "seating": ["createdAt", "date"], "quizzes": ["createdAt", "open"], "quizAnswers": ["createdAt", "score"], "notes": ["createdAt", "date", "forParents"], "noteReads": ["createdAt", "readAt"], "links": ["createdAt", "order"], "groups": ["createdAt", "active"], "groupPoints": ["createdAt", "amount", "date", "period"], "classMoney": ["createdAt", "amount", "date"], "shopItems": ["createdAt", "price", "stock", "active"], "shopOrders": ["createdAt", "price", "decidedAt"], "materials": ["createdAt", "targetDate", "pinned", "visible"], "assignments": ["createdAt", "dueDate", "open"], "assignmentSubs": ["createdAt", "submittedAt", "late"], "boards": ["createdAt", "open", "needApproval", "allowLikes"], "boardPosts": ["createdAt", "approved", "hidden", "column"], "liveQuestions": ["createdAt", "scaleMax", "open", "anonymous"], "liveAnswers": ["createdAt"], "surveys": ["createdAt", "anonymous", "open", "closesAt", "forStudents", "forParents"], "surveyResponses": ["createdAt"], "album": ["createdAt", "date"], "goals": ["createdAt", "rating"], "readingLogs": ["createdAt", "date", "rating"], "dreamCards": ["createdAt"], "parents": ["createdAt", "lastLoginAt", "failCount"], "letters": ["createdAt", "needsReply", "dueDate"], "letterReplies": ["createdAt", "readAt"], "counselingSlots": ["createdAt", "date", "minutes"], "parentCodes": ["createdAt"], "roster": ["createdAt", "number", "consentBasic", "consentCounseling", "consentPhoto", "consentDate"], "observations": ["createdAt", "date", "forRecord"], "loginLog": ["createdAt", "at"], "helpRequests": ["createdAt", "anonymous", "scheduledDate"], "counselingNotes": ["createdAt", "date", "nextCheckDate"], "supportPlans": ["createdAt", "checkDate"], "guardianContacts": ["createdAt", "date"], "behaviorGoals": ["createdAt", "active"], "behaviorChecks": ["createdAt", "date", "done"], "teacherJournal": ["createdAt", "date"], "moodChecks": ["createdAt", "date", "weather"], "friendSurveys": ["createdAt"], "belongingSurveys": ["createdAt", "q1", "q2", "q3"], "conflicts": ["createdAt"], "journals": ["createdAt", "date"]};

@@ -30,7 +30,18 @@ function getTasks() {
     t.missing = roster.filter(function (r) { var s = subs[t.id + '|' + r.key]; return !s || s.status === 'missing'; }).map(function (r) { return r.name; });
     return t;
   }).sort(function (a, b) { return (a.dueDate || '9') < (b.dueDate || '9') ? -1 : 1; });
-  return { tasks: tasks };
+  return { tasks: tasks, often: oftenMissing_(roster, subs) };
+}
+
+/** 최근 30일 마감 항목에서 3번 이상 미제출인 학생 (교사만 봐요) */
+function oftenMissing_(roster, subs) {
+  var from = addDays_(todayStr_(), -30), today = todayStr_();
+  var recent = taskList_().filter(function (t) { return t.dueDate && t.dueDate >= from && t.dueDate < today; });
+  if (!recent.length) return [];
+  return roster.map(function (r) {
+    var n = recent.filter(function (t) { var s = subs[t.id + '|' + r.key]; return !s || s.status === 'missing'; }).length;
+    return { key: r.key, name: r.name, count: n };
+  }).filter(function (x) { return x.count >= 3; }).sort(function (a, b) { return b.count - a.count; });
 }
 
 /** 교사: 한 항목의 학생별 상태 */
@@ -41,7 +52,7 @@ function getTaskDetail(taskId) {
   if (!task) throw new Error('항목을 찾지 못했어요.');
   task.students = rosterList_().map(function (r) {
     var s = subs[taskId + '|' + r.key];
-    return { key: r.key, number: r.number, name: r.name, status: s ? String(s.status) : 'missing' };
+    return { key: r.key, number: r.number, name: r.name, status: s ? String(s.status) : 'missing', claimed: !!s && isTrue_(s.selfChecked) };
   });
   return task;
 }
@@ -90,10 +101,23 @@ function myTasks_(acc) {
   var subs = submissionMap_();
   return taskList_().filter(function (t) { return !t.archived; }).map(function (t) {
     var s = subs[t.id + '|' + acc.studentId];
-    return { title: t.title, type: t.type, dueDate: t.dueDate, status: s ? String(s.status) : 'missing' };
+    return { id: t.id, title: t.title, type: t.type, dueDate: t.dueDate, status: s ? String(s.status) : 'missing', claimed: !!s && isTrue_(s.selfChecked) };
   }).sort(function (a, b) { return (a.dueDate || '9') < (b.dueDate || '9') ? -1 : 1; });
 }
 
 function myTasks(token) {
-  return myTasks_(requireStudent_(token));
+  var acc = requireStudent_(token);
+  if (!enabled_('submit')) return [];
+  return myTasks_(acc);
+}
+
+/** 학생: "챙겼어요" 표시 (선생님이 확인하기 전까지는 제출이 아니라 표시만이에요) */
+function claimTask(token, taskId, on) {
+  var acc = requireStudent_(token);
+  if (!enabled_('submit')) throw new Error('지금은 과제 체크를 쓰지 않아요.');
+  var t = taskList_().filter(function (x) { return x.id === taskId && !x.archived; })[0];
+  if (!t) throw new Error('항목을 찾지 못했어요.');
+  upsert_(classDb_(), 'submissions', function (s) { return String(s.taskId) === String(taskId) && String(s.studentId) === String(acc.studentId); },
+    function (old) { return old ? { selfChecked: on !== false } : { taskId: taskId, studentId: String(acc.studentId), status: 'missing', selfChecked: on !== false }; });
+  return myTasks_(acc);
 }

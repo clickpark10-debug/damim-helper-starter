@@ -8,11 +8,12 @@
  * 이 앱은 반마다 사본으로 배포해요. 앱 주인 = 그 반 담임이에요.
  */
 var APP_NAME = '담임 도우미';
-var APP_VERSION = '2.2.0';
+var APP_VERSION = '3.0.0';
 
 function doGet(e) {
   var t = HtmlService.createTemplateFromFile('Index');
-  t.previewStudent = (e && e.parameter && e.parameter.view === 'student') ? 'true' : 'false';
+  var v = e && e.parameter && e.parameter.view;
+  t.previewStudent = (v === 'student' || v === 'parent') ? v : '';
   return t.evaluate()
     .setTitle(APP_NAME)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -34,7 +35,7 @@ function commonBoot_() {
     classLabel: info.grade + '학년 ' + info.classNo + '반',
     modules: parseModules_(info.enabledModules),
     studentMode: info.studentMode || 'upper',
-    links: { math: school.mathUrl || '', geulbom: school.geulbomUrl || '' }
+    links: { math: safeUrl_(school.mathUrl), geulbom: safeUrl_(school.geulbomUrl) }
   };
 }
 
@@ -45,33 +46,74 @@ function schoolSettings_() {
   try { return readKeyValues_(ss, 'settings'); } catch (e) { return {}; }
 }
 
-/** 화면을 처음 열 때 부르는 함수 */
-function getBoot(previewStudent) {
+/**
+ * 화면을 처음 열 때 부르는 함수
+ * preview: 'student' 또는 'parent' 이면 담임에게만 그 화면 미리보기를 보여 줘요. (예전 버전은 true = 학생)
+ */
+function getBoot(preview) {
   if (!isInstalled_()) return { role: 'notInstalled', appName: APP_NAME };
   var teacher = teacherOrNull_();
+  // 업데이트한 뒤 setupAll 을 아직 안 돌렸으면(새 탭이 없으면) 기능 목록 옮기기를 미뤄요.
+  var needsSetup = teacher ? missingTabs_().length > 0 : false;
+  if (teacher && !needsSetup) migrateModules_();
   var boot = commonBoot_();
+  if (preview === true) preview = 'student';
 
-  if (teacher && previewStudent) {
+  if (teacher && preview === 'student') {
     boot.role = 'student';
     boot.preview = true;
     boot.student = { name: '미리보기', number: 0 };
+    boot.linkList = linksFor_('student');
+    return boot;
+  }
+  if (teacher && preview === 'parent') {
+    boot.role = 'parent';
+    boot.preview = true;
+    boot.child = { name: '우리 아이', number: 0 };
+    boot.linkList = [];
     return boot;
   }
   if (teacher) {
     var school = schoolSettings_();
     var info = classInfo_();
     boot.role = 'teacher';
+    boot.needsSetup = needsSetup;
     boot.teacherName = info.teacherName || '선생님';
     boot.hideNames = hideNames_();
     boot.appUrl = ScriptApp.getService().getUrl();
     boot.commonConnected = !!commonDbOrNull_();
     boot.teacherPwSet = teacherPwSet_();
     boot.viaPassword = !!teacher.viaPassword;
-    boot.latest = { version: String(school.latestVersion || ''), note: String(school.updateNote || ''), url: String(school.sourceUrl || '') };
+    boot.linkList = linksFor_('teacher');
+    var latest = String(school.latestVersion || '');
+    boot.latest = { version: latest, newer: versionNewer_(latest, APP_VERSION), note: String(school.updateNote || ''), url: safeUrl_(school.sourceUrl) };
     return boot;
   }
   // 학생: 앱 로그인 화면부터 (브라우저에 저장된 토큰이 있으면 studentBoot 로 바로 들어가요)
-  return { role: 'login', appName: APP_NAME, classLabel: boot.classLabel, studentMode: boot.studentMode, today: boot.today, teacherPwSet: teacherPwSet_() };
+  return { role: 'login', appName: APP_NAME, classLabel: boot.classLabel, studentMode: boot.studentMode, today: boot.today, teacherPwSet: teacherPwSet_(),
+    parentOn: boot.modules.some(function (m) { return m.id === 'parent' && m.on; }) };
+}
+
+/** a 가 b 보다 새 버전이면 true ("3.1.0" > "3.0.2") */
+function versionNewer_(a, b) {
+  var x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number);
+  if (!a) return false;
+  for (var i = 0; i < 3; i++) { var d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; }
+  return false;
+}
+
+/** 데이터 구조(SCHEMA)에는 있는데 학급 DB·비공개 DB 에 아직 없는 탭 이름들 */
+function missingTabs_() {
+  if (typeof SCHEMA === 'undefined') return [];
+  var miss = [];
+  [['class', classDb_], ['private', privateDb_]].forEach(function (p) {
+    var tabs = SCHEMA[p[0]];
+    if (!tabs) return;
+    var have = {};
+    try { p[1]().getSheets().forEach(function (sh) { have[sh.getName()] = true; }); } catch (e) { return; }
+    Object.keys(tabs).forEach(function (t) { if (!have[t]) miss.push(t); });
+  });
+  return miss;
 }
 
 // ==================== auth.gs ====================
@@ -212,13 +254,35 @@ function requireStudent_(token, scope) {
   var t = JSON.parse(raw);
   if (scope !== 'setup' && t.scope !== 'full') throw new Error('먼저 첫 로그인을 마쳐 주세요.');
   if (scope === 'setup' && t.scope !== 'setup') throw new Error('이미 첫 로그인을 마쳤어요.');
-  var acc = findAccount_(t.sid);
+  var acc = scope === 'setup' ? findAccount_(t.sid) : studentAccountCached_(t.sid);
   if (!acc || acc.status !== 'active' || isTrue_(acc.locked) || (t.pw !== undefined && t.pw !== pwStamp_(acc))) {
     dropToken_(token);
     throw new Error('지금은 들어올 수 없어요. 선생님께 확인해 주세요.');
   }
   ACTOR_ = 'student';
   return acc;
+}
+
+/**
+ * 학생 화면이 자주 부를 때(실시간 질문 등) 계정을 시트에서 매번 읽지 않게 60초 기억해요.
+ * accounts 탭을 고치면(잠금, 초기화, 비밀번호 바꾸기, 쉬게 하기) 바로 버전이 바뀌어서 예전 값은 쓰지 않아요.
+ * 비밀번호 해시·salt·처음 비밀번호는 캐시에 넣지 않아요. (해시는 앞 10글자 지문만)
+ */
+function studentAccountCached_(sid) {
+  var db = String(props_().getProperty('CLASS_DB_ID') || '');
+  return cached_('acc', 'a:' + db.slice(-12) + ':' + String(sid), 60, function () {
+    var acc = findAccount_(sid);
+    if (!acc) return null;
+    var o = {};
+    Object.keys(acc).forEach(function (k) {
+      if (k === 'salt' || k === 'firstPin') return;
+      var v = acc[k];
+      if (Object.prototype.toString.call(v) === '[object Date]') v = v.toISOString();
+      o[k] = v;
+    });
+    o.passwordHash = pwStamp_(acc);
+    return o;
+  });
 }
 
 // ==================== db.gs ====================
@@ -329,6 +393,7 @@ function actor_() { return ACTOR_ || Session.getActiveUser().getEmail() || 'stud
 /** 한 줄을 추가해요. id, createdAt, createdBy 는 자동으로 채워요. */
 function appendRecord_(ss, tab, obj) {
   forget_(ss, tab);
+  touched_(tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
@@ -344,6 +409,7 @@ function appendRecord_(ss, tab, obj) {
 /** id 로 찾은 줄의 일부 열만 고쳐요. */
 function updateRecord_(ss, tab, id, patch) {
   forget_(ss, tab);
+  touched_(tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var values = sh.getDataRange().getValues();
@@ -369,7 +435,7 @@ function withLock_(fn) {
   var lock = LockService.getScriptLock();
   try { lock.waitLock(25000); } catch (e) { throw new Error('지금 쓰는 사람이 많아요. 잠시 뒤에 다시 눌러 주세요.'); }
   LOCK_DEPTH_++;
-  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); }
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); flushTouched_(); }
 }
 
 /** 잠금을 바로 못 얻으면 그냥 건너뛰어요. (로그인 기록처럼 빠져도 괜찮은 것) */
@@ -378,7 +444,7 @@ function tryLock_(fn) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1500)) return null;
   LOCK_DEPTH_++;
-  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); }
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { LOCK_DEPTH_--; lock.releaseLock(); flushTouched_(); }
 }
 
 /**
@@ -411,6 +477,7 @@ function isTrue_(v) {
 /** id 로 찾은 줄을 지워요. */
 function deleteRecord_(ss, tab, id) {
   forget_(ss, tab);
+  touched_(tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var values = sh.getDataRange().getValues();
@@ -425,6 +492,7 @@ function deleteRecord_(ss, tab, id) {
 function appendRecords_(ss, tab, objs) {
   forget_(ss, tab);
   if (!objs.length) return [];
+  touched_(tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
@@ -465,43 +533,155 @@ function rosterList_() {
   }).sort(function (a, b) { return a.number - b.number; });
 }
 
+/* ---------- 짧은 캐시 (자주 묻는 화면이 시트를 덜 읽게) ---------- */
+
+/*
+ * 캐시 묶음마다 "버전" 을 CacheService 에 둬요. 시트가 바뀌면 버전을 새로 바꿔서 예전 캐시를 한꺼번에 버려요.
+ * 버전은 쓰기가 끝나고(flush 뒤) 바꿔요. 그래서 바뀌기 전 내용이 새 버전으로 남지 않아요.
+ *   acc : 학생 계정 (accounts)          → requireStudent_
+ *   cfg : 학급 설정 (classSettings)     → enabled_
+ *   ph  : 사진이 붙는 탭               → photoAllowed_
+ */
+var CACHE_GROUPS_ = { accounts: ['acc'], classSettings: ['cfg'], materials: ['ph'], assignmentSubs: ['ph'], boardPosts: ['ph'], album: ['ph'] };
+var TOUCHED_ = {};
+
+/** 이 탭이 바뀐다고 적어 둬요. 쓰기 함수는 모두 withLock_ 안에서 쓰고, 가장 바깥 잠금이 끝날 때(flush 뒤) 버전을 바꿔요. */
+function touched_(tab) {
+  (CACHE_GROUPS_[tab] || []).forEach(function (g) { TOUCHED_[g] = true; });
+}
+function flushTouched_() {
+  if (LOCK_DEPTH_ > 0) return;
+  var gs = Object.keys(TOUCHED_);
+  if (!gs.length) return;
+  TOUCHED_ = {};
+  gs.forEach(bumpCacheVer_);
+}
+function cacheVer_(group) {
+  var c = CacheService.getScriptCache(), k = 'ver:' + group, v = c.get(k);
+  if (!v) { v = Utilities.getUuid().slice(0, 8); c.put(k, v, 21600); }
+  return v;
+}
+function bumpCacheVer_(group) {
+  try { CacheService.getScriptCache().put('ver:' + group, Utilities.getUuid().slice(0, 8), 21600); } catch (e) {}
+}
+/** group 버전이 같은 동안 key 값을 sec 초 기억해요. 너무 크면(90KB 넘게) 기억하지 않아요. */
+function cached_(groups, key, sec, make) {
+  groups = [].concat(groups);
+  // 이번 실행에서 방금 바꾼 묶음이면 캐시를 쓰지 않고 새로 읽어요.
+  if (groups.some(function (g) { return TOUCHED_[g]; })) return make();
+  var c = CacheService.getScriptCache();
+  var k = 'cc:' + groups.map(cacheVer_).join('.') + ':' + key;
+  var raw = null;
+  try { raw = c.get(k); } catch (e) {}
+  if (raw) { try { return JSON.parse(raw); } catch (e) {} }
+  var v = make();
+  try { var s = JSON.stringify(v); if (s.length < 90000) c.put(k, s, sec); } catch (e) {}
+  return v;
+}
+
+/**
+ * match(줄) 이 true 인 줄을 한 번에 지우고 지운 줄 목록을 돌려줘요.
+ * 시트를 한 번 읽고, 처음 지우는 줄부터 아래를 남길 줄로 다시 쓴 뒤 남은 끝 줄을 비워요.
+ */
+function deleteRecords_(ss, tab, match) {
+  forget_(ss, tab);
+  touched_(tab);
+  return withLock_(function () {
+    var sh = sheet_(ss, tab);
+    var values = sh.getDataRange().getValues();
+    var header = values[0];
+    var removed = [], keep = [], first = -1;
+    for (var i = 1; i < values.length; i++) {
+      var r = values[i];
+      if (r.join('') !== '') {
+        var o = {};
+        header.forEach(function (k, j) {
+          var v = r[j];
+          if (typeof v === 'string' && /^'[=+\-@\t\r]/.test(v)) v = v.slice(1);
+          o[k] = v;
+        });
+        if (match(o)) { removed.push(o); if (first < 0) first = i; continue; }
+      }
+      if (first >= 0) keep.push(r);
+    }
+    if (!removed.length) return [];
+    // first = 처음 지운 줄(0부터, 머리글 = 0). 그 아래를 남길 줄로 채우고 끝을 비워요.
+    var n = values.length - first, w = header.length;
+    if (keep.length) sh.getRange(first + 1, 1, keep.length, w).setValues(keep.map(function (r) { return r.slice(0, w).map(cell_); }));
+    if (n > keep.length) sh.getRange(first + 1 + keep.length, 1, n - keep.length, w).clearContent();
+    forget_(ss, tab);
+    return removed;
+  });
+}
+
 // ==================== settings.gs ====================
 /**
  * 담임 도우미 - 기능 켜고 끄기, 학생 화면 모드, 이름 가리기
  * 우리 반 설정은 학급 DB의 classSettings 탭에 있어요.
  */
 
-// 1단계 기능 목록
+// 기능 목록 (group = 왼쪽 메뉴 묶음). 3.0.0부터 메뉴를 7개 묶음으로 다시 짰어요.
 var MODULES = [
-  { id: 'board', name: '학생 알림판', desc: '학생 첫 화면 공지', group: '1단계' },
-  { id: 'calendar', name: '학급 달력', desc: '학교 일정은 자동 반영', group: '1단계' },
-  { id: 'submit', name: '과제·준비물 체크', desc: '미제출자 자동 정리', group: '1단계' },
-  { id: 'roles', name: '1인 1역', desc: '정한 주기마다 자동 교대', group: '1단계' },
-  { id: 'picker', name: '발표자 뽑기', desc: 'TV 화면용', group: '1단계' },
-  { id: 'records', name: '관찰 누가기록', desc: '선생님만 보기', group: '1단계' },
-  { id: 'links', name: '수학 코스웨어·글봄', desc: '메뉴에 링크 넣기', group: '1단계' },
+  { id: 'notes', name: '알림장', desc: '날짜별 알림장, 학생·학부모 확인', group: '오늘' },
+  { id: 'board', name: '학생 첫 화면 공지', desc: '학생 화면 맨 위에 보이는 공지 (기간 지정)', group: '오늘' },
+  { id: 'calendar', name: '학급 달력', desc: '학교 일정은 자동, 우리 반 일정은 설정에서', group: '오늘' },
+  { id: 'submit', name: '준비물·숙제 확인', desc: '홈에서 바로 확인, 학생 "챙겼어요"', group: '오늘' },
+  { id: 'links', name: '바로가기', desc: '자주 쓰는 사이트 모음', group: '오늘' },
+  { id: 'timetable', name: '시간표·급식', desc: '나이스에서 자동으로 (인증키 필요)', group: '오늘' },
+  { id: 'tts', name: '소리로 듣기', desc: '알림을 읽어 줘요 (저학년)', group: '오늘' },
+  { id: 'tools', name: '수업 도구', desc: '뽑기(랜덤·사다리·룰렛·카드·순서), 타이머, 모둠 나누기', group: '학급살이' },
+  { id: 'groups', name: '모둠·모둠 점수', desc: '모둠 만들기, 점수판', group: '학급살이' },
+  { id: 'roles', name: '1인 1역', desc: '정한 주기마다 자동 교대', group: '학급살이' },
+  { id: 'money', name: '학급 화폐·가게', desc: '통장, 월급, 가게', group: '학급살이' },
+  { id: 'seating', name: '자리 배치', desc: '조건을 넣어 자동 배치', group: '학급살이' },
+  { id: 'rules', name: '우리 반 약속·다모임', desc: '약속 제안, 다모임 안건', group: '학급살이' },
+  { id: 'polls', name: '학급 투표', desc: '익명 투표 가능', group: '학급살이' },
+  { id: 'materials', name: '학습 자료', desc: '링크·영상·사진 자료 모음', group: '배움터' },
+  { id: 'assign', name: '온라인 과제', desc: '글·링크·사진으로 제출, 도장과 한마디', group: '배움터' },
+  { id: 'boards', name: '함께 보드', desc: '패들렛처럼 글·사진 모으기', group: '배움터' },
+  { id: 'live', name: '실시간 질문', desc: '워드클라우드, 바로 투표, 한 줄 답', group: '배움터' },
+  { id: 'surveys', name: '설문', desc: '여러 문항 설문, 결과 바로 보기', group: '배움터' },
+  { id: 'quiz', name: '퀴즈 대회', desc: '선생님이 낸 문제 풀기', group: '배움터' },
+  { id: 'album', name: '우리 반 앨범', desc: '사진을 줄여서 드라이브에 보관', group: '배움터' },
+  { id: 'goals', name: '나의 목표와 돌아보기', desc: '이달의 목표, 실천, 돌아보기', group: '꿈·성장' },
+  { id: 'reading', name: '독서 기록', desc: '읽은 책, 별점, 한 줄 감상', group: '꿈·성장' },
+  { id: 'dreams', name: '꿈 카드', desc: '꿈, 까닭, 지금 할 수 있는 일', group: '꿈·성장' },
+  { id: 'journal', name: '배움 일기', desc: '하교 전 한 줄', group: '꿈·성장' },
   { id: 'mood', name: '마음 날씨', desc: '학생이 하루 한 번 마음 날씨를 골라요', group: '마음·관계' },
   { id: 'talk', name: '선생님께 할 말', desc: '고민을 알리는 곳 (이름 없이 보내기 가능)', group: '마음·관계' },
   { id: 'friends', name: '교우관계 지도', desc: '긍정 문항 설문, 결과는 선생님만', group: '마음·관계' },
   { id: 'belonging', name: '우리 반 마음 설문 (소속감)', desc: '일주일에 한 번 세 문항', group: '마음·관계' },
   { id: 'conflict', name: '갈등 해결 신청', desc: '다툼이 있을 때 대화 시간 신청', group: '마음·관계' },
-  { id: 'counsel', name: '상담·지원 기록', desc: '상담, 지원 계획, 보호자 연락, 긍정 행동 (선생님만)', group: '학생 지도' },
-  { id: 'journal', name: '배움 일기', desc: '하교 전 한 줄', group: '학생 활동' },
-  { id: 'praise', name: '칭찬 릴레이·온도계', desc: '친구 칭찬, 선생님 승인 후 공개', group: '학생 활동' },
-  { id: 'manitto', name: '마니또', desc: '짝 자동 배정, 공개일에 공개', group: '학생 활동' },
-  { id: 'rules', name: '우리 반 약속·다모임', desc: '약속 제안, 다모임 안건', group: '학생 활동' },
-  { id: 'polls', name: '학급 투표', desc: '익명 투표 가능', group: '학생 활동' },
-  { id: 'quiz', name: '퀴즈 대회', desc: '선생님이 낸 문제 풀기', group: '학생 활동' },
-  { id: 'seating', name: '자리 배치', desc: '조건을 넣어 자동 배치', group: '학생 활동' },
-  { id: 'timetable', name: '시간표·급식', desc: '나이스에서 자동으로 (인증키 필요)', group: '학생 활동' },
-  { id: 'tts', name: '소리로 듣기', desc: '저학년 알림 읽어 주기', group: '학생 활동' }
+  { id: 'praise', name: '칭찬 릴레이·온도계', desc: '친구 칭찬, 선생님 승인 후 공개', group: '마음·관계' },
+  { id: 'manitto', name: '마니또', desc: '짝 자동 배정, 공개일에 공개', group: '마음·관계' },
+  { id: 'records', name: '관찰 누가기록', desc: '선생님만 보기', group: '상담·기록' },
+  { id: 'counsel', name: '상담·지원 기록', desc: '학생·학부모 상담, 지원 계획, 보호자 연락, 긍정 행동', group: '상담·기록' },
+  { id: 'parent', name: '학부모 화면', desc: '알림장·가정통신문·우리 아이 소식·상담 예약', group: '학부모' }
 ];
-// 새로 설치하면 1단계 기능과 소리로 듣기만 켜져요. 2단계 기능은 선생님이 하나씩 켜요.
-var DEFAULT_MODULES = ['board', 'calendar', 'submit', 'roles', 'picker', 'records', 'links', 'tts'].join(',');
+// 처음 설치하면 시간표·급식(인증키 필요)만 빼고 모두 켜져요. 쓰지 않는 기능은 설정에서 끄면 돼요.
+var DEFAULT_MODULES = MODULES.filter(function (m) { return m.id !== 'timetable'; }).map(function (m) { return m.id; }).join(',');
+var MODULES_VERSION = '3';
+// 예전 이름 → 새 이름
+var MODULE_ALIAS = { picker: 'tools' };
 
 function parseModules_(raw) {
-  var on = (raw === undefined || raw === null ? DEFAULT_MODULES : String(raw)).split(',').map(function (s) { return s.trim(); });
+  var on = (raw === undefined || raw === null || raw === '' ? DEFAULT_MODULES : String(raw)).split(',').map(function (s) { s = s.trim(); return MODULE_ALIAS[s] || s; });
   return MODULES.map(function (m) { return { id: m.id, name: m.name, desc: m.desc, group: m.group, on: on.indexOf(m.id) >= 0 }; });
+}
+
+/**
+ * 3.0.0 이전에 설치한 반: 새로 생긴 기능과 2단계 기능을 한 번 모두 켜요(선생님이 끈 시간표는 그대로).
+ * 담임이 화면을 열 때 한 번만 실행돼요.
+ */
+function migrateModules_() {
+  var info = classInfo_();
+  if (String(info.modulesVersion || '') === MODULES_VERSION) return;
+  var cur = parseModules_(info.enabledModules).filter(function (m) { return m.on; }).map(function (m) { return m.id; });
+  MODULES.forEach(function (m) { if (m.id !== 'timetable' && cur.indexOf(m.id) < 0) cur.push(m.id); });
+  withLock_(function () {
+    setKeyValue_(classDb_(), 'classSettings', 'enabledModules', cur.join(','), '켜진 기능');
+    setKeyValue_(classDb_(), 'classSettings', 'modulesVersion', MODULES_VERSION, '기능 목록 버전');
+  });
 }
 
 /** 기능 하나를 켜거나 꺼요. */
@@ -609,7 +789,8 @@ var SCHEMA = {
    "studentId",
    "status",
    "checkedAt",
-   "response"
+   "response",
+   "selfChecked"
   ],
   "roles": [
    "name",
@@ -684,87 +865,219 @@ var SCHEMA = {
    "answers",
    "score"
   ],
-  "books": [
+  "notes": [
+   "date",
+   "body",
+   "forParents"
+  ],
+  "noteReads": [
+   "noteId",
+   "who",
+   "readAt"
+  ],
+  "links": [
    "title",
-   "available"
+   "url",
+   "audience",
+   "order"
   ],
-  "bookLoans": [
-   "bookId",
-   "studentId",
-   "loanDate",
-   "returnDate"
+  "groups": [
+   "name",
+   "members",
+   "color",
+   "active",
+   "setName"
   ],
-  "posts": [
-   "authorId",
-   "text",
-   "fileId",
-   "approved"
-  ],
-  "comments": [
-   "postId",
-   "authorId",
-   "text"
-  ],
-  "goals": [
-   "studentId",
-   "month",
-   "goal",
-   "reflection"
+  "groupPoints": [
+   "groupId",
+   "amount",
+   "reason",
+   "date",
+   "period"
   ],
   "classMoney": [
    "studentId",
    "amount",
-   "reason"
+   "reason",
+   "kind",
+   "date",
+   "ref"
   ],
   "shopItems": [
    "name",
    "price",
+   "stock",
+   "description",
    "active"
+  ],
+  "shopOrders": [
+   "itemId",
+   "studentId",
+   "price",
+   "status",
+   "itemName",
+   "decidedAt"
+  ],
+  "materials": [
+   "title",
+   "body",
+   "links",
+   "fileId",
+   "thumbId",
+   "subject",
+   "targetDate",
+   "pinned",
+   "visible"
+  ],
+  "assignments": [
+   "title",
+   "body",
+   "dueDate",
+   "submitType",
+   "open",
+   "taskId"
+  ],
+  "assignmentSubs": [
+   "assignmentId",
+   "studentId",
+   "text",
+   "fileIds",
+   "thumbIds",
+   "status",
+   "feedback",
+   "stamp",
+   "submittedAt",
+   "late"
+  ],
+  "boards": [
+   "title",
+   "prompt",
+   "open",
+   "needApproval",
+   "authorMode",
+   "allowLikes",
+   "layout",
+   "columns"
+  ],
+  "boardPosts": [
+   "boardId",
+   "authorId",
+   "text",
+   "fileId",
+   "thumbId",
+   "approved",
+   "hidden",
+   "likes",
+   "color",
+   "column"
+  ],
+  "liveQuestions": [
+   "question",
+   "kind",
+   "options",
+   "scaleMax",
+   "open",
+   "anonymous"
+  ],
+  "liveAnswers": [
+   "questionId",
+   "studentId",
+   "text"
+  ],
+  "surveys": [
+   "title",
+   "intro",
+   "questions",
+   "anonymous",
+   "open",
+   "closesAt",
+   "forStudents",
+   "forParents"
+  ],
+  "surveyResponses": [
+   "surveyId",
+   "respondentId",
+   "answers"
+  ],
+  "album": [
+   "albumName",
+   "caption",
+   "fileId",
+   "thumbId",
+   "date",
+   "audience"
+  ],
+  "goals": [
+   "studentId",
+   "period",
+   "goal",
+   "steps",
+   "status",
+   "reflection",
+   "teacherComment",
+   "periodType",
+   "rating",
+   "stamp"
   ],
   "readingLogs": [
    "studentId",
    "title",
+   "author",
+   "date",
+   "rating",
    "oneLine",
-   "date"
+   "teacherComment"
   ],
   "dreamCards": [
    "studentId",
    "term",
-   "interests",
-   "dream"
+   "dream",
+   "why",
+   "likes",
+   "nowDo",
+   "roleModel",
+   "teacherComment"
   ],
   "parents": [
    "studentId",
    "label",
-   "pinHash",
-   "joinedAt"
+   "codeHash",
+   "salt",
+   "status",
+   "lastLoginAt",
+   "failCount"
   ],
-  "parentReads": [
-   "noticeId",
-   "parentId",
+  "letters": [
+   "title",
+   "body",
+   "link",
+   "needsReply",
+   "replyOptions",
+   "dueDate"
+  ],
+  "letterReplies": [
+   "letterId",
+   "studentId",
+   "choice",
+   "comment",
    "readAt"
   ],
-  "eventPrep": [
-   "eventTitle",
-   "studentId",
-   "consentReturned",
-   "suppliesReady",
-   "emergencyContact"
-  ],
   "counselingSlots": [
-   "startAt",
-   "endAt",
+   "date",
+   "time",
+   "minutes",
    "status",
    "studentId",
-   "method"
-  ],
-  "classNews": [
-   "text",
-   "fileIds",
-   "publishedAt"
+   "method",
+   "topic",
+   "noteId"
   ]
  },
  "private": {
+  "parentCodes": [
+   "studentId",
+   "code"
+  ],
   "roster": [
    "number",
    "name",
@@ -802,7 +1115,9 @@ var SCHEMA = {
    "requestId",
    "summary",
    "agreements",
-   "nextCheckDate"
+   "nextCheckDate",
+   "target",
+   "method"
   ],
   "supportPlans": [
    "studentId",
@@ -866,10 +1181,10 @@ var SCHEMA = {
 };
 
 // 아직 쓰지 않는 탭 (2.5·3단계, 탭 색을 회색으로 표시)
-var LATER_TABS = ["staffNotices", "books", "bookLoans", "posts", "comments", "goals", "classMoney", "shopItems", "readingLogs", "dreamCards", "parents", "parentReads", "eventPrep", "counselingSlots", "classNews"];
+var LATER_TABS = ["staffNotices"];
 
 // 글자가 아닌 열 (숫자, 참/거짓, 날짜). 나머지 열은 모두 "일반 텍스트" 형식으로 둬요.
-var NONTEXT_COLS = {"settings": ["createdAt"], "schoolEvents": ["createdAt", "date", "endDate", "showStudents"], "crisisContacts": ["createdAt"], "staffNotices": ["createdAt", "pinned"], "classSettings": ["createdAt"], "accounts": ["createdAt", "number", "mustChange", "nameVerified", "failCount", "locked", "lastLoginAt"], "notices": ["createdAt", "startDate", "endDate", "pinned"], "classEvents": ["createdAt", "date", "showStudents", "showParents"], "tasks": ["createdAt", "dueDate", "archived"], "submissions": ["createdAt", "checkedAt"], "roles": ["createdAt", "seats", "order"], "roleAssignments": ["createdAt", "startDate"], "roleChecks": ["createdAt", "date", "done"], "talks": ["createdAt", "at"], "rules": ["createdAt"], "meetingItems": ["createdAt", "meetingDate"], "polls": ["createdAt", "anonymous", "closesAt"], "pollVotes": ["createdAt"], "praises": ["createdAt", "approved"], "manitto": ["createdAt", "revealDate"], "seating": ["createdAt", "date"], "quizzes": ["createdAt", "open"], "quizAnswers": ["createdAt", "score"], "books": ["createdAt", "available"], "bookLoans": ["createdAt", "loanDate", "returnDate"], "posts": ["createdAt", "approved"], "comments": ["createdAt"], "goals": ["createdAt"], "classMoney": ["createdAt", "amount"], "shopItems": ["createdAt", "price", "active"], "readingLogs": ["createdAt", "date"], "dreamCards": ["createdAt"], "parents": ["createdAt", "joinedAt"], "parentReads": ["createdAt", "readAt"], "eventPrep": ["createdAt", "consentReturned", "suppliesReady", "emergencyContact"], "counselingSlots": ["createdAt", "startAt", "endAt"], "classNews": ["createdAt", "publishedAt"], "roster": ["createdAt", "number", "consentBasic", "consentCounseling", "consentPhoto", "consentDate"], "observations": ["createdAt", "date", "forRecord"], "loginLog": ["createdAt", "at"], "helpRequests": ["createdAt", "anonymous", "scheduledDate"], "counselingNotes": ["createdAt", "date", "nextCheckDate"], "supportPlans": ["createdAt", "checkDate"], "guardianContacts": ["createdAt", "date"], "behaviorGoals": ["createdAt", "active"], "behaviorChecks": ["createdAt", "date", "done"], "teacherJournal": ["createdAt", "date"], "moodChecks": ["createdAt", "date", "weather"], "friendSurveys": ["createdAt"], "belongingSurveys": ["createdAt", "q1", "q2", "q3"], "conflicts": ["createdAt"], "journals": ["createdAt", "date"]};
+var NONTEXT_COLS = {"settings": ["createdAt"], "schoolEvents": ["createdAt", "date", "endDate", "showStudents"], "crisisContacts": ["createdAt"], "staffNotices": ["createdAt", "pinned"], "classSettings": ["createdAt"], "accounts": ["createdAt", "number", "mustChange", "nameVerified", "failCount", "locked", "lastLoginAt"], "notices": ["createdAt", "startDate", "endDate", "pinned"], "classEvents": ["createdAt", "date", "showStudents", "showParents"], "tasks": ["createdAt", "dueDate", "archived"], "submissions": ["createdAt", "checkedAt", "selfChecked"], "roles": ["createdAt", "seats", "order"], "roleAssignments": ["createdAt", "startDate"], "roleChecks": ["createdAt", "date", "done"], "talks": ["createdAt", "at"], "rules": ["createdAt"], "meetingItems": ["createdAt", "meetingDate"], "polls": ["createdAt", "anonymous", "closesAt"], "pollVotes": ["createdAt"], "praises": ["createdAt", "approved"], "manitto": ["createdAt", "revealDate"], "seating": ["createdAt", "date"], "quizzes": ["createdAt", "open"], "quizAnswers": ["createdAt", "score"], "notes": ["createdAt", "date", "forParents"], "noteReads": ["createdAt", "readAt"], "links": ["createdAt", "order"], "groups": ["createdAt", "active"], "groupPoints": ["createdAt", "amount", "date", "period"], "classMoney": ["createdAt", "amount", "date"], "shopItems": ["createdAt", "price", "stock", "active"], "shopOrders": ["createdAt", "price", "decidedAt"], "materials": ["createdAt", "targetDate", "pinned", "visible"], "assignments": ["createdAt", "dueDate", "open"], "assignmentSubs": ["createdAt", "submittedAt", "late"], "boards": ["createdAt", "open", "needApproval", "allowLikes"], "boardPosts": ["createdAt", "approved", "hidden", "column"], "liveQuestions": ["createdAt", "scaleMax", "open", "anonymous"], "liveAnswers": ["createdAt"], "surveys": ["createdAt", "anonymous", "open", "closesAt", "forStudents", "forParents"], "surveyResponses": ["createdAt"], "album": ["createdAt", "date"], "goals": ["createdAt", "rating"], "readingLogs": ["createdAt", "date", "rating"], "dreamCards": ["createdAt"], "parents": ["createdAt", "lastLoginAt", "failCount"], "letters": ["createdAt", "needsReply", "dueDate"], "letterReplies": ["createdAt", "readAt"], "counselingSlots": ["createdAt", "date", "minutes"], "parentCodes": ["createdAt"], "roster": ["createdAt", "number", "consentBasic", "consentCounseling", "consentPhoto", "consentDate"], "observations": ["createdAt", "date", "forRecord"], "loginLog": ["createdAt", "at"], "helpRequests": ["createdAt", "anonymous", "scheduledDate"], "counselingNotes": ["createdAt", "date", "nextCheckDate"], "supportPlans": ["createdAt", "checkDate"], "guardianContacts": ["createdAt", "date"], "behaviorGoals": ["createdAt", "active"], "behaviorChecks": ["createdAt", "date", "done"], "teacherJournal": ["createdAt", "date"], "moodChecks": ["createdAt", "date", "weather"], "friendSurveys": ["createdAt"], "belongingSurveys": ["createdAt", "q1", "q2", "q3"], "conflicts": ["createdAt"], "journals": ["createdAt", "date"]};
 
 // ==================== setup.gs ====================
 /**
@@ -921,7 +1236,7 @@ function setupAll() {
     ['year', SETUP.year, '학년도'], ['grade', SETUP.grade, '학년'], ['classNo', SETUP.classNo, '반'],
     ['teacherName', SETUP.teacherName, '담임 이름'],
     ['studentMode', SETUP.grade <= 2 ? 'lower' : 'upper', '학생 화면 모드 (lower / upper)'],
-    ['enabledModules', DEFAULT_MODULES, '켜진 기능'], ['rotationWeeks', 2, '1인 1역 교대 주기(주)']
+    ['enabledModules', DEFAULT_MODULES, '켜진 기능'], ['modulesVersion', MODULES_VERSION, '기능 목록 버전'], ['rotationWeeks', 2, '1인 1역 교대 주기(주)']
   ].forEach(function (r) { appendRecord_(classDb, 'classSettings', { key: r[0], value: r[1], note: r[2] }); });
 
   Logger.log('설치가 끝났어요!');
@@ -1210,6 +1525,9 @@ function studentBoot(token) {
   var boot = commonBoot_();
   boot.role = 'student';
   boot.student = { name: row ? String(row.name) : '', number: Number(acc.number) };
+  // 사진 동의가 있는지 (없으면 화면에서 보드 사진 단추를 숨겨요. 서버도 postToBoard 에서 막아요)
+  boot.photoOk = !!(row && isTrue_(row.consentPhoto));
+  boot.linkList = linksFor_('student');
   return boot;
 }
 
@@ -1301,6 +1619,344 @@ function myCalendar(token, month) {
   var r = monthRange_(month);
   r.events = eventsBetween_(schoolEvents_(true).concat(classEvents_(true), taskDueEvents_()), r.from, r.to);
   return r;
+}
+
+// ==================== grow.gs ====================
+/**
+ * 담임 도우미 - 꿈·성장 (3.0.0)
+ * 나의 목표와 돌아보기(goals), 독서 기록(readingLogs), 꿈 카드(dreamCards)
+ * 학생은 자기 기록만 보고 써요. 반 전체 독서는 "몇 권"만 보여요. 친구 이름은 학생 화면에 보내지 않아요.
+ */
+
+var GOAL_TYPES = { week: '이번 주', month: '이번 달', term: '이번 학기' };
+var GOAL_STEP_MAX = 3;
+var GOAL_STAMPS = ['참 잘했어요', '멋져요', '힘내요', '최고예요'];
+var READING_MILESTONES = [5, 10, 20, 30, 50, 100];
+
+function grNeed_(id, name) {
+  if (!enabled_(id)) throw new Error(name + ' 기능이 꺼져 있어요.');
+}
+function isoDate_(v, what) {
+  v = String(v || '');
+  if (!v) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error((what || '날짜') + '를 다시 골라 주세요.');
+  return v;
+}
+function shortText_(v, max) { return String(v || '').trim().slice(0, max); }
+
+/** 학기: 3~8월 = 1학기, 9~2월 = 2학기 (1·2월은 지난해 2학기) */
+function termKey_(iso) {
+  var t = iso || todayStr_();
+  var y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7));
+  if (m <= 2) return (y - 1) + '-2';
+  return y + '-' + (m <= 8 ? '1' : '2');
+}
+function termLabel_(key) { var p = String(key).split('-'); return p[0] + '학년도 ' + p[1] + '학기'; }
+
+function periodKey_(type, iso) {
+  var t = iso || todayStr_();
+  if (type === 'week') return weekKey_(t);
+  if (type === 'term') return termKey_(t);
+  return t.slice(0, 7);
+}
+function periodLabel_(type, key) {
+  if (type === 'week') {
+    var now = todayStr_(), d = new Date(now + 'T12:00:00Z');
+    var monday = addDays_(now, -((d.getUTCDay() + 6) % 7));
+    return Number(monday.slice(5, 7)) + '월 ' + Number(monday.slice(8, 10)) + '일 주';
+  }
+  if (type === 'term') return termLabel_(key);
+  return Number(String(key).slice(5, 7)) + '월';
+}
+
+/* ---------- 나의 목표와 돌아보기 ---------- */
+
+function goalSetting_() {
+  var info = classInfo_();
+  var type = GOAL_TYPES[info.goalPeriodType] ? String(info.goalPeriodType) : 'month';
+  var key = periodKey_(type);
+  return { type: type, typeLabel: GOAL_TYPES[type], period: key, periodLabel: periodLabel_(type, key), prompt: String(info.goalPrompt || '') };
+}
+
+function parseSteps_(raw) {
+  try {
+    var a = JSON.parse(String(raw || '[]'));
+    if (!Array.isArray(a)) return [];
+    return a.slice(0, GOAL_STEP_MAX).map(function (x) { return { t: String(x.t || ''), d: !!x.d }; });
+  } catch (e) { return []; }
+}
+
+function goalOut_(g) {
+  return {
+    id: g.id, period: String(g.period), periodType: String(g.periodType || 'month'), goal: String(g.goal || ''), steps: parseSteps_(g.steps),
+    status: String(g.status || 'doing'), reflection: String(g.reflection || ''), rating: Number(g.rating) || 0,
+    teacherComment: String(g.teacherComment || ''), stamp: String(g.stamp || '')
+  };
+}
+
+function myGoalRows_(acc) {
+  return readTable_(classDb_(), 'goals').filter(function (g) { return String(g.studentId) === String(acc.studentId); });
+}
+
+/** 학생: 지금 기간의 내 목표와 지난 목표 */
+function myGoals(token) {
+  var acc = requireStudent_(token);
+  grNeed_('goals', '나의 목표');
+  return myGoals_(acc);
+}
+function myGoals_(acc) {
+  var st = goalSetting_();
+  var mine = myGoalRows_(acc).map(goalOut_);
+  var cur = mine.filter(function (g) { return g.period === st.period && g.periodType === st.type; })[0] || null;
+  var past = mine.filter(function (g) { return g !== cur; }).reverse().slice(0, 6);
+  return { setting: st, current: cur, past: past };
+}
+
+function cleanSteps_(steps) {
+  return (Array.isArray(steps) ? steps : []).map(function (x) { return typeof x === 'string' ? { t: x } : (x || {}); })
+    .map(function (x) { return { t: shortText_(x.t, 60), d: !!x.d }; })
+    .filter(function (x) { return x.t; }).slice(0, GOAL_STEP_MAX);
+}
+
+/** 학생: 목표 정하기·고치기 (같은 기간에는 한 줄만) */
+function saveMyGoal(token, goal, steps) {
+  var acc = requireStudent_(token);
+  grNeed_('goals', '나의 목표');
+  goal = requireText_(goal, 100, '목표');
+  var list = cleanSteps_(steps);
+  var st = goalSetting_();
+  upsert_(classDb_(), 'goals', function (g) { return String(g.studentId) === String(acc.studentId) && String(g.period) === st.period && String(g.periodType || 'month') === st.type; },
+    function (old) {
+      if (old && String(old.status) === 'done') throw new Error('이미 돌아보기를 마친 목표예요.');
+      if (old) {
+        // 이미 체크한 실천은 글이 같으면 그대로 둬요.
+        var before = parseSteps_(old.steps);
+        list.forEach(function (x) { var o = before.filter(function (b) { return b.t === x.t; })[0]; if (o) x.d = o.d; });
+        return { goal: goal, steps: JSON.stringify(list) };
+      }
+      return { studentId: String(acc.studentId), period: st.period, periodType: st.type, goal: goal, steps: JSON.stringify(list), status: 'doing', reflection: '', rating: '', teacherComment: '', stamp: '' };
+    });
+  return myGoals_(acc);
+}
+
+function ownGoal_(acc, id) {
+  var g = myGoalRows_(acc).filter(function (x) { return x.id === id; })[0];
+  if (!g) throw new Error('목표를 찾지 못했어요.');
+  return g;
+}
+
+/** 학생: 작은 실천 체크 */
+function toggleGoalStep(token, goalId, index, on) {
+  var acc = requireStudent_(token);
+  grNeed_('goals', '나의 목표');
+  withLock_(function () {
+    forget_(classDb_(), 'goals');
+    var g = ownGoal_(acc, goalId);
+    var steps = parseSteps_(g.steps);
+    var i = Number(index);
+    if (!(i >= 0 && i < steps.length)) throw new Error('실천을 찾지 못했어요.');
+    steps[i].d = on === undefined ? !steps[i].d : !!on;
+    updateRecord_(classDb_(), 'goals', g.id, { steps: JSON.stringify(steps) });
+  });
+  return myGoals_(acc);
+}
+
+/** 학생: 돌아보기 (스스로 평가 1~3) */
+function reflectGoal(token, goalId, reflection, rating) {
+  var acc = requireStudent_(token);
+  grNeed_('goals', '나의 목표');
+  var g = ownGoal_(acc, goalId);
+  reflection = requireText_(reflection, 500, '돌아보기');
+  var r = Math.round(Number(rating));
+  if (!(r >= 1 && r <= 3)) throw new Error('얼마나 잘했는지 골라 주세요.');
+  updateRecord_(classDb_(), 'goals', g.id, { reflection: reflection, rating: r, status: 'done' });
+  return myGoals_(acc);
+}
+
+/** 교사: 지금 기간의 학생별 목표 */
+function getGoals() {
+  requireTeacher_();
+  var st = goalSetting_();
+  var rows = readTable_(classDb_(), 'goals').map(function (g) { var o = goalOut_(g); o.studentId = String(g.studentId); return o; });
+  var cur = {};
+  rows.forEach(function (g) { if (g.period === st.period && g.periodType === st.type) cur[g.studentId] = g; });
+  var count = {};
+  rows.forEach(function (g) { if (g.status === 'done') count[g.studentId] = (count[g.studentId] || 0) + 1; });
+  var students = rosterList_().map(function (r) {
+    return { key: r.key, number: r.number, name: r.name, hasAccount: !!r.studentId, goal: cur[r.key] || null, doneCount: count[r.key] || 0 };
+  });
+  return {
+    setting: st, types: GOAL_TYPES, stamps: GOAL_STAMPS, students: students,
+    counts: { set: students.filter(function (s) { return s.goal; }).length, reflected: students.filter(function (s) { return s.goal && s.goal.status === 'done'; }).length, total: students.length }
+  };
+}
+
+/** 교사: 목표 기간과 안내 질문 */
+function setGoalPeriod(type, prompt) {
+  requireTeacher_();
+  if (!GOAL_TYPES[type]) throw new Error('기간을 골라 주세요.');
+  withLock_(function () {
+    setKeyValue_(classDb_(), 'classSettings', 'goalPeriodType', type, '목표 기간 (week / month / term)');
+    setKeyValue_(classDb_(), 'classSettings', 'goalPrompt', shortText_(prompt, 200), '목표 안내 질문');
+  });
+  return getGoals();
+}
+
+/** 교사: 응원 한마디와 도장 */
+function commentGoal(goalId, comment, stamp) {
+  requireTeacher_();
+  stamp = String(stamp || '');
+  if (stamp && GOAL_STAMPS.indexOf(stamp) < 0) throw new Error('도장을 다시 골라 주세요.');
+  updateRecord_(classDb_(), 'goals', goalId, { teacherComment: shortText_(comment, 300), stamp: stamp });
+  return getGoals();
+}
+
+/* ---------- 독서 기록 ---------- */
+
+function bookOut_(b) {
+  return { id: b.id, title: String(b.title || ''), author: String(b.author || ''), date: fmtDate_(b.date), rating: Number(b.rating) || 0, oneLine: String(b.oneLine || ''), teacherComment: String(b.teacherComment || '') };
+}
+function milestoneInfo_(n) {
+  var reached = READING_MILESTONES.filter(function (m) { return n >= m; });
+  var next = READING_MILESTONES.filter(function (m) { return n < m; })[0] || null;
+  return { reached: reached, next: next, toNext: next ? next - n : 0 };
+}
+
+function myReading_(acc) {
+  var all = readTable_(classDb_(), 'readingLogs');
+  var mine = all.filter(function (b) { return String(b.studentId) === String(acc.studentId); }).map(bookOut_)
+    .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  var m = milestoneInfo_(mine.length);
+  return { books: mine, count: mine.length, reached: m.reached, next: m.next, toNext: m.toNext, milestones: READING_MILESTONES, classTotal: all.length };
+}
+
+/** 학생: 내 독서 기록 (반 전체는 권수만) */
+function myReading(token) {
+  var acc = requireStudent_(token);
+  grNeed_('reading', '독서 기록');
+  return myReading_(acc);
+}
+
+/** 학생: 읽은 책 적기 (같은 책·같은 날은 한 줄만) */
+function addBook(token, title, author, date, rating, oneLine) {
+  var acc = requireStudent_(token);
+  grNeed_('reading', '독서 기록');
+  title = requireText_(title, 100, '책 제목');
+  date = isoDate_(date, '다 읽은 날') || todayStr_();
+  if (date > todayStr_()) throw new Error('다 읽은 날은 오늘이나 그 전이어야 해요.');
+  var r = Math.round(Number(rating));
+  if (!(r >= 1 && r <= 5)) r = '';
+  var rec = { author: shortText_(author, 50), rating: r, oneLine: shortText_(oneLine, 150) };
+  upsert_(classDb_(), 'readingLogs', function (b) { return String(b.studentId) === String(acc.studentId) && String(b.title) === title && fmtDate_(b.date) === date; },
+    function (old) { return old ? rec : Object.assign({ studentId: String(acc.studentId), title: title, date: date, teacherComment: '' }, rec); });
+  return myReading_(acc);
+}
+
+/** 학생: 잘못 적은 책 지우기 (내 것만) */
+function deleteMyBook(token, id) {
+  var acc = requireStudent_(token);
+  grNeed_('reading', '독서 기록');
+  var b = readTable_(classDb_(), 'readingLogs').filter(function (x) { return x.id === id && String(x.studentId) === String(acc.studentId); })[0];
+  if (!b) throw new Error('기록을 찾지 못했어요.');
+  deleteRecord_(classDb_(), 'readingLogs', id);
+  return myReading_(acc);
+}
+
+/** 교사: 학생별 권수와 최근 기록 */
+function getReading() {
+  requireTeacher_();
+  var all = readTable_(classDb_(), 'readingLogs');
+  var month = todayStr_().slice(0, 7);
+  var by = {};
+  all.forEach(function (b) {
+    var k = String(b.studentId), o = by[k] = by[k] || { count: 0, month: 0, last: '' };
+    var d = fmtDate_(b.date);
+    o.count++; if (d.slice(0, 7) === month) o.month++; if (d > o.last) o.last = d;
+  });
+  var names = nameMap_();
+  var recent = all.map(function (b) { var o = bookOut_(b); o.studentId = String(b.studentId); return o; })
+    .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, 40);
+  return {
+    classTotal: all.length, milestones: READING_MILESTONES,
+    students: rosterList_().map(function (r) { var o = by[r.key] || { count: 0, month: 0, last: '' }; return { key: r.key, number: r.number, name: r.name, count: o.count, month: o.month, last: o.last }; }),
+    recent: withName_(recent, names)
+  };
+}
+
+/** 교사: 한 학생의 독서 기록 전체 */
+function getStudentReading(key) {
+  requireTeacher_();
+  return readTable_(classDb_(), 'readingLogs').filter(function (b) { return String(b.studentId) === String(key); }).map(bookOut_)
+    .sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+}
+
+function commentBook(id, comment) {
+  requireTeacher_();
+  updateRecord_(classDb_(), 'readingLogs', id, { teacherComment: shortText_(comment, 300) });
+  return getReading();
+}
+
+/* ---------- 꿈 카드 ---------- */
+
+var DREAM_FIELDS = ['dream', 'why', 'likes', 'nowDo', 'roleModel'];
+
+function dreamOut_(d) {
+  var o = { id: d.id, term: String(d.term), teacherComment: String(d.teacherComment || '') };
+  DREAM_FIELDS.forEach(function (f) { o[f] = String(d[f] || ''); });
+  return o;
+}
+
+function myDream_(acc) {
+  var term = termKey_();
+  var mine = readTable_(classDb_(), 'dreamCards').filter(function (d) { return String(d.studentId) === String(acc.studentId); }).map(dreamOut_);
+  return {
+    term: term, termLabel: termLabel_(term),
+    card: mine.filter(function (d) { return d.term === term; })[0] || null,
+    past: mine.filter(function (d) { return d.term !== term; }).reverse().map(function (d) { d.termLabel = termLabel_(d.term); return d; })
+  };
+}
+
+function myDream(token) {
+  var acc = requireStudent_(token);
+  grNeed_('dreams', '꿈 카드');
+  return myDream_(acc);
+}
+
+/** 학생: 이번 학기 꿈 카드 쓰기·고치기 (학기마다 한 장) */
+function saveMyDream(token, fields) {
+  var acc = requireStudent_(token);
+  grNeed_('dreams', '꿈 카드');
+  fields = fields || {};
+  var rec = {};
+  DREAM_FIELDS.forEach(function (f) { rec[f] = shortText_(fields[f], 200); });
+  if (!rec.dream) throw new Error('꿈을 써 주세요.');
+  var term = termKey_();
+  upsert_(classDb_(), 'dreamCards', function (d) { return String(d.studentId) === String(acc.studentId) && String(d.term) === term; },
+    function (old) { return old ? rec : Object.assign({ studentId: String(acc.studentId), term: term, teacherComment: '' }, rec); });
+  return myDream_(acc);
+}
+
+/** 교사: 이번 학기(또는 고른 학기) 꿈 카드 */
+function getDreams(term) {
+  requireTeacher_();
+  term = /^\d{4}-[12]$/.test(String(term || '')) ? String(term) : termKey_();
+  var rows = readTable_(classDb_(), 'dreamCards');
+  var terms = {};
+  rows.forEach(function (d) { terms[String(d.term)] = true; });
+  terms[termKey_()] = true;
+  var cur = {};
+  rows.forEach(function (d) { if (String(d.term) === term) cur[String(d.studentId)] = dreamOut_(d); });
+  return {
+    term: term, termLabel: termLabel_(term),
+    terms: Object.keys(terms).sort().reverse().map(function (t) { return { key: t, label: termLabel_(t) }; }),
+    students: rosterList_().map(function (r) { return { key: r.key, number: r.number, name: r.name, card: cur[r.key] || null }; })
+  };
+}
+
+function commentDream(id, comment, term) {
+  requireTeacher_();
+  updateRecord_(classDb_(), 'dreamCards', id, { teacherComment: shortText_(comment, 300) });
+  return getDreams(term);
 }
 
 // ==================== guidance.gs ====================
@@ -1450,7 +2106,8 @@ function getCounsel() {
   var names = nameMap_();
   var p = privateDb_();
   var notes = readTable_(p, 'counselingNotes').map(function (n) {
-    return { id: n.id, studentId: String(n.studentId), date: fmtDate_(n.date), summary: String(n.summary), agreements: String(n.agreements || ''), nextCheckDate: fmtDate_(n.nextCheckDate) };
+    return { id: n.id, studentId: String(n.studentId), date: fmtDate_(n.date), summary: String(n.summary), agreements: String(n.agreements || ''), nextCheckDate: fmtDate_(n.nextCheckDate),
+      target: String(n.target || '') === 'parent' ? 'parent' : 'student', method: String(n.method || '') };
   }).reverse();
   var plans = readTable_(p, 'supportPlans').map(function (s) {
     return { id: s.id, studentId: String(s.studentId), goal: String(s.goal), supports: String(s.supports || ''), checkDate: fmtDate_(s.checkDate), progress: String(s.progress || '') };
@@ -1479,19 +2136,33 @@ function getCounsel() {
   };
 }
 
-/** 교사: 상담 기록 (요약만). 상담 기록 동의가 없으면 막아요. */
-function addCounselingNote(key, date, summary, agreements, nextCheckDate, requestId) {
+var COUNSEL_METHODS = ['대면', '전화', '화상', '문자'];
+
+/**
+ * 교사: 상담 기록 (요약만). 상담 기록 동의가 없으면 막아요.
+ * target: 'student'(학생 상담, 기본) 또는 'parent'(학부모 상담), method: 대면 / 전화 / 화상 / 문자
+ */
+function addCounselingNote(key, date, summary, agreements, nextCheckDate, requestId, target, method) {
   requireTeacher_();
+  return addCounselingNote_(key, date, summary, agreements, nextCheckDate, requestId, target, method) && getCounsel();
+}
+/** 상담 기록 한 줄을 쓰고 기록을 돌려줘요. (상담 예약 "상담 마침"에서도 써요) */
+function addCounselingNote_(key, date, summary, agreements, nextCheckDate, requestId, target, method) {
   var row = rosterRowByKey_(key);
   if (!row) throw new Error('명단에 없는 학생이에요.');
   if (!isTrue_(row.consentCounseling)) throw new Error('상담 기록 동의가 없는 학생이에요. 학생 관리에서 동의를 확인해 주세요.');
   summary = requireText_(summary, 2000, '주요 내용');
-  appendRecord_(privateDb_(), 'counselingNotes', {
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('날짜를 다시 골라 주세요.');
+  if (nextCheckDate && !/^\d{4}-\d{2}-\d{2}$/.test(String(nextCheckDate))) throw new Error('다음 확인 날짜를 다시 골라 주세요.');
+  target = target === 'parent' ? 'parent' : 'student';
+  method = COUNSEL_METHODS.indexOf(String(method || '')) >= 0 ? String(method) : '대면';
+  var rec = appendRecord_(privateDb_(), 'counselingNotes', {
     studentId: String(key), date: date || todayStr_(), requestId: requestId || '',
-    summary: summary, agreements: String(agreements || '').slice(0, 1000), nextCheckDate: nextCheckDate || ''
+    summary: summary, agreements: String(agreements || '').slice(0, 1000), nextCheckDate: nextCheckDate || '',
+    target: target, method: method
   });
   if (requestId) { try { updateRecord_(privateDb_(), 'helpRequests', requestId, { status: 'done' }); } catch (e) {} }
-  return getCounsel();
+  return rec;
 }
 
 function addSupportPlan(key, goal, supports, checkDate) {
@@ -1640,12 +2311,12 @@ function weekTodo_() {
   if (enabled_('talk')) {
     readTable_(p, 'helpRequests').forEach(function (h) {
       var d = fmtDate_(h.scheduledDate);
-      if (h.status === 'new') items.push({ date: today, kind: 'talk', text: '선생님께 할 말' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'counsel' });
-      else if (h.status === 'scheduled' && d && d <= until) items.push({ date: d, kind: 'talk', text: '이야기 날짜' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'counsel' });
+      if (h.status === 'new') items.push({ date: today, kind: 'talk', text: '선생님께 할 말' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'talk' });
+      else if (h.status === 'scheduled' && d && d <= until) items.push({ date: d, kind: 'talk', text: '이야기 날짜' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'talk' });
     });
   }
   if (enabled_('conflict')) {
-    readTable_(p, 'conflicts').forEach(function (c) { if (c.status === 'new') items.push({ date: today, kind: 'talk', text: '갈등 해결 신청', name: nm(String(c.studentId)), view: 'counsel' }); });
+    readTable_(p, 'conflicts').forEach(function (c) { if (c.status === 'new') items.push({ date: today, kind: 'talk', text: '갈등 해결 신청', name: nm(String(c.studentId)), view: 'talk' }); });
   }
   if (enabled_('counsel')) {
     readTable_(p, 'counselingNotes').forEach(function (n) { var d = fmtDate_(n.nextCheckDate); if (d && d <= until) items.push({ date: d, kind: 'check', text: '상담 후속 확인', name: nm(String(n.studentId)), view: 'counsel' }); });
@@ -1717,7 +2388,7 @@ function todayTimetable_() {
   var key = props_().getProperty('NEIS_KEY');
   if (!key) return { error: '나이스 인증키가 아직 없어요.' };
   var school = schoolSettings_();
-  if (!school.atptCode || !school.schoolCode) return { error: '공통 DB settings 에 교육청 코드와 학교 코드가 없어요.' };
+  if (!school.atptCode || !school.schoolCode) return { error: '학교 코드가 아직 없어요. 학교 담당 선생님께 등록을 부탁하세요.' };
   var today = todayStr_();
   var cache = CacheService.getScriptCache();
   var hit = cache.get('neis:' + today);
@@ -1782,18 +2453,31 @@ function getTimetableForTeacher() {
  */
 
 function enabled_(id) {
-  return parseModules_(classInfo_().enabledModules).some(function (m) { return m.id === id && m.on; });
+  return enabledMap_()[id] === true;
+}
+/** 켜진 기능 {id: true}. 학생 화면이 자주 물어봐도 시트를 덜 읽게 60초 기억해요 (설정을 바꾸면 바로 새로 읽어요). */
+function enabledMap_() {
+  var db = String(props_().getProperty('CLASS_DB_ID') || '');
+  return cached_('cfg', 'mods:' + db.slice(-12), 60, function () {
+    var m = {};
+    parseModules_(classInfo_().enabledModules).forEach(function (x) { if (x.on) m[x.id] = true; });
+    return m;
+  });
 }
 
 /** 교사 홈 대시보드 */
 function getDashboard() {
   requireTeacher_();
   if (enabled_('talk')) flushAnon_();
+  if (enabled_('assign') || enabled_('boards')) sweepPhotos_();
   var d = {};
+  if (enabled_('notes')) d.notes = getNotes().notes.slice(0, 3);
   if (enabled_('board')) d.notices = activeNotices_();
   if (enabled_('calendar')) d.events = upcomingEvents_(false, 7).slice(0, 6);
   if (enabled_('submit')) {
-    d.tasks = getTasks().tasks.slice(0, 3);
+    var gt = getTasks();
+    d.tasks = gt.tasks.slice(0, 4);
+    d.often = gt.often.slice(0, 8);
   }
   if (enabled_('roles')) {
     var r = getRoles();
@@ -1816,6 +2500,7 @@ function studentHome(token) {
   var acc = requireStudent_(token);
   var h = {};
   if (enabled_('board')) h.notices = activeNotices_().map(function (n) { return { body: n.body, pinned: n.pinned }; });
+  if (enabled_('notes')) h.notes = myNotes_(acc).slice(0, 3);
   if (enabled_('roles')) h.role = myRole_(acc);
   if (enabled_('submit')) h.tasks = myTasks_(acc);
   if (enabled_('calendar')) h.events = upcomingEvents_(true, 7).slice(0, 4).map(function (e) { return { date: e.date, title: e.title, kind: e.kind }; });
@@ -1828,6 +2513,1710 @@ function studentHome(token) {
   if (enabled_('seating')) h.seat = mySeat_(acc);
   h.tts = enabled_('tts');
   return h;
+}
+
+// ==================== learn.gs ====================
+/**
+ * 담임 도우미 - 배움터 (3.0.0)
+ * 학습 자료, 과제 제출, 함께 보드, 실시간 질문, 설문, 앨범
+ *
+ * 개인정보: 학생에게는 자기 제출물만 보내요. 함께 보드에서 친구에게는 이름 대신 번호나 "친구"만 보여요.
+ * 좋아요를 누른 사람, 실시간 질문·설문 답을 누가 했는지는 화면에 보내지 않아요.
+ */
+
+/* ---------- 공통 도구 ---------- */
+
+var LN_STAMPS = ['참 잘했어요', '멋져요', '잘했어요', '다시 해 봐요', '조금 더 힘내요'];
+var LN_RETRY = ['다시 해 봐요', '조금 더 힘내요'];
+var LN_COLORS = ['yellow', 'pink', 'blue', 'green', 'purple', 'white'];
+var LN_NAMES = { materials: '학습 자료', assign: '과제 제출', boards: '함께 보드', live: '실시간 질문', surveys: '설문', album: '앨범' };
+
+function lnClip_(v, max) { return String(v === null || v === undefined ? '' : v).replace(/\r\n?/g, '\n').trim().slice(0, max); }
+function lnNeed_(id) { if (!enabled_(id)) throw new Error((LN_NAMES[id] || id) + ' 기능이 꺼져 있어요.'); }
+function lnJson_(v, def) { try { var x = JSON.parse(String(v || '')); return x === null || x === undefined ? def : x; } catch (e) { return def; } }
+function lnFind_(tab, id) { return readTable_(classDb_(), tab).filter(function (r) { return String(r.id) === String(id); })[0] || null; }
+function lnMust_(tab, id, what) { var r = lnFind_(tab, id); if (!r) throw new Error((what || '기록') + '을 찾지 못했어요.'); return r; }
+function lnDate_(v) { var s = fmtDate_(v); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; }
+function lnTime_(v) {
+  if (!v) return '';
+  var d = Object.prototype.toString.call(v) === '[object Date]' ? v : new Date(v);
+  if (isNaN(d.getTime())) return '';
+  return Utilities.formatDate(d, 'Asia/Seoul', 'M/d HH:mm');
+}
+function lnStamp_(v) { var d = v ? new Date(v) : null; return d && !isNaN(d.getTime()) ? d.getTime() : 0; }
+/** 알아볼 수 없게 바꾼 값 (이름 없이 답할 때) */
+function lnHash_(scope, id) {
+  return 'h' + toHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, scope + '|' + id + '|' + pepper_(), Utilities.Charset.UTF_8)).slice(0, 20);
+}
+/** 두 번 눌러도 한 번만 만들어요: 화면이 보낸 nonce 를 10분 기억해요. 처음이면 true */
+function lnOnce_(nonce) {
+  nonce = String(nonce || '');
+  if (!nonce) return true;
+  var c = CacheService.getScriptCache(), k = 'once:' + nonce.slice(0, 40);
+  if (c.get(k)) return false;
+  c.put(k, '1', 600);
+  return true;
+}
+/** 만들다가 막혔으면(사진이 오래됐을 때 등) 같은 nonce 로 다시 할 수 있게 지워요. */
+function lnOnceUndo_(nonce) {
+  nonce = String(nonce || '');
+  if (nonce) CacheService.getScriptCache().remove('once:' + nonce.slice(0, 40));
+}
+/** 두 번 눌렀을 때는 조용히 넘어가고, 처음이면 fn() 을 해요. fn 이 막히면 nonce 를 되돌려요. */
+function lnOnceDo_(nonce, fn) {
+  if (!lnOnce_(nonce)) return null;
+  try { return fn(); } catch (e) { lnOnceUndo_(nonce); throw e; }
+}
+/** 계정이 있는 학생 명단 (담임용) */
+function lnStudents_() { return rosterList_().filter(function (r) { return r.studentId; }); }
+/** 학생 ID → 번호 (이름 없이, 학급 DB accounts 에서) */
+function lnNumbers_() {
+  var m = {};
+  readTable_(classDb_(), 'accounts').forEach(function (a) { m[String(a.studentId)] = Number(a.number) || 0; });
+  return m;
+}
+
+/* ================= 1. 학습 자료 ================= */
+
+function lnYoutube_(url) {
+  var m = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/i.exec(String(url || ''));
+  return m ? m[1] : '';
+}
+
+/** 링크 목록: [{title, url}] 또는 "제목 | 주소" 줄들 */
+function lnLinks_(raw) {
+  var list = Array.isArray(raw) ? raw : String(raw || '').split('\n').map(function (l) {
+    var p = l.split('|'); return p.length > 1 ? { title: p[0], url: p.slice(1).join('|') } : { title: '', url: l };
+  });
+  return list.filter(function (l) { return l && String(l.url || '').trim(); }).slice(0, 6).map(function (l) {
+    return { title: lnClip_(l.title, 60), url: cleanUrl_(l.url) };
+  });
+}
+
+function lnMaterial_(m) {
+  var links = lnJson_(m.links, []).map(function (l) { return { title: String(l.title || ''), url: String(l.url || ''), yt: lnYoutube_(l.url) }; });
+  return {
+    id: m.id, title: String(m.title || ''), body: String(m.body || ''), links: links, fileId: String(m.fileId || ''), thumbId: String(m.thumbId || ''),
+    subject: String(m.subject || ''), targetDate: lnDate_(m.targetDate), pinned: isTrue_(m.pinned), visible: m.visible === '' || m.visible === undefined ? true : isTrue_(m.visible),
+    date: fmtDate_(m.createdAt), t: lnStamp_(m.createdAt)
+  };
+}
+function lnMaterials_() {
+  return readTable_(classDb_(), 'materials').map(lnMaterial_).sort(function (a, b) { return (b.pinned - a.pinned) || (b.t - a.t); });
+}
+
+function getMaterials() {
+  requireTeacher_();
+  var items = lnMaterials_();
+  var subjects = {};
+  items.forEach(function (m) { if (m.subject) subjects[m.subject] = true; });
+  return { items: items, subjects: Object.keys(subjects).sort() };
+}
+
+/** 교사: 자료 올리기·고치기. d = {title, body, links, subject, targetDate, pinned, visible, photoId, removePhoto, nonce} */
+function saveMaterial(id, d) {
+  requireTeacher_();
+  d = d || {};
+  var title = lnClip_(d.title, 100);
+  if (!title) throw new Error('제목을 써 주세요.');
+  var rec = { title: title, body: lnClip_(d.body, 2000), links: JSON.stringify(lnLinks_(d.links)), subject: lnClip_(d.subject, 20),
+    targetDate: lnDate_(d.targetDate), pinned: !!d.pinned, visible: d.visible !== false };
+  var old = id ? lnMust_('materials', id, '자료') : null;
+  if (old) {
+    if (d.photoId) {
+      var ph = claimPhoto_('teacher', d.photoId);
+      rec.fileId = ph.fileId; rec.thumbId = ph.thumbId;
+      trashPhotos_([old.fileId, old.thumbId]);
+    } else if (d.removePhoto) { rec.fileId = ''; rec.thumbId = ''; trashPhotos_([old.fileId, old.thumbId]); }
+    updateRecord_(classDb_(), 'materials', id, rec);
+  } else {
+    // 두 번 눌렀으면 사진을 다시 확인하지 않고 조용히 넘어가요
+    lnOnceDo_(d.nonce, function () {
+      if (d.photoId) { var ph2 = claimPhoto_('teacher', d.photoId); rec.fileId = ph2.fileId; rec.thumbId = ph2.thumbId; }
+      appendRecord_(classDb_(), 'materials', rec);
+    });
+  }
+  return getMaterials();
+}
+
+function setMaterialFlag(id, field, on) {
+  requireTeacher_();
+  if (field !== 'pinned' && field !== 'visible') throw new Error('바꿀 수 없는 칸이에요.');
+  lnMust_('materials', id, '자료');
+  var p = {}; p[field] = !!on;
+  updateRecord_(classDb_(), 'materials', id, p);
+  return getMaterials();
+}
+
+function deleteMaterial(id) {
+  requireTeacher_();
+  var m = lnFind_('materials', id);
+  if (m) { trashPhotos_([m.fileId, m.thumbId]); deleteRecord_(classDb_(), 'materials', id); }
+  return getMaterials();
+}
+
+/** 학생: 보이게 한 자료 (고정 먼저, 새것 먼저) */
+function studentMaterials(token) {
+  requireStudent_(token);
+  lnNeed_('materials');
+  return lnMaterials_().filter(function (m) { return m.visible; }).slice(0, 60).map(function (m) { delete m.visible; return m; });
+}
+
+/* ================= 2. 과제 제출 ================= */
+
+function lnAssignment_(a) {
+  var type = String(a.submitType || 'both');
+  if (['text', 'photo', 'both'].indexOf(type) < 0) type = 'both';
+  return { id: a.id, title: String(a.title || ''), body: String(a.body || ''), dueDate: lnDate_(a.dueDate), submitType: type,
+    open: a.open === '' || a.open === undefined ? true : isTrue_(a.open), taskId: String(a.taskId || ''), t: lnStamp_(a.createdAt) };
+}
+function lnAssignments_() {
+  return readTable_(classDb_(), 'assignments').map(lnAssignment_).sort(function (a, b) { return b.t - a.t; });
+}
+function lnSub_(s) {
+  return { id: s.id, assignmentId: String(s.assignmentId), studentId: String(s.studentId), text: String(s.text || ''),
+    fileIds: phSplit_(s.fileIds), thumbIds: phSplit_(s.thumbIds), status: String(s.status || 'submitted'),
+    feedback: String(s.feedback || ''), stamp: String(s.stamp || ''), submittedAt: lnTime_(s.submittedAt || s.createdAt), late: isTrue_(s.late) };
+}
+function lnSubs_() { return readTable_(classDb_(), 'assignmentSubs').map(lnSub_); }
+
+function getAssignments() {
+  requireTeacher_();
+  var students = lnStudents_();
+  var subs = lnSubs_();
+  var list = lnAssignments_().map(function (a) {
+    var mine = subs.filter(function (s) { return s.assignmentId === a.id; });
+    a.total = students.length;
+    a.submitted = mine.length;
+    a.toCheck = mine.filter(function (s) { return s.status === 'submitted'; }).length;
+    a.returned = mine.filter(function (s) { return s.status === 'returned'; }).length;
+    return a;
+  });
+  var tasks = [];
+  try { tasks = taskList_().filter(function (t) { return !t.archived; }).map(function (t) { return { id: t.id, title: t.title, dueDate: t.dueDate }; }); } catch (e) {}
+  return { items: list, tasks: tasks, stamps: LN_STAMPS };
+}
+
+/** 교사: 과제 만들기·고치기. d = {title, body, dueDate, submitType, open, taskId, nonce} */
+function saveAssignment(id, d) {
+  requireTeacher_();
+  d = d || {};
+  var title = lnClip_(d.title, 100);
+  if (!title) throw new Error('과제 이름을 써 주세요.');
+  var type = ['text', 'photo', 'both'].indexOf(d.submitType) >= 0 ? d.submitType : 'both';
+  var taskId = String(d.taskId || '');
+  if (taskId && !taskList_().some(function (t) { return t.id === taskId; })) taskId = '';
+  var rec = { title: title, body: lnClip_(d.body, 2000), dueDate: lnDate_(d.dueDate), submitType: type, open: d.open !== false, taskId: taskId };
+  if (id) { lnMust_('assignments', id, '과제'); updateRecord_(classDb_(), 'assignments', id, rec); }
+  else if (lnOnce_(d.nonce)) appendRecord_(classDb_(), 'assignments', rec);
+  return getAssignments();
+}
+
+function setAssignmentOpen(id, open) {
+  requireTeacher_();
+  lnMust_('assignments', id, '과제');
+  updateRecord_(classDb_(), 'assignments', id, { open: !!open });
+  return getAssignments();
+}
+
+/** 교사: 과제와 제출물을 모두 지워요 (사진은 휴지통으로) */
+function deleteAssignment(id) {
+  requireTeacher_();
+  var gone = withLock_(function () {
+    var subs = deleteRecords_(classDb_(), 'assignmentSubs', function (s) { return String(s.assignmentId) === String(id); });
+    deleteRecords_(classDb_(), 'assignments', function (a) { return String(a.id) === String(id); });
+    return subs;
+  });
+  // 사진은 잠금을 푼 뒤에 휴지통으로 (드라이브는 느려요)
+  var files = [];
+  gone.forEach(function (s) { files = files.concat(phSplit_(s.fileIds), phSplit_(s.thumbIds)); });
+  trashPhotos_(files);
+  return getAssignments();
+}
+
+/** 교사: 과제 하나의 학생별 제출 현황 */
+function getAssignmentDetail(id) {
+  requireTeacher_();
+  var a = lnAssignment_(lnMust_('assignments', id, '과제'));
+  var subs = {};
+  lnSubs_().forEach(function (s) { if (s.assignmentId === a.id) subs[s.studentId] = s; });
+  a.students = lnStudents_().map(function (r) {
+    var s = subs[r.key] || null;
+    return { key: r.key, number: r.number, name: r.name, status: s ? s.status : 'none', sub: s };
+  });
+  a.stamps = LN_STAMPS;
+  return a;
+}
+
+/** 교사: 제출물에 도장과 한마디. "다시 해 봐요" 도장이면 학생이 다시 낼 수 있어요. */
+function reviewSubmission(subId, feedback, stamp) {
+  requireTeacher_();
+  var s = lnMust_('assignmentSubs', subId, '제출물');
+  stamp = LN_STAMPS.indexOf(stamp) >= 0 ? stamp : '';
+  var fb = lnClip_(feedback, 500);
+  if (!stamp && !fb) throw new Error('도장을 고르거나 한마디를 써 주세요.');
+  updateRecord_(classDb_(), 'assignmentSubs', subId, { feedback: fb, stamp: stamp, status: LN_RETRY.indexOf(stamp) >= 0 ? 'returned' : 'checked' });
+  return getAssignmentDetail(s.assignmentId);
+}
+
+function lnCanSubmit_(a, sub, today) {
+  if (!a.open) return false;
+  if (!sub) return true;                       // 마감이 지나도 처음 내는 것은 받아요 (늦게 냄 표시)
+  if (sub.status === 'returned') return true;  // 다시 해 보라고 돌려받았으면
+  return !a.dueDate || a.dueDate >= today;     // 마감 전에는 고쳐 낼 수 있어요
+}
+
+/** 학생: 내 과제 목록과 내 제출물 (다른 친구 것은 보내지 않아요) */
+function studentAssignments(token) {
+  var acc = requireStudent_(token);
+  lnNeed_('assign');
+  var sid = String(acc.studentId), today = todayStr_();
+  var mine = {};
+  lnSubs_().forEach(function (s) { if (s.studentId === sid) mine[s.assignmentId] = s; });
+  return lnAssignments_().filter(function (a) { return a.open || mine[a.id]; }).slice(0, 40).map(function (a) {
+    var s = mine[a.id] || null;
+    if (s) { delete s.studentId; if (s.status === 'submitted') { s.feedback = ''; s.stamp = ''; } }
+    return { id: a.id, title: a.title, body: a.body, dueDate: a.dueDate, submitType: a.submitType, open: a.open, sub: s, canSubmit: lnCanSubmit_(a, s, today) };
+  }).sort(function (x, y) {
+    var ax = x.canSubmit && (!x.sub || x.sub.status === 'returned') ? 0 : 1, ay = y.canSubmit && (!y.sub || y.sub.status === 'returned') ? 0 : 1;
+    return ax - ay || ((x.dueDate || '9') < (y.dueDate || '9') ? -1 : 1);
+  });
+}
+
+/**
+ * 학생: 과제 내기 (다시 내기). photoIds = 방금 올린 사진, keepIds = 지난번 사진 중 남길 것
+ */
+function submitAssignment(token, assignmentId, text, photoIds, keepIds) {
+  var acc = requireStudent_(token);
+  lnNeed_('assign');
+  var sid = String(acc.studentId), today = todayStr_();
+  var a = lnAssignment_(lnMust_('assignments', assignmentId, '과제'));
+  text = lnClip_(text, 2000);
+  photoIds = (photoIds || []).map(String).filter(String);
+  var result = withLock_(function () {
+    forget_(classDb_(), 'assignmentSubs');
+    var old = lnSubs_().filter(function (s) { return s.assignmentId === a.id && s.studentId === sid; })[0] || null;
+    if (!lnCanSubmit_(a, old, today)) throw new Error(a.open ? '마감이 지나서 고칠 수 없어요.' : '지금은 제출을 받지 않아요.');
+    var keep = old ? (keepIds || []).map(String).filter(function (x) { return old.fileIds.indexOf(x) >= 0; }) : [];
+    var files = keep.slice(), thumbs = keep.map(function (f) { return old.thumbIds[old.fileIds.indexOf(f)] || ''; });
+    var nPhotos = files.length + photoIds.length;
+    if (nPhotos > 3) throw new Error('사진은 3장까지 낼 수 있어요.');
+    if (a.submitType === 'text' && nPhotos) throw new Error('이 과제는 글로만 내요.');
+    if (a.submitType === 'photo' && !nPhotos) throw new Error('사진을 한 장 이상 올려 주세요.');
+    if (a.submitType === 'text' && !text) throw new Error('글을 써 주세요.');
+    if (!text && !nPhotos) throw new Error('글을 쓰거나 사진을 올려 주세요.');
+    photoIds.forEach(function (p) { var ph = claimPhoto_(sid, p); files.push(ph.fileId); thumbs.push(ph.thumbId); });
+    if (old) {
+      var gone = old.fileIds.filter(function (f) { return files.indexOf(f) < 0; });
+      trashPhotos_(gone.concat(gone.map(function (f) { return old.thumbIds[old.fileIds.indexOf(f)]; })));
+    }
+    var rec = { text: text, fileIds: files.join(','), thumbIds: thumbs.join(','), status: 'submitted', stamp: '', submittedAt: new Date(),
+      late: !!(a.dueDate && today > a.dueDate) };
+    upsert_(classDb_(), 'assignmentSubs', function (s) { return String(s.assignmentId) === a.id && String(s.studentId) === sid; },
+      function (o) { return o ? rec : Object.assign({ assignmentId: a.id, studentId: sid }, rec); });
+    // 과제·준비물 체크와 이어져 있으면 "제출"로 바꿔요
+    if (a.taskId) {
+      upsert_(classDb_(), 'submissions', function (s) { return String(s.taskId) === a.taskId && String(s.studentId) === sid; },
+        function (o) { return o ? (o.status === 'done' ? null : { status: 'done', checkedAt: new Date() }) : { taskId: a.taskId, studentId: sid, status: 'done', checkedAt: new Date() }; });
+    }
+    return true;
+  });
+  return result && studentAssignments(token);
+}
+
+/** 교사 홈 카드: 오늘 마감인 과제 제출 현황 (없으면 가장 가까운 마감) */
+function assignHomeSummary() {
+  requireTeacher_();
+  if (!enabled_('assign')) return { items: [] };
+  var today = todayStr_(), total = lnStudents_().length, subs = lnSubs_();
+  var open = lnAssignments_().filter(function (a) { return a.open; });
+  var todays = open.filter(function (a) { return a.dueDate === today; });
+  var next = todays.length ? [] : open.filter(function (a) { return a.dueDate && a.dueDate > today; }).sort(function (a, b) { return a.dueDate < b.dueDate ? -1 : 1; }).slice(0, 2);
+  var items = todays.concat(next).slice(0, 4).map(function (a) {
+    var mine = subs.filter(function (s) { return s.assignmentId === a.id; });
+    return { id: a.id, title: a.title, dueDate: a.dueDate, submitted: mine.length, toCheck: mine.filter(function (s) { return s.status === 'submitted'; }).length, total: total };
+  });
+  return { items: items, today: todays.length > 0, toCheck: subs.filter(function (s) { return s.status === 'submitted'; }).length };
+}
+
+/** 학생 홈 카드: 해야 할 과제 (아직 안 냈거나 다시 내야 하는 것) */
+function myAssignTodo(token) {
+  var acc = requireStudent_(token);
+  if (!enabled_('assign')) return [];
+  return studentAssignments(token).filter(function (a) { return a.canSubmit && (!a.sub || a.sub.status === 'returned'); }).slice(0, 5)
+    .map(function (a) { return { id: a.id, title: a.title, dueDate: a.dueDate, again: !!a.sub }; });
+}
+
+/* ================= 3. 함께 보드 ================= */
+
+function lnBoard_(b) {
+  var cols = String(b.columns || '').split('|').map(function (x) { return x.trim(); }).filter(String).slice(0, 6);
+  var layout = String(b.layout) === 'columns' && cols.length ? 'columns' : 'wall';
+  return { id: b.id, title: String(b.title || ''), prompt: String(b.prompt || ''), open: b.open === '' || b.open === undefined ? true : isTrue_(b.open),
+    needApproval: isTrue_(b.needApproval), authorMode: String(b.authorMode) === 'anon' ? 'anon' : 'number',
+    allowLikes: b.allowLikes === '' || b.allowLikes === undefined ? true : isTrue_(b.allowLikes), layout: layout, columns: layout === 'columns' ? cols : [], t: lnStamp_(b.createdAt) };
+}
+function lnBoards_() { return readTable_(classDb_(), 'boards').map(lnBoard_).sort(function (a, b) { return b.t - a.t; }); }
+function lnPosts_(boardId) {
+  return readTable_(classDb_(), 'boardPosts').filter(function (p) { return String(p.boardId) === String(boardId); }).map(function (p) {
+    return { id: p.id, authorId: String(p.authorId || ''), text: String(p.text || ''), fileId: String(p.fileId || ''), thumbId: String(p.thumbId || ''),
+      approved: p.approved === '' || p.approved === undefined ? true : isTrue_(p.approved), hidden: isTrue_(p.hidden), likes: phSplit_(p.likes),
+      color: LN_COLORS.indexOf(String(p.color)) >= 0 ? String(p.color) : 'yellow', column: Number(p.column) || 0, time: lnTime_(p.createdAt), t: lnStamp_(p.createdAt) };
+  }).sort(function (a, b) { return b.t - a.t; });
+}
+
+function getBoards() {
+  requireTeacher_();
+  var posts = readTable_(classDb_(), 'boardPosts');
+  return { items: lnBoards_().map(function (b) {
+    var mine = posts.filter(function (p) { return String(p.boardId) === b.id; });
+    b.count = mine.length;
+    b.pending = mine.filter(function (p) { return !(p.approved === '' || isTrue_(p.approved)); }).length;
+    return b;
+  }), colors: LN_COLORS };
+}
+
+/** 교사: 보드 만들기·고치기. d = {title, prompt, open, needApproval, authorMode, allowLikes, layout, columns, nonce} */
+function saveBoard(id, d) {
+  requireTeacher_();
+  d = d || {};
+  var title = lnClip_(d.title, 80);
+  if (!title) throw new Error('보드 이름을 써 주세요.');
+  var cols = (Array.isArray(d.columns) ? d.columns : String(d.columns || '').split(/[|\n]/)).map(function (x) { return lnClip_(String(x).replace(/\|/g, '/'), 30); }).filter(String).slice(0, 6);
+  var rec = { title: title, prompt: lnClip_(d.prompt, 300), open: d.open !== false, needApproval: !!d.needApproval,
+    authorMode: d.authorMode === 'anon' ? 'anon' : 'number', allowLikes: d.allowLikes !== false,
+    layout: d.layout === 'columns' && cols.length ? 'columns' : 'wall', columns: cols.join('|') };
+  if (id) {
+    var oldB = lnMust_('boards', id, '보드');
+    // 이름 없이 쓴 글이 있으면 나중에 번호로 바꿀 수 없어요 (글쓴이가 드러나지 않게)
+    if (String(oldB.authorMode) === 'anon' && rec.authorMode !== 'anon' && lnPosts_(id).length) rec.authorMode = 'anon';
+    updateRecord_(classDb_(), 'boards', id, rec);
+  }
+  else if (lnOnce_(d.nonce)) appendRecord_(classDb_(), 'boards', rec);
+  return getBoards();
+}
+
+function setBoardOpen(id, open) {
+  requireTeacher_();
+  lnMust_('boards', id, '보드');
+  updateRecord_(classDb_(), 'boards', id, { open: !!open });
+  return getBoards();
+}
+
+function deleteBoard(id) {
+  requireTeacher_();
+  var gone = withLock_(function () {
+    var posts = deleteRecords_(classDb_(), 'boardPosts', function (p) { return String(p.boardId) === String(id); });
+    deleteRecords_(classDb_(), 'boards', function (b) { return String(b.id) === String(id); });
+    return posts;
+  });
+  var files = [];
+  gone.forEach(function (p) { files.push(String(p.fileId || ''), String(p.thumbId || '')); });
+  trashPhotos_(files);
+  return getBoards();
+}
+
+/** 친구에게 보이는 글쓴이 이름: 번호 또는 "친구" (이름은 절대 보내지 않아요) */
+function lnAuthorLabel_(board, authorId, nums) {
+  if (authorId === 'teacher') return '선생님';
+  if (board.authorMode === 'anon') return '친구';
+  return nums[authorId] ? nums[authorId] + '번' : '친구';
+}
+
+/** 교사: 보드 글 전체 (이름은 교사 화면에만, 이름 가리기는 화면에서 D.nm) */
+function getBoardPosts(boardId) {
+  requireTeacher_();
+  var b = lnBoard_(lnMust_('boards', boardId, '보드'));
+  var names = {}; rosterList_().forEach(function (r) { names[r.key] = r; });
+  var nums = lnNumbers_();
+  b.posts = lnPosts_(b.id).map(function (p) {
+    var r = names[p.authorId];
+    return { id: p.id, text: p.text, fileId: p.fileId, thumbId: p.thumbId, approved: p.approved, hidden: p.hidden, color: p.color, column: p.column,
+      time: p.time, likes: p.likes.length, teacher: p.authorId === 'teacher', label: lnAuthorLabel_(b, p.authorId, nums),
+      number: r ? r.number : 0, name: p.authorId === 'teacher' ? '선생님' : r ? r.name : '' };
+  });
+  return b;
+}
+
+/** 교사: approve / hide / show / delete */
+function moderatePost(postId, action) {
+  requireTeacher_();
+  var p = lnMust_('boardPosts', postId, '글');
+  if (action === 'approve') updateRecord_(classDb_(), 'boardPosts', postId, { approved: true, hidden: false });
+  else if (action === 'hide') updateRecord_(classDb_(), 'boardPosts', postId, { hidden: true });
+  else if (action === 'show') updateRecord_(classDb_(), 'boardPosts', postId, { hidden: false, approved: true });
+  else if (action === 'delete') { trashPhotos_([p.fileId, p.thumbId]); deleteRecord_(classDb_(), 'boardPosts', postId); }
+  else throw new Error('알 수 없는 요청이에요.');
+  return getBoardPosts(p.boardId);
+}
+
+function lnCleanPost_(board, text, color, column) {
+  return { text: lnClip_(text, 500), color: LN_COLORS.indexOf(color) >= 0 ? color : 'yellow',
+    column: board.layout === 'columns' ? Math.max(0, Math.min(board.columns.length - 1, Math.round(Number(column) || 0))) : 0 };
+}
+
+/** 교사도 글을 올릴 수 있어요 (예시 글) */
+function teacherPost(boardId, text, photoId, color, column, nonce) {
+  requireTeacher_();
+  var b = lnBoard_(lnMust_('boards', boardId, '보드'));
+  var rec = lnCleanPost_(b, text, color, column);
+  if (!rec.text && !photoId) throw new Error('글을 쓰거나 사진을 올려 주세요.');
+  lnOnceDo_(nonce, function () {
+    var ph = photoId ? claimPhoto_('teacher', photoId) : null;
+    appendRecord_(classDb_(), 'boardPosts', Object.assign(rec, { boardId: b.id, authorId: 'teacher', fileId: ph ? ph.fileId : '', thumbId: ph ? ph.thumbId : '', approved: true, hidden: false, likes: '' }));
+  });
+  return getBoardPosts(b.id);
+}
+
+/** 학생: 보드 목록 */
+function studentBoards(token) {
+  requireStudent_(token);
+  lnNeed_('boards');
+  return lnBoards_().slice(0, 30).map(function (b) { return { id: b.id, title: b.title, prompt: b.prompt, open: b.open }; });
+}
+
+/** 학생: 보드 하나. 친구 글은 공개된 것만, 이름 대신 번호나 "친구". 좋아요는 수만. */
+function studentBoard(token, boardId) {
+  var acc = requireStudent_(token);
+  lnNeed_('boards');
+  var sid = String(acc.studentId);
+  var b = lnBoard_(lnMust_('boards', boardId, '보드'));
+  var nums = lnNumbers_();
+  var posts = lnPosts_(b.id).filter(function (p) { return p.authorId === sid || (p.approved && !p.hidden); }).slice(0, 150).map(function (p) {
+    var mine = p.authorId === sid;
+    return { id: p.id, text: p.text, fileId: p.fileId, thumbId: p.thumbId, color: p.color, column: p.column, time: p.time, mine: mine,
+      label: mine ? '나' : lnAuthorLabel_(b, p.authorId, nums), pending: mine && !p.approved, hidden: mine && p.hidden,
+      likes: b.allowLikes ? p.likes.length : 0, liked: b.allowLikes && p.likes.indexOf(sid) >= 0 };
+  });
+  delete b.t;
+  b.posts = posts;
+  return b;
+}
+
+function postToBoard(token, boardId, text, photoId, color, column, nonce) {
+  var acc = requireStudent_(token);
+  lnNeed_('boards');
+  var sid = String(acc.studentId);
+  var b = lnBoard_(lnMust_('boards', boardId, '보드'));
+  if (!b.open) throw new Error('지금은 글을 받지 않아요.');
+  var rec = lnCleanPost_(b, text, color, column);
+  if (lnPosts_(b.id).filter(function (p) { return p.authorId === sid; }).length >= 20) throw new Error('한 보드에 20개까지 쓸 수 있어요.');
+  // 사진 동의가 없으면 친구들이 보는 보드에는 사진을 올리지 않아요 (작품은 과제 제출로 선생님만 봐요)
+  if (photoId) { var rr = rosterRowFor_(sid); if (!rr || !isTrue_(rr.consentPhoto)) throw new Error('보드에는 사진 없이 글만 올려 주세요. 사진은 과제 제출로 선생님께 보내요.'); }
+  if (!rec.text && !photoId) throw new Error('글을 쓰거나 사진을 올려 주세요.');
+  lnOnceDo_(nonce, function () {
+    var ph = photoId ? claimPhoto_(sid, photoId) : null;
+    appendRecord_(classDb_(), 'boardPosts', Object.assign(rec, { boardId: b.id, authorId: sid, fileId: ph ? ph.fileId : '', thumbId: ph ? ph.thumbId : '',
+      approved: !b.needApproval, hidden: false, likes: '', createdBy: 'student' }));
+  });
+  return studentBoard(token, b.id);
+}
+
+function deleteMyPost(token, postId) {
+  var acc = requireStudent_(token);
+  lnNeed_('boards');
+  var p = lnMust_('boardPosts', postId, '글');
+  if (String(p.authorId) !== String(acc.studentId)) throw new Error('내가 쓴 글만 지울 수 있어요.');
+  trashPhotos_([p.fileId, p.thumbId]);
+  deleteRecord_(classDb_(), 'boardPosts', postId);
+  return studentBoard(token, p.boardId);
+}
+
+/** 학생: 좋아요 (한 사람이 한 번, 다시 누르면 취소). 누가 눌렀는지는 서버에만 있어요. */
+function likePost(token, postId) {
+  var acc = requireStudent_(token);
+  lnNeed_('boards');
+  var sid = String(acc.studentId);
+  var out = withLock_(function () {
+    forget_(classDb_(), 'boardPosts');
+    var p = lnMust_('boardPosts', postId, '글');
+    var b = lnBoard_(lnMust_('boards', p.boardId, '보드'));
+    if (!b.allowLikes) throw new Error('이 보드는 좋아요를 쓰지 않아요.');
+    if (!(p.approved === '' || isTrue_(p.approved)) || isTrue_(p.hidden)) throw new Error('글을 찾지 못했어요.');
+    var likes = phSplit_(p.likes), i = likes.indexOf(sid);
+    if (i >= 0) likes.splice(i, 1); else likes.push(sid);
+    updateRecord_(classDb_(), 'boardPosts', postId, { likes: likes.join(',') });
+    return { likes: likes.length, liked: i < 0 };
+  });
+  return out;
+}
+
+/* ================= 4. 실시간 질문 ================= */
+
+var LN_LIVE_KINDS = ['word', 'choice', 'scale'];
+
+/** 워드클라우드용: 띄어쓰기·문장부호·끝말(요, 예요, 입니다)을 정리해서 같은 말끼리 모아요. */
+function lnNormWord_(s) {
+  s = String(s || '');
+  try { s = s.normalize('NFC'); } catch (e) {}
+  s = s.replace(/[\u0000-\u001f]/g, ' ').replace(/[.,!?~·…"'`()\[\]{}<>:;\/\\|^*_+=#$%&@-]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  var ends = ['했어요', '합니다', '해요', '입니다', '이에요', '이예요', '예요', '에요', '이요', '요'];
+  for (var i = 0; i < ends.length; i++) {
+    var e = ends[i];
+    if (s.length - e.length >= 2 && s.slice(-e.length) === e) { s = s.slice(0, -e.length).trim(); break; }
+  }
+  return s.slice(0, 20);
+}
+
+function lnLive_(q) {
+  var kind = LN_LIVE_KINDS.indexOf(String(q.kind)) >= 0 ? String(q.kind) : 'word';
+  var max = Math.max(3, Math.min(10, Number(q.scaleMax) || 5));
+  return { id: q.id, question: String(q.question || ''), kind: kind, options: String(q.options || '').split('|').filter(String),
+    scaleMax: max, open: isTrue_(q.open), anonymous: q.anonymous === '' || q.anonymous === undefined ? true : isTrue_(q.anonymous), t: lnStamp_(q.createdAt) };
+}
+function lnLives_() { return readTable_(classDb_(), 'liveQuestions').map(lnLive_).sort(function (a, b) { return b.t - a.t; }); }
+
+/** 지금 열린 질문을 캐시에 둬요. 학생 화면이 자주 물어봐도 시트를 덜 읽게요. */
+function lnLiveCache_(q) {
+  var c = CacheService.getScriptCache();
+  c.put('live:cur', q ? JSON.stringify({ id: q.id, question: q.question, kind: q.kind, options: q.options, scaleMax: q.scaleMax, anonymous: q.anonymous }) : 'none', 21600);
+}
+function lnLiveCurrent_() {
+  var c = CacheService.getScriptCache(), raw = c.get('live:cur');
+  if (raw) return raw === 'none' ? null : JSON.parse(raw);
+  var q = lnLives_().filter(function (x) { return x.open; })[0] || null;
+  lnLiveCache_(q);
+  return q ? JSON.parse(c.get('live:cur')) : null;
+}
+
+function getLiveQuestions() {
+  requireTeacher_();
+  var ans = readTable_(classDb_(), 'liveAnswers');
+  return lnLives_().slice(0, 60).map(function (q) {
+    q.count = ans.filter(function (a) { return String(a.questionId) === q.id; }).length;
+    return q;
+  });
+}
+
+/** 교사: 질문 만들기·고치기. d = {question, kind, options, scaleMax, anonymous, openNow, nonce} */
+function saveLiveQuestion(id, d) {
+  requireTeacher_();
+  d = d || {};
+  var question = lnClip_(d.question, 200);
+  if (!question) throw new Error('질문을 써 주세요.');
+  var kind = LN_LIVE_KINDS.indexOf(d.kind) >= 0 ? d.kind : 'word';
+  var opts = (Array.isArray(d.options) ? d.options : String(d.options || '').split('\n')).map(function (o) { return lnClip_(String(o).replace(/\|/g, '/'), 40); }).filter(String).slice(0, 8);
+  if (kind === 'choice' && opts.length < 2) throw new Error('선택지를 두 개 이상 넣어 주세요.');
+  var rec = { question: question, kind: kind, options: kind === 'choice' ? opts.join('|') : '', scaleMax: Math.max(3, Math.min(10, Number(d.scaleMax) || 5)), anonymous: d.anonymous !== false };
+  var newId = id;
+  if (id) {
+    var had = readTable_(classDb_(), 'liveAnswers').some(function (a) { return String(a.questionId) === String(id); });
+    var old = lnLive_(lnMust_('liveQuestions', id, '질문'));
+    if (had && (old.kind !== kind || old.options.join('|') !== rec.options)) throw new Error('답이 들어온 질문은 종류와 선택지를 바꿀 수 없어요. 새 질문으로 만들어 주세요.');
+    // 이름 없이 받은 답을 나중에 이름이 보이게 바꾸면(또는 그 반대) 누가 답했는지 드러나거나 답이 꼬여요
+    if (had && old.anonymous !== rec.anonymous) throw new Error('답이 들어온 질문은 "이름 없이"를 바꿀 수 없어요. 새 질문으로 만들어 주세요.');
+    updateRecord_(classDb_(), 'liveQuestions', id, rec);
+  } else if (lnOnce_(d.nonce)) newId = appendRecord_(classDb_(), 'liveQuestions', Object.assign(rec, { open: false })).id;
+  if (newId && d.openNow) return openLiveQuestion(newId);
+  if (id) { var cur = lnLiveCurrent_(); if (cur && cur.id === id) lnLiveCache_(lnLive_(lnFind_('liveQuestions', id))); }
+  return getLiveQuestions();
+}
+
+/** 교사: 이 질문 열기 (열린 다른 질문은 닫혀요. 한 번에 하나만) */
+function openLiveQuestion(id) {
+  requireTeacher_();
+  var q = lnLive_(lnMust_('liveQuestions', id, '질문'));
+  withLock_(function () {
+    lnLives_().forEach(function (x) { if (x.open && x.id !== q.id) updateRecord_(classDb_(), 'liveQuestions', x.id, { open: false }); });
+    if (!q.open) updateRecord_(classDb_(), 'liveQuestions', q.id, { open: true });
+  });
+  q.open = true;
+  lnLiveCache_(q);
+  return getLiveQuestions();
+}
+
+function closeLiveQuestion(id) {
+  requireTeacher_();
+  lnMust_('liveQuestions', id, '질문');
+  updateRecord_(classDb_(), 'liveQuestions', id, { open: false });
+  var cur = lnLiveCurrent_();
+  if (cur && cur.id === id) lnLiveCache_(null);
+  return getLiveQuestions();
+}
+
+function deleteLiveQuestion(id) {
+  requireTeacher_();
+  withLock_(function () {
+    deleteRecords_(classDb_(), 'liveAnswers', function (a) { return String(a.questionId) === String(id); });
+    deleteRecords_(classDb_(), 'liveQuestions', function (q) { return String(q.id) === String(id); });
+    lnAnsMapDrop_(id);
+  });
+  var cur = lnLiveCurrent_();
+  if (cur && cur.id === id) lnLiveCache_(null);
+  return getLiveQuestions();
+}
+
+/** 교사: 결과 (TV 화면이 3~4초마다 불러요. withList 가 아니면 가볍게 모은 값만) */
+function liveResults(id, withList) {
+  requireTeacher_();
+  var q = lnLive_(lnMust_('liveQuestions', id, '질문'));
+  var ans = readTable_(classDb_(), 'liveAnswers').filter(function (a) { return String(a.questionId) === q.id; });
+  var out = { id: q.id, question: q.question, kind: q.kind, options: q.options, scaleMax: q.scaleMax, open: q.open, anonymous: q.anonymous, n: ans.length };
+  if (q.kind === 'word') {
+    var m = {}, shown = {};
+    ans.forEach(function (a) { var k = lnNormWord_(a.text); if (!k) return; m[k] = (m[k] || 0) + 1; shown[k] = shown[k] || String(a.text).trim().slice(0, 20); });
+    out.words = Object.keys(m).map(function (k) { return { w: k, c: m[k] }; }).sort(function (a, b) { return b.c - a.c || (a.w < b.w ? -1 : 1); }).slice(0, 60);
+  } else if (q.kind === 'choice') {
+    out.counts = q.options.map(function () { return 0; });
+    ans.forEach(function (a) { var i = Number(a.text); if (i >= 0 && i < q.options.length) out.counts[i]++; });
+  } else {
+    out.counts = [];
+    for (var i = 0; i < q.scaleMax; i++) out.counts.push(0);
+    var sum = 0;
+    ans.forEach(function (a) { var v = Number(a.text); if (v >= 1 && v <= q.scaleMax) { out.counts[v - 1]++; sum += v; } });
+    out.avg = ans.length ? Math.round(sum / ans.length * 10) / 10 : 0;
+  }
+  if (withList) {
+    var names = {};
+    if (!q.anonymous) rosterList_().forEach(function (r) { names[r.key] = r; });
+    out.list = ans.map(function (a) {
+      var r = q.anonymous ? null : names[String(a.studentId)];
+      var t = q.kind === 'choice' ? (q.options[Number(a.text)] || '') : String(a.text);
+      return { text: t, number: r ? r.number : 0, name: r ? r.name : '', t: lnStamp_(a.createdAt) };
+    }).sort(function (a, b) { return (a.number || 999) - (b.number || 999) || a.t - b.t; });
+  }
+  return out;
+}
+
+function lnVoter_(q, sid) { return q.anonymous ? lnHash_('live' + q.id, sid) : sid; }
+
+/** 학생: 지금 열린 질문. knownId 가 같으면 {same:true} 만 (가볍게) */
+function liveNow(token, knownId) {
+  var acc = requireStudent_(token);
+  if (!enabled_('live')) return { none: true, off: true };
+  var q = lnLiveCurrent_();
+  if (!q) return { none: true };
+  if (knownId && knownId === q.id) return { same: true, id: q.id };
+  var me = lnVoter_(q, String(acc.studentId));
+  var map = lnAnsMapGet_(q.id), mine;
+  if (map) mine = map[me] ? { text: map[me][2] } : null;
+  else mine = readTable_(classDb_(), 'liveAnswers').filter(function (a) { return String(a.questionId) === q.id && String(a.studentId) === me; })[0];
+  return { id: q.id, question: q.question, kind: q.kind, options: q.options, scaleMax: q.scaleMax, anonymous: q.anonymous, mine: mine ? String(mine.text) : '' };
+}
+
+/** 학생: 답하기 (한 번, 다시 내면 바뀌어요) */
+function answerLive(token, questionId, value) {
+  var acc = requireStudent_(token);
+  lnNeed_('live');
+  // 지금 열린 질문이면 캐시에서 (30명이 한꺼번에 답해도 질문 탭을 매번 읽지 않게)
+  var cur = lnLiveCurrent_();
+  var q = cur && cur.id === String(questionId) ? Object.assign({ open: true }, cur) : lnLive_(lnMust_('liveQuestions', questionId, '질문'));
+  if (!q.open) throw new Error('이 질문은 끝났어요.');
+  var v;
+  if (q.kind === 'word') { v = lnClip_(value, 20).replace(/\s+/g, ' '); if (!v) throw new Error('한두 낱말로 써 주세요.'); }
+  else if (q.kind === 'choice') { v = Math.round(Number(value)); if (!(v >= 0 && v < q.options.length)) throw new Error('하나를 골라 주세요.'); v = String(v); }
+  else { v = Math.round(Number(value)); if (!(v >= 1 && v <= q.scaleMax)) throw new Error('점수를 골라 주세요.'); v = String(v); }
+  var me = lnVoter_(q, String(acc.studentId));
+  withLock_(function () { lnSaveLiveAnswer_(q.id, me, v); });
+  return { mine: v };
+}
+
+/*
+ * 실시간 질문 답 지도: 캐시 'lva:질문id' = {답한사람: [줄 id, 시트 줄 번호, 답]}
+ * 지도가 있으면 그 질문의 답이 모두 들어 있어요(답은 answerLive 로만 생겨요). 그래서 30명이 동시에 답해도
+ * 답 탭 전체를 매번 읽지 않아요. 줄 번호는 다른 줄이 지워지면 밀릴 수 있어서, 고치기 전에 그 줄의 id 를 확인해요.
+ */
+function lnAnsMapGet_(qid) {
+  var raw = CacheService.getScriptCache().get('lva:' + qid);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (e) { return null; }
+}
+function lnAnsMapPut_(qid, map) {
+  var s = JSON.stringify(map);
+  if (s.length < 90000) CacheService.getScriptCache().put('lva:' + qid, s, 21600); else lnAnsMapDrop_(qid);
+}
+function lnAnsMapDrop_(qid) { CacheService.getScriptCache().remove('lva:' + qid); }
+/** 시트를 한 번 읽어서 지도를 새로 만들어요. */
+function lnAnsMapBuild_(qid) {
+  var sh = sheet_(classDb_(), 'liveAnswers');
+  var values = sh.getDataRange().getValues(), h = values[0];
+  var jq = h.indexOf('questionId'), js = h.indexOf('studentId'), jt = h.indexOf('text'), map = {};
+  for (var i = 1; i < values.length; i++) {
+    if (String(values[i][jq]) !== String(qid)) continue;
+    var t = values[i][jt];
+    if (typeof t === 'string' && /^'[=+\-@\t\r]/.test(t)) t = t.slice(1);
+    map[String(values[i][js])] = [String(values[i][0]), i + 1, String(t)];
+  }
+  return map;
+}
+/** 잠금 안에서 불러요. 한 사람 한 줄: 있으면 답만 고치고, 없으면 한 줄 더해요. */
+function lnSaveLiveAnswer_(qid, me, v) {
+  var ss = classDb_(), sh = sheet_(ss, 'liveAnswers');
+  var map = lnAnsMapGet_(qid);
+  var hit = map && map[me];
+  if (hit) {
+    var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    var jt = header.indexOf('text');
+    var rowId = hit[1] <= sh.getLastRow() ? String(sh.getRange(hit[1], 1, 1, 1).getValues()[0][0]) : '';
+    if (jt >= 0 && rowId === hit[0]) {
+      sh.getRange(hit[1], jt + 1).setValue(cell_(v));
+      forget_(ss, 'liveAnswers');
+      map[me] = [hit[0], hit[1], v];
+      lnAnsMapPut_(qid, map);
+      return;
+    }
+    map = null; // 줄이 밀렸어요 → 새로 읽어요
+  }
+  if (!map) {
+    map = lnAnsMapBuild_(qid);
+    if (map[me]) {
+      updateRecord_(ss, 'liveAnswers', map[me][0], { text: v });
+      map[me][2] = v;
+      lnAnsMapPut_(qid, map);
+      return;
+    }
+  }
+  var rec = appendRecord_(ss, 'liveAnswers', { questionId: qid, studentId: me, text: v, createdBy: 'student' });
+  map[me] = [String(rec.id), sh.getLastRow(), v];
+  lnAnsMapPut_(qid, map);
+}
+
+/* ================= 5. 설문 ================= */
+
+var LN_Q_TYPES = ['single', 'multi', 'text', 'scale'];
+
+function lnCleanQuestions_(qs) {
+  var out = (qs || []).slice(0, 20).map(function (q) {
+    var type = LN_Q_TYPES.indexOf(q && q.type) >= 0 ? q.type : 'single';
+    var opts = type === 'single' || type === 'multi' ? (q.options || []).map(function (o) { return lnClip_(o, 60); }).filter(String).slice(0, 10) : [];
+    return { type: type, q: lnClip_(q && q.q, 200), options: opts };
+  }).filter(function (q) { return q.q && (q.type === 'text' || q.type === 'scale' || q.options.length >= 2); });
+  if (!out.length) throw new Error('문항을 하나 이상 넣어 주세요. (고르는 문항은 보기 2개 이상)');
+  return out;
+}
+
+function lnSurvey_(s) {
+  return { id: s.id, title: String(s.title || ''), intro: String(s.intro || ''), questions: lnJson_(s.questions, []), anonymous: isTrue_(s.anonymous),
+    open: isTrue_(s.open), closesAt: lnDate_(s.closesAt), forStudents: s.forStudents === '' || s.forStudents === undefined ? true : isTrue_(s.forStudents),
+    forParents: isTrue_(s.forParents), t: lnStamp_(s.createdAt) };
+}
+function lnSurveys_() { return readTable_(classDb_(), 'surveys').map(lnSurvey_).sort(function (a, b) { return b.t - a.t; }); }
+function lnSurveyLive_(s) { return s.open && (!s.closesAt || s.closesAt >= todayStr_()); }
+
+function getSurveys() {
+  requireTeacher_();
+  var resp = readTable_(classDb_(), 'surveyResponses');
+  return lnSurveys_().map(function (s) {
+    var mine = resp.filter(function (r) { return String(r.surveyId) === s.id; });
+    s.count = mine.length;
+    s.parentCount = mine.filter(function (r) { return /^p:/.test(String(r.respondentId)) || String(r.createdBy) === 'parent'; }).length;
+    s.live = lnSurveyLive_(s);
+    return s;
+  });
+}
+
+/** 교사: 설문 만들기·고치기. d = {title, intro, questions, anonymous, forStudents, forParents, closesAt, nonce} */
+function saveSurvey(id, d) {
+  requireTeacher_();
+  d = d || {};
+  var title = lnClip_(d.title, 100);
+  if (!title) throw new Error('설문 이름을 써 주세요.');
+  var rec = { title: title, intro: lnClip_(d.intro, 500), closesAt: lnDate_(d.closesAt), forStudents: d.forStudents !== false, forParents: !!d.forParents };
+  if (!rec.forStudents && !rec.forParents) throw new Error('누구에게 받을지 골라 주세요.');
+  var qs = lnCleanQuestions_(d.questions);
+  if (id) {
+    var old = lnSurvey_(lnMust_('surveys', id, '설문'));
+    var had = readTable_(classDb_(), 'surveyResponses').some(function (r) { return String(r.surveyId) === String(id); });
+    if (had) {
+      if (JSON.stringify(old.questions) !== JSON.stringify(qs) || old.anonymous !== !!d.anonymous) throw new Error('답이 들어온 설문은 문항과 "이름 없이"를 바꿀 수 없어요.');
+    } else { rec.questions = JSON.stringify(qs); rec.anonymous = !!d.anonymous; }
+    updateRecord_(classDb_(), 'surveys', id, rec);
+  } else if (lnOnce_(d.nonce)) appendRecord_(classDb_(), 'surveys', Object.assign(rec, { questions: JSON.stringify(qs), anonymous: !!d.anonymous, open: false }));
+  return getSurveys();
+}
+
+function setSurveyOpen(id, open) {
+  requireTeacher_();
+  lnMust_('surveys', id, '설문');
+  updateRecord_(classDb_(), 'surveys', id, { open: !!open });
+  return getSurveys();
+}
+
+function deleteSurvey(id) {
+  requireTeacher_();
+  withLock_(function () {
+    deleteRecords_(classDb_(), 'surveyResponses', function (r) { return String(r.surveyId) === String(id); });
+    deleteRecords_(classDb_(), 'surveys', function (x) { return String(x.id) === String(id); });
+  });
+  return getSurveys();
+}
+
+/** 답을 문항에 맞게 정리해요. 고르는 문항과 척도는 꼭 답해야 해요. */
+function lnCleanAnswers_(s, answers) {
+  answers = Array.isArray(answers) ? answers : [];
+  return s.questions.map(function (q, i) {
+    var a = answers[i];
+    if (q.type === 'single') { a = Math.round(Number(a)); if (!(a >= 0 && a < q.options.length) || answers[i] === '' || answers[i] === null || answers[i] === undefined) throw new Error((i + 1) + '번 문항을 골라 주세요.'); return a; }
+    if (q.type === 'multi') {
+      var arr = (Array.isArray(a) ? a : []).map(Number).filter(function (x, j, all) { return x >= 0 && x < q.options.length && Math.round(x) === x && all.indexOf(x) === j; }).sort();
+      if (!arr.length) throw new Error((i + 1) + '번 문항을 하나 이상 골라 주세요.');
+      return arr;
+    }
+    if (q.type === 'scale') { a = Math.round(Number(a)); if (!(a >= 1 && a <= 5)) throw new Error((i + 1) + '번 문항 점수를 골라 주세요.'); return a; }
+    return lnClip_(a, 500);
+  });
+}
+
+function lnRespondent_(s, rid) { return s.anonymous ? lnHash_('sv' + s.id, rid) : rid; }
+
+function lnSaveResponse_(s, rid, answers, by) {
+  if (!lnSurveyLive_(s)) throw new Error('설문이 끝났어요.');
+  var clean = lnCleanAnswers_(s, answers);
+  var me = lnRespondent_(s, rid);
+  upsert_(classDb_(), 'surveyResponses', function (r) { return String(r.surveyId) === s.id && String(r.respondentId) === me; },
+    function (old) { return old ? { answers: JSON.stringify(clean) } : { surveyId: s.id, respondentId: me, answers: JSON.stringify(clean), createdBy: by }; });
+  return clean;
+}
+
+function lnSurveysFor_(rid, who) {
+  var resp = readTable_(classDb_(), 'surveyResponses');
+  return lnSurveys_().filter(function (s) { return lnSurveyLive_(s) && (who === 'parent' ? s.forParents : s.forStudents); }).slice(0, 10).map(function (s) {
+    var me = lnRespondent_(s, rid);
+    var mine = resp.filter(function (r) { return String(r.surveyId) === s.id && String(r.respondentId) === me; })[0];
+    return { id: s.id, title: s.title, intro: s.intro, questions: s.questions, anonymous: s.anonymous, closesAt: s.closesAt, answers: mine ? lnJson_(mine.answers, null) : null };
+  });
+}
+
+/** 학생: 지금 받는 설문과 내 답 (마감 전에는 고칠 수 있어요) */
+function studentSurveys(token) {
+  var acc = requireStudent_(token);
+  lnNeed_('surveys');
+  return lnSurveysFor_(String(acc.studentId), 'student');
+}
+
+function submitSurvey(token, surveyId, answers) {
+  var acc = requireStudent_(token);
+  lnNeed_('surveys');
+  var s = lnSurvey_(lnMust_('surveys', surveyId, '설문'));
+  if (!s.forStudents) throw new Error('학생 설문이 아니에요.');
+  lnSaveResponse_(s, String(acc.studentId), answers, 'student');
+  return studentSurveys(token);
+}
+
+/** 학부모 화면용 (agent C): 학부모 확인을 마친 뒤 studentId(자녀)로 불러요. */
+function surveysForParent_(studentId) {
+  if (!enabled_('surveys')) return [];
+  return lnSurveysFor_('p:' + String(studentId), 'parent');
+}
+function submitParentSurvey_(studentId, surveyId, answers) {
+  if (!enabled_('surveys')) throw new Error('설문 기능이 꺼져 있어요.');
+  var s = lnSurvey_(lnMust_('surveys', surveyId, '설문'));
+  if (!s.forParents) throw new Error('학부모 설문이 아니에요.');
+  lnSaveResponse_(s, 'p:' + String(studentId), answers, 'parent');
+  return surveysForParent_(studentId);
+}
+
+/** 교사: 결과 요약 + 표(내려받기용). 이름 없는 설문은 이름을 보내지 않아요. */
+function surveyResults(id) {
+  requireTeacher_();
+  var s = lnSurvey_(lnMust_('surveys', id, '설문'));
+  var names = {}; if (!s.anonymous) rosterList_().forEach(function (r) { names[r.key] = r; });
+  var rows = readTable_(classDb_(), 'surveyResponses').filter(function (r) { return String(r.surveyId) === s.id; }).map(function (r) {
+    var rid = String(r.respondentId), parent = /^p:/.test(rid) || String(r.createdBy) === 'parent';
+    var st = s.anonymous ? null : names[rid.replace(/^p:/, '')];
+    return { who: parent ? '학부모' : '학생', number: st ? st.number : 0, name: st ? st.name : '', answers: lnJson_(r.answers, []), t: s.anonymous ? 0 : lnStamp_(r.createdAt) };
+  }).sort(function (a, b) { return (a.who < b.who ? -1 : a.who > b.who ? 1 : 0) || (a.number || 999) - (b.number || 999) || a.t - b.t; });
+  s.summary = s.questions.map(function (q, i) {
+    var o = { type: q.type, q: q.q, options: q.options, n: 0 };
+    if (q.type === 'single' || q.type === 'multi') {
+      o.counts = q.options.map(function () { return 0; });
+      rows.forEach(function (r) { var a = r.answers[i]; if (a === undefined || a === null || a === '') return; o.n++; [].concat(a).forEach(function (x) { if (o.counts[x] !== undefined) o.counts[x]++; }); });
+    } else if (q.type === 'scale') {
+      o.counts = [0, 0, 0, 0, 0]; var sum = 0;
+      rows.forEach(function (r) { var a = Number(r.answers[i]); if (a >= 1 && a <= 5) { o.counts[a - 1]++; sum += a; o.n++; } });
+      o.avg = o.n ? Math.round(sum / o.n * 10) / 10 : 0;
+    } else {
+      o.texts = rows.map(function (r) { return String(r.answers[i] || ''); }).filter(String).slice(0, 200);
+      o.n = o.texts.length;
+    }
+    return o;
+  });
+  s.rows = rows;
+  s.students = lnStudents_().length;
+  return s;
+}
+
+/* ================= 6. 앨범 ================= */
+
+var LN_AUD = ['teacher', 'students', 'parents', 'all'];
+
+function lnPhoto_(a) {
+  return { id: a.id, albumName: String(a.albumName || '앨범'), caption: String(a.caption || ''), fileId: String(a.fileId || ''), thumbId: String(a.thumbId || ''),
+    date: lnDate_(a.date) || fmtDate_(a.createdAt), audience: LN_AUD.indexOf(String(a.audience)) >= 0 ? String(a.audience) : 'teacher', t: lnStamp_(a.createdAt) };
+}
+function lnAlbum_() { return readTable_(classDb_(), 'album').map(lnPhoto_).sort(function (a, b) { return (b.date < a.date ? -1 : b.date > a.date ? 1 : 0) || b.t - a.t; }); }
+
+function getAlbum() {
+  requireTeacher_();
+  var photos = lnAlbum_();
+  var albums = [];
+  photos.forEach(function (p) { if (albums.indexOf(p.albumName) < 0) albums.push(p.albumName); });
+  var noConsent = readTable_(privateDb_(), 'roster').filter(function (r) { return !isTrue_(r.consentPhoto); })
+    .map(function (r) { return { number: Number(r.number), name: String(r.name) }; }).sort(function (a, b) { return a.number - b.number; });
+  return { photos: photos.slice(0, 600), albums: albums, noPhotoConsent: noConsent };
+}
+
+/** 교사: 사진 한 장을 앨범에 넣어요 (화면이 여러 장을 한 장씩 올려요) */
+function addAlbumPhoto(albumName, caption, audience, date, photoId) {
+  requireTeacher_();
+  var ph = claimPhoto_('teacher', photoId);
+  if (!ph) throw new Error('사진을 골라 주세요.');
+  var rec = { albumName: lnClip_(albumName, 40) || '우리 반 앨범', caption: lnClip_(caption, 200), fileId: ph.fileId, thumbId: ph.thumbId,
+    date: lnDate_(date) || todayStr_(), audience: LN_AUD.indexOf(audience) >= 0 ? audience : 'teacher' };
+  return { id: appendRecord_(classDb_(), 'album', rec).id };
+}
+
+/** 교사: 설명·공개 범위·앨범 이름 고치기 */
+function updateAlbumPhoto(id, patch) {
+  requireTeacher_();
+  lnMust_('album', id, '사진');
+  patch = patch || {};
+  var p = {};
+  if (patch.caption !== undefined) p.caption = lnClip_(patch.caption, 200);
+  if (patch.albumName !== undefined) p.albumName = lnClip_(patch.albumName, 40) || '우리 반 앨범';
+  if (LN_AUD.indexOf(patch.audience) >= 0) p.audience = patch.audience;
+  if (Object.keys(p).length) updateRecord_(classDb_(), 'album', id, p);
+  return getAlbum();
+}
+
+/** 교사: 한 앨범 전체의 공개 범위 */
+function setAlbumAudience(albumName, audience) {
+  requireTeacher_();
+  if (LN_AUD.indexOf(audience) < 0) throw new Error('보이는 사람을 골라 주세요.');
+  withLock_(function () {
+    lnAlbum_().forEach(function (p) { if (p.albumName === String(albumName) && p.audience !== audience) updateRecord_(classDb_(), 'album', p.id, { audience: audience }); });
+  });
+  return getAlbum();
+}
+
+function deleteAlbumPhoto(id) {
+  requireTeacher_();
+  var a = lnFind_('album', id);
+  if (a) { trashPhotos_([a.fileId, a.thumbId]); deleteRecord_(classDb_(), 'album', id); }
+  return getAlbum();
+}
+
+/** 학생: 학생에게 공개한 사진 (앨범별) */
+function studentAlbum(token) {
+  requireStudent_(token);
+  lnNeed_('album');
+  return lnAlbum_().filter(function (p) { return p.audience === 'students' || p.audience === 'all'; }).slice(0, 300)
+    .map(function (p) { return { id: p.id, albumName: p.albumName, caption: p.caption, fileId: p.fileId, thumbId: p.thumbId, date: p.date }; });
+}
+
+/** 학부모 화면용 (agent C): 학부모에게 공개한 사진 목록. 사진 내용은 parentThumbs_ / parentPhoto_ 로 */
+function albumForParent_() {
+  if (!enabled_('album')) return [];
+  return lnAlbum_().filter(function (p) { return p.audience === 'parents' || p.audience === 'all'; }).slice(0, 300)
+    .map(function (p) { return { id: p.id, albumName: p.albumName, caption: p.caption, fileId: p.fileId, thumbId: p.thumbId, date: p.date }; });
+}
+
+// ==================== life.gs ====================
+/**
+ * 담임 도우미 - 학급살이: 모둠·모둠 점수, 학급 화폐(통장·월급·가게)
+ * 수업 도구(사다리, 룰렛, 타이머 …)는 화면에서만 돌아가고, 서버에는 "모둠으로 저장"만 와요.
+ *
+ * 두 번 눌러도 두 번 들어가지 않게:
+ * - 화폐 내역(classMoney)은 ref 열로 막아요. (월급 'salary:달:학생', 하루 수당 'role:날짜:학생', 가게 'order:신청ID', 화면 요청 'req:요청ID:학생')
+ * - 모둠 점수(groupPoints)는 화면이 만든 요청 번호로 줄 id 를 정해요.
+ */
+
+var GROUP_COLORS = ['#3A43A6', '#E76F51', '#2A9D8F', '#E9A23B', '#8E5BB5', '#4C78B8', '#C44569', '#5C8A3A', '#7A5230', '#5E6275'];
+var GROUP_MAX = 12;
+var MONEY_MAX = 100000;
+var ORDER_PENDING_MAX = 3;
+
+/* ---------- 공통 ---------- */
+
+/** 학급 화폐와 모둠 점수 설정 (학급 DB classSettings) */
+function lifeSet_() {
+  var i = classInfo_();
+  var num = function (v, d) { var n = Math.floor(Number(v)); return isFinite(n) && n >= 0 ? n : d; };
+  return {
+    moneyName: String(i.moneyName || '별'), unit: String(i.moneyUnit || '별'),
+    dailyPay: num(i.roleDailyPay, 0), monthlyPay: num(i.roleMonthlyPay, 0), groupRate: num(i.groupMoneyRate, 0)
+  };
+}
+
+function clip_(s, n) { return String(s === undefined || s === null ? '' : s).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n); }
+
+function intIn_(v, lo, hi, what) {
+  var n = Number(v);
+  if (!isFinite(n) || Math.floor(n) !== n || n < lo || n > hi) throw new Error((what || '숫자') + '는 ' + lo + '부터 ' + hi + ' 사이의 정수로 써 주세요.');
+  return n;
+}
+
+/** 화면이 보낸 요청 번호. 모양이 이상하면 새로 만들어요(그때는 두 번 누름을 막지 못해요). */
+function reqId_(r) {
+  r = String(r || '');
+  return /^[A-Za-z0-9_-]{6,40}$/.test(r) ? r : Utilities.getUuid().slice(0, 13);
+}
+
+/** 계정이 생기기 전 명단 id 로 저장된 학생을 지금의 key(학생 ID)로 바꿔 주는 함수 */
+function keyFixer_() {
+  var m = {};
+  readTable_(privateDb_(), 'roster').forEach(function (r) { if (r.studentId) m[String(r.id)] = String(r.studentId); });
+  return function (k) { k = String(k || ''); return m[k] || k; };
+}
+
+function needMod_(id, label) {
+  if (!enabled_(id)) throw new Error(label + ' 기능이 꺼져 있어요.');
+}
+
+function monthStr_() { return todayStr_().slice(0, 7); }
+
+/* ---------- 화폐 내역 ---------- */
+
+function ledger_() {
+  var fix = keyFixer_();
+  return readTable_(classDb_(), 'classMoney').map(function (r) {
+    return { id: r.id, key: fix(r.studentId), amount: Number(r.amount) || 0, reason: String(r.reason || ''), kind: String(r.kind || ''),
+      date: fmtDate_(r.date) || fmtDate_(r.createdAt), ref: String(r.ref || '') };
+  });
+}
+
+function balances_(led) {
+  var m = {};
+  led.forEach(function (r) { m[r.key] = (m[r.key] || 0) + r.amount; });
+  return m;
+}
+
+/** 잠금 안에서 ref 가 이미 있는 줄은 빼고 넣어요. 들어간 줄 수를 돌려줘요. */
+function addMoneyRows_(rows, check) {
+  return withLock_(function () {
+    var ss = classDb_();
+    forget_(ss, 'classMoney');
+    var led = ledger_();
+    var have = {};
+    led.forEach(function (r) { if (r.ref) have[r.ref] = true; });
+    var fresh = rows.filter(function (r) { return !r.ref || !have[r.ref]; });
+    if (check) check(fresh, balances_(led));
+    if (fresh.length) appendRecords_(ss, 'classMoney', fresh.map(function (r) {
+      return { studentId: String(r.studentId), amount: r.amount, reason: r.reason || '', kind: r.kind || 'etc', date: r.date || todayStr_(), ref: r.ref || '', createdBy: r.createdBy || '' };
+    }));
+    return fresh.length;
+  });
+}
+
+function rosterKeys_() {
+  var m = {};
+  rosterList_().forEach(function (r) { m[r.key] = r; });
+  return m;
+}
+
+/* ---------- 학급 화폐: 교사 ---------- */
+
+/** 교사: 학급 화폐 전체 (잔액, 최근 내역, 가게, 신청) */
+function getMoney() {
+  requireTeacher_();
+  needMod_('money', '학급 화폐');
+  var set = lifeSet_();
+  var roster = rosterList_();
+  var names = {}; roster.forEach(function (r) { names[r.key] = r; });
+  var led = ledger_();
+  var bal = balances_(led);
+  var month = monthStr_();
+  var salaryDone = led.some(function (r) { return r.ref.indexOf('salary:' + month + ':') === 0; });
+  var orders = ordersList_().map(function (o) { var s = names[o.key]; o.number = s ? s.number : ''; o.name = s ? s.name : ''; o.balance = bal[o.key] || 0; return o; });
+  return {
+    settings: set, month: month, salaryDone: salaryDone,
+    students: roster.map(function (r) { return { key: r.key, number: r.number, name: r.name, balance: bal[r.key] || 0, hasAccount: !!r.studentId }; }),
+    recent: led.slice(-60).reverse().map(function (r) { var s = names[r.key]; return { id: r.id, number: s ? s.number : '', name: s ? s.name : '(명단에 없음)', amount: r.amount, reason: r.reason, kind: r.kind, date: r.date }; }),
+    items: shopItems_(false),
+    pending: orders.filter(function (o) { return o.status === 'requested'; }),
+    decided: orders.filter(function (o) { return o.status !== 'requested' && o.status !== 'canceled'; }).slice(0, 20),
+    rolePeople: rolePeople_().length
+  };
+}
+
+/** 교사: 한 학생의 통장 내역 */
+function getStudentLedger(key) {
+  requireTeacher_();
+  needMod_('money', '학급 화폐');
+  key = String(key);
+  if (!rosterKeys_()[key]) throw new Error('명단에 없는 학생이에요.');
+  var list = ledger_().filter(function (r) { return r.key === key; });
+  return { balance: list.reduce(function (n, r) { return n + r.amount; }, 0), list: list.reverse().slice(0, 100).map(function (r) { return { amount: r.amount, reason: r.reason, kind: r.kind, date: r.date }; }) };
+}
+
+/** 교사: 화폐 이름, 단위, 1인 1역 수당·월급, 모둠 점수 1점당 금액 */
+function saveMoneySettings(name, unit, dailyPay, monthlyPay, groupRate) {
+  requireTeacher_();
+  name = clip_(name, 10) || '별';
+  unit = clip_(unit, 5) || name.slice(0, 5);
+  dailyPay = intIn_(dailyPay || 0, 0, 1000, '하루 수당');
+  monthlyPay = intIn_(monthlyPay || 0, 0, MONEY_MAX, '한 달 월급');
+  groupRate = intIn_(groupRate || 0, 0, 1000, '모둠 점수 1점당 금액');
+  var ss = classDb_();
+  withLock_(function () {
+    setKeyValue_(ss, 'classSettings', 'moneyName', name, '학급 화폐 이름');
+    setKeyValue_(ss, 'classSettings', 'moneyUnit', unit, '학급 화폐 단위');
+    setKeyValue_(ss, 'classSettings', 'roleDailyPay', dailyPay, '1인 1역 "오늘 했어요" 하루 수당');
+    setKeyValue_(ss, 'classSettings', 'roleMonthlyPay', monthlyPay, '1인 1역 한 달 월급');
+    setKeyValue_(ss, 'classSettings', 'groupMoneyRate', groupRate, '모둠 점수 1점당 화폐');
+  });
+  return lifeSet_();
+}
+
+/** 교사: 여러 학생에게 주거나(take=false) 빼요(take=true). 뺄 때 잔액이 모자라면 아무에게도 빼지 않아요. */
+function giveMoney(keys, amount, reason, take, reqId) {
+  requireTeacher_();
+  needMod_('money', '학급 화폐');
+  amount = intIn_(amount, 1, MONEY_MAX, '금액');
+  var roster = rosterKeys_();
+  keys = (keys || []).map(String).filter(function (k, i, a) { return roster[k] && a.indexOf(k) === i; });
+  if (!keys.length) throw new Error('학생을 골라 주세요.');
+  reason = clip_(reason, 40) || (take ? '선생님이 뺌' : '선생님이 줌');
+  var rid = reqId_(reqId);
+  var rows = keys.map(function (k) { return { studentId: k, amount: take ? -amount : amount, reason: reason, kind: take ? 'fine' : 'give', ref: 'req:' + rid + ':' + k }; });
+  addMoneyRows_(rows, function (fresh, bal) {
+    if (!take) return;
+    var short = fresh.filter(function (r) { return (bal[r.studentId] || 0) + r.amount < 0; }).map(function (r) { return roster[r.studentId].number + '번'; });
+    if (short.length) throw new Error(short.join(', ') + ' 학생은 잔액이 모자라서 뺄 수 없어요. (잔액은 0보다 작아질 수 없어요)');
+  });
+  return getMoney();
+}
+
+/** 지금 1인 1역을 맡은 학생 key 목록 */
+function rolePeople_() {
+  var roles = roleList_();
+  if (!roles.length) return [];
+  var keys = [];
+  assignment_(roles, rosterList_(), roleSettings_().offset).forEach(function (a) { a.keys.forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
+  return keys;
+}
+
+/** 교사: 이번 달 1인 1역 월급 (한 달에 한 번만 들어가요) */
+function paySalary() {
+  requireTeacher_();
+  needMod_('money', '학급 화폐');
+  var set = lifeSet_();
+  if (!(set.monthlyPay > 0)) throw new Error('설정 → 기능별 설정에서 한 달 월급을 먼저 정해 주세요.');
+  var people = rolePeople_();
+  if (!people.length) throw new Error('1인 1역을 맡은 학생이 없어요.');
+  var month = monthStr_();
+  var n = addMoneyRows_(people.map(function (k) { return { studentId: k, amount: set.monthlyPay, reason: (Number(month.slice(5)) + '월 월급 (1인 1역)'), kind: 'salary', ref: 'salary:' + month + ':' + k }; }));
+  var out = getMoney();
+  out.paidCount = n;
+  return out;
+}
+
+/** 1인 1역 "오늘 했어요" 하루 수당. roles.gs 의 checkRoleDone 이 불러요. 하루에 한 번만, 새로 들어간 금액을 돌려줘요. */
+function payRoleDaily_(acc) {
+  try {
+    if (!enabled_('money')) return 0;
+    var amt = lifeSet_().dailyPay;
+    if (!(amt > 0)) return 0;
+    var key = String(acc.studentId), today = todayStr_();
+    return addMoneyRows_([{ studentId: key, amount: amt, reason: '1인 1역 했어요', kind: 'role', date: today, ref: 'role:' + today + ':' + key, createdBy: 'student' }]) ? amt : 0;
+  } catch (e) {
+    return 0; // 수당이 안 들어가도 "오늘 했어요"는 저장돼요.
+  }
+}
+
+/* ---------- 가게 ---------- */
+
+function shopItems_(activeOnly) {
+  return readTable_(classDb_(), 'shopItems').map(function (r) {
+    var st = Number(r.stock);
+    return { id: r.id, name: String(r.name), price: Number(r.price) || 0, stock: r.stock === '' || !isFinite(st) ? -1 : st, description: String(r.description || ''), active: r.active === '' ? true : isTrue_(r.active) };
+  }).filter(function (x) { return !activeOnly || x.active; });
+}
+
+function ordersList_() {
+  var fix = keyFixer_();
+  return readTable_(classDb_(), 'shopOrders').map(function (o) {
+    return { id: o.id, itemId: String(o.itemId), key: fix(o.studentId), price: Number(o.price) || 0, status: String(o.status || 'requested'), itemName: String(o.itemName || ''), date: fmtDate_(o.createdAt) };
+  }).reverse();
+}
+
+/** 교사: 가게 물건 넣기·고치기. id 가 없으면 같은 이름의 물건을 고쳐요(두 번 눌러도 하나만). */
+function saveShopItem(id, name, price, stock, description, active) {
+  requireTeacher_();
+  needMod_('money', '학급 화폐');
+  name = requireText_(clip_(name, 60), 30, '물건 이름');
+  var obj = { name: name, price: intIn_(price, 0, MONEY_MAX, '가격'), stock: intIn_(stock === '' || stock === null || stock === undefined ? -1 : stock, -1, 999, '남은 개수'),
+    description: clip_(description, 100), active: active === undefined ? true : !!active };
+  upsert_(classDb_(), 'shopItems', function (r) { return id ? String(r.id) === String(id) : String(r.name) === name; }, function (old) {
+    if (id && !old) throw new Error('고칠 물건을 찾지 못했어요.');
+    return obj;
+  });
+  return getMoney();
+}
+
+function deleteShopItem(id) {
+  requireTeacher_();
+  needMod_('money', '학급 화폐');
+  deleteRecord_(classDb_(), 'shopItems', id);
+  return getMoney();
+}
+
+/** 교사: 구매 신청 승인(잔액에서 빼요) 또는 거절. 이미 정한 신청은 그대로 둬요. */
+function decideOrder(orderId, ok) {
+  requireTeacher_();
+  needMod_('money', '학급 화폐');
+  var ss = classDb_();
+  withLock_(function () {
+    forget_(ss, 'shopOrders');
+    var o = ordersList_().filter(function (x) { return x.id === String(orderId); })[0];
+    if (!o) throw new Error('신청을 찾지 못했어요.');
+    if (o.status !== 'requested') return;
+    if (!ok) { updateRecord_(ss, 'shopOrders', o.id, { status: 'rejected', decidedAt: new Date() }); return; }
+    var item = shopItems_(false).filter(function (x) { return x.id === o.itemId; })[0];
+    if (item && item.stock === 0) throw new Error('"' + o.itemName + '"이(가) 다 팔렸어요. 거절하거나 개수를 늘려 주세요.');
+    addMoneyRows_([{ studentId: o.key, amount: -o.price, reason: '가게: ' + o.itemName, kind: 'shop', ref: 'order:' + o.id }], function (fresh, bal) {
+      if (fresh.length && (bal[o.key] || 0) - o.price < 0) throw new Error('잔액이 모자라서 승인할 수 없어요.');
+    });
+    if (item && item.stock > 0) updateRecord_(ss, 'shopItems', item.id, { stock: item.stock - 1 });
+    updateRecord_(ss, 'shopOrders', o.id, { status: 'approved', decidedAt: new Date() });
+  });
+  return getMoney();
+}
+
+/** 교사: 산 쿠폰을 썼다고 표시 */
+function markOrderUsed(orderId) {
+  requireTeacher_();
+  needMod_('money', '학급 화폐');
+  upsert_(classDb_(), 'shopOrders', function (o) { return String(o.id) === String(orderId); }, function (old) {
+    if (!old) throw new Error('신청을 찾지 못했어요.');
+    return String(old.status) === 'approved' ? { status: 'used' } : null;
+  });
+  return getMoney();
+}
+
+/* ---------- 학급 화폐: 학생 (자기 것만) ---------- */
+
+function myMoneyData_(acc) {
+  var key = String(acc.studentId);
+  var set = lifeSet_();
+  var mine = ledger_().filter(function (r) { return r.key === key; });
+  var balance = mine.reduce(function (n, r) { return n + r.amount; }, 0);
+  var orders = ordersList_().filter(function (o) { return o.key === key; });
+  var pending = orders.filter(function (o) { return o.status === 'requested'; }).reduce(function (n, o) { return n + o.price; }, 0);
+  return {
+    name: set.moneyName, unit: set.unit, balance: balance, available: balance - pending,
+    ledger: mine.reverse().slice(0, 30).map(function (r) { return { amount: r.amount, reason: r.reason, kind: r.kind, date: r.date }; }),
+    items: shopItems_(true).map(function (x) { return { id: x.id, name: x.name, price: x.price, soldOut: x.stock === 0, description: x.description }; }),
+    orders: orders.filter(function (o) { return o.status !== 'canceled'; }).slice(0, 15).map(function (o) { return { id: o.id, itemName: o.itemName, price: o.price, status: o.status, date: o.date }; })
+  };
+}
+
+/** 학생: 내 통장 */
+function myMoney(token) {
+  var acc = requireStudent_(token);
+  needMod_('money', '학급 화폐');
+  return myMoneyData_(acc);
+}
+
+/** 학생: "사고 싶어요" (선생님이 승인하면 통장에서 빠져요). 같은 물건을 기다리는 중이면 또 만들지 않아요. */
+function requestPurchase(token, itemId) {
+  var acc = requireStudent_(token);
+  needMod_('money', '학급 화폐');
+  var key = String(acc.studentId);
+  withLock_(function () {
+    forget_(classDb_(), 'shopOrders');
+    var item = shopItems_(true).filter(function (x) { return x.id === String(itemId); })[0];
+    if (!item) throw new Error('지금은 살 수 없는 물건이에요.');
+    if (item.stock === 0) throw new Error('다 팔렸어요.');
+    var d = myMoneyData_(acc);
+    var waiting = d.orders.filter(function (o) { return o.status === 'requested'; });
+    if (ordersList_().some(function (o) { return o.key === key && o.itemId === item.id && o.status === 'requested'; })) return;
+    if (waiting.length >= ORDER_PENDING_MAX) throw new Error('선생님이 확인하기를 기다리는 신청이 ' + ORDER_PENDING_MAX + '개 있어요. 조금 기다려 주세요.');
+    if (d.available < item.price) throw new Error(d.unit + '이(가) 모자라요. (쓸 수 있는 돈 ' + d.available + d.unit + ')');
+    appendRecord_(classDb_(), 'shopOrders', { itemId: item.id, studentId: key, price: item.price, status: 'requested', itemName: item.name, createdBy: 'student' });
+  });
+  return myMoneyData_(acc);
+}
+
+/** 학생: 기다리는 신청 취소 */
+function cancelPurchase(token, orderId) {
+  var acc = requireStudent_(token);
+  needMod_('money', '학급 화폐');
+  var key = String(acc.studentId);
+  var fix = keyFixer_();
+  upsert_(classDb_(), 'shopOrders', function (o) { return String(o.id) === String(orderId) && fix(o.studentId) === key; }, function (old) {
+    if (!old) throw new Error('신청을 찾지 못했어요.');
+    return String(old.status) === 'requested' ? { status: 'canceled' } : null;
+  });
+  return myMoneyData_(acc);
+}
+
+/* ---------- 모둠 ---------- */
+
+function groupPeriod_() { return Math.max(1, Number(classInfo_().groupPeriod) || 1); }
+
+function groupsActive_() {
+  var fix = keyFixer_();
+  return readTable_(classDb_(), 'groups').filter(function (g) { return g.active === '' || isTrue_(g.active); }).map(function (g, i) {
+    return { id: g.id, name: String(g.name), color: /^#[0-9A-Fa-f]{6}$/.test(String(g.color)) ? String(g.color) : GROUP_COLORS[i % GROUP_COLORS.length],
+      members: String(g.members || '').split(',').map(function (s) { return fix(s.trim()); }).filter(Boolean), setName: String(g.setName || '') };
+  });
+}
+
+function groupPointRows_() {
+  return readTable_(classDb_(), 'groupPoints').map(function (p) {
+    return { id: p.id, groupId: String(p.groupId), amount: Number(p.amount) || 0, reason: String(p.reason || ''), date: fmtDate_(p.date) || fmtDate_(p.createdAt), period: Number(p.period) || 1 };
+  });
+}
+
+function groupScores_(groups, rows, period) {
+  var m = {};
+  rows.forEach(function (p) { if (p.period === period) m[p.groupId] = (m[p.groupId] || 0) + p.amount; });
+  return groups.map(function (g) { return { id: g.id, name: g.name, color: g.color, points: m[g.id] || 0, size: g.members.length }; });
+}
+
+/** 교사: 모둠과 점수 */
+function getGroups() {
+  requireTeacher_();
+  needMod_('groups', '모둠');
+  var roster = rosterList_();
+  var names = {}; roster.forEach(function (r) { names[r.key] = r; });
+  var groups = groupsActive_();
+  var rows = groupPointRows_();
+  var period = groupPeriod_();
+  var scores = groupScores_(groups, rows, period);
+  var allNames = {};
+  readTable_(classDb_(), 'groups').forEach(function (g) { allNames[g.id] = String(g.name); });
+  var past = [];
+  for (var p = period - 1; p >= Math.max(1, period - 5); p--) {
+    var tot = {};
+    rows.forEach(function (r) { if (r.period === p) tot[r.groupId] = (tot[r.groupId] || 0) + r.amount; });
+    var list = Object.keys(tot).map(function (id) { return { name: allNames[id] || '지운 모둠', points: tot[id] }; }).sort(function (a, b) { return b.points - a.points; });
+    if (list.length) past.push({ period: p, rows: list });
+  }
+  var set = lifeSet_();
+  var month = groups.length ? groups[0].setName : '';
+  var converted = {};
+  if (enabled_('money')) ledger_().forEach(function (r) { var m = /^group:(\d+):([^:]+):/.exec(r.ref); if (m && Number(m[1]) === period) converted[m[2]] = true; });
+  return {
+    period: period, setName: month,
+    groups: groups.map(function (g, i) {
+      return { id: g.id, name: g.name, color: g.color, points: scores[i].points, converted: !!converted[g.id],
+        members: g.members.filter(function (k) { return names[k]; }).map(function (k) { return { key: k, number: names[k].number, name: names[k].name }; }) };
+    }),
+    students: roster.map(function (r) { return { key: r.key, number: r.number, name: r.name }; }),
+    history: rows.slice(-40).reverse().map(function (r) { return { id: r.id, group: allNames[r.groupId] || '지운 모둠', amount: r.amount, reason: r.reason, date: r.date, period: r.period, now: r.period === period }; }),
+    past: past, moneyOn: enabled_('money'), rate: set.groupRate, unit: set.unit, colors: GROUP_COLORS
+  };
+}
+
+/** 모둠 목록 정리: 이름·색·모둠원 검사, 한 학생은 한 모둠에만 */
+function cleanGroups_(list) {
+  var roster = rosterKeys_();
+  var used = {}, names = {};
+  list = (list || []).slice(0, GROUP_MAX + 1);
+  if (list.length > GROUP_MAX) throw new Error('모둠은 ' + GROUP_MAX + '개까지 만들 수 있어요.');
+  return list.map(function (g, i) {
+    var name = clip_(g.name, 20) || (i + 1) + '모둠';
+    if (names[name]) throw new Error('모둠 이름 "' + name + '"이 두 번 나와요. 이름을 다르게 해 주세요.');
+    names[name] = true;
+    var members = (g.members || []).map(String).filter(function (k) { if (!roster[k] || used[k]) return false; used[k] = true; return true; });
+    return { id: g.id ? String(g.id) : '', name: name, color: /^#[0-9A-Fa-f]{6}$/.test(String(g.color)) ? String(g.color) : GROUP_COLORS[i % GROUP_COLORS.length], members: members };
+  });
+}
+
+/**
+ * 교사: 모둠 저장. list = [{id?, name, color, members:[key]}]
+ * id 가 있으면 그 모둠을, 없으면 같은 이름의 모둠을 고쳐요. 목록에 없는 모둠은 쉬게 해요(점수 내역은 남아요).
+ * fresh 가 true 면(수업 도구 "모둠 만들기"에서 저장) 지금 모둠을 모두 쉬게 하고 새로 만들고, 점수도 새 판으로 시작해요.
+ */
+function saveGroups(list, setName, fresh) {
+  requireTeacher_();
+  needMod_('groups', '모둠');
+  list = cleanGroups_(list);
+  setName = clip_(setName, 30);
+  var ss = classDb_();
+  withLock_(function () {
+    forget_(ss, 'groups');
+    var cur = groupsActive_();
+    if (fresh) {
+      // 똑같은 모둠을 두 번 저장하면(두 번 누름) 그대로 둬요.
+      var sig = function (gs) { return gs.map(function (g) { return g.name + ':' + g.members.slice().sort().join(','); }).join('|'); };
+      if (cur.length && sig(cur) === sig(list)) return;
+      cur.forEach(function (g) { updateRecord_(ss, 'groups', g.id, { active: false }); });
+      if (cur.length) setKeyValue_(ss, 'classSettings', 'groupPeriod', groupPeriod_() + 1, '모둠 점수 몇 번째 판');
+      if (list.length) appendRecords_(ss, 'groups', list.map(function (g) { return { name: g.name, members: g.members.join(','), color: g.color, active: true, setName: setName }; }));
+      return;
+    }
+    var claimed = {};
+    list.forEach(function (g) {
+      var old = cur.filter(function (c) { return !claimed[c.id] && (g.id ? c.id === g.id : c.name === g.name); })[0];
+      if (old) {
+        claimed[old.id] = true;
+        updateRecord_(ss, 'groups', old.id, { name: g.name, color: g.color, members: g.members.join(','), setName: setName || old.setName });
+      } else {
+        var made = appendRecord_(ss, 'groups', { name: g.name, members: g.members.join(','), color: g.color, active: true, setName: setName });
+        claimed[made.id] = true;
+      }
+    });
+    cur.forEach(function (c) { if (!claimed[c.id]) updateRecord_(ss, 'groups', c.id, { active: false }); });
+  });
+  return getGroups();
+}
+
+/** 교사: 모둠 점수 주기 (+/-). reqId 가 같으면 한 번만 들어가요. */
+function addGroupPoints(groupIds, amount, reason, reqId) {
+  requireTeacher_();
+  needMod_('groups', '모둠');
+  amount = intIn_(amount, -10, 10, '점수');
+  if (!amount) throw new Error('점수를 골라 주세요.');
+  var active = {};
+  groupsActive_().forEach(function (g) { active[g.id] = true; });
+  groupIds = (groupIds || []).map(String).filter(function (id, i, a) { return active[id] && a.indexOf(id) === i; });
+  if (!groupIds.length) throw new Error('모둠을 골라 주세요.');
+  reason = clip_(reason, 40);
+  var rid = reqId_(reqId);
+  var ss = classDb_();
+  withLock_(function () {
+    forget_(ss, 'groupPoints');
+    var have = {};
+    readTable_(ss, 'groupPoints').forEach(function (p) { have[String(p.id)] = true; });
+    var period = groupPeriod_(), today = todayStr_();
+    var rows = groupIds.map(function (g) { return { id: 'GRP-' + rid + '-' + g, groupId: g, amount: amount, reason: reason, date: today, period: period }; })
+      .filter(function (r) { return !have[r.id]; });
+    if (rows.length) appendRecords_(ss, 'groupPoints', rows);
+  });
+  return getGroups();
+}
+
+/** 교사: 잘못 준 점수 하나 지우기 (지금 판의 것만) */
+function undoGroupPoint(id) {
+  requireTeacher_();
+  needMod_('groups', '모둠');
+  var row = groupPointRows_().filter(function (p) { return p.id === String(id); })[0];
+  if (row && row.period === groupPeriod_()) deleteRecord_(classDb_(), 'groupPoints', row.id);
+  return getGroups();
+}
+
+/** 교사: 점수를 0으로 새로 시작 (지난 점수는 내역에 남아요) */
+function resetGroupPoints(expectPeriod) {
+  requireTeacher_();
+  needMod_('groups', '모둠');
+  withLock_(function () {
+    forget_(classDb_(), 'classSettings');
+    var p = groupPeriod_();
+    // 두 번 눌러도 한 번만 넘어가요.
+    if (expectPeriod && Number(expectPeriod) !== p) return;
+    setKeyValue_(classDb_(), 'classSettings', 'groupPeriod', p + 1, '모둠 점수 몇 번째 판');
+  });
+  return getGroups();
+}
+
+/** 교사: 지금 판의 모둠 점수를 학급 화폐로 바꿔요. 모둠원 모두에게 (점수 × 1점당 금액). 모둠마다 한 판에 한 번만. */
+function groupsToMoney() {
+  requireTeacher_();
+  needMod_('groups', '모둠');
+  needMod_('money', '학급 화폐');
+  var set = lifeSet_();
+  if (!(set.groupRate > 0)) throw new Error('설정 → 기능별 설정에서 "모둠 점수 1점당" 금액을 먼저 정해 주세요.');
+  var period = groupPeriod_();
+  var groups = groupsActive_();
+  var scores = groupScores_(groups, groupPointRows_(), period);
+  var rows = [];
+  groups.forEach(function (g, i) {
+    var pts = scores[i].points;
+    if (pts <= 0) return;
+    g.members.forEach(function (k) { rows.push({ studentId: k, amount: pts * set.groupRate, reason: g.name + ' 모둠 점수 ' + pts + '점', kind: 'group', ref: 'group:' + period + ':' + g.id + ':' + k }); });
+  });
+  var n = rows.length ? addMoneyRows_(rows) : 0;
+  var out = getGroups();
+  out.paidCount = n;
+  return out;
+}
+
+/** 학생: 우리 모둠과 모둠 점수판 (모둠 이름과 점수만, 친구 이름은 보내지 않아요) */
+function myGroups(token) {
+  var acc = requireStudent_(token);
+  needMod_('groups', '모둠');
+  var key = String(acc.studentId);
+  var groups = groupsActive_();
+  var scores = groupScores_(groups, groupPointRows_(), groupPeriod_());
+  var mine = null;
+  groups.forEach(function (g, i) { if (g.members.indexOf(key) >= 0) mine = { name: g.name, color: g.color, points: scores[i].points, size: g.members.length }; });
+  return { mine: mine, board: scores.map(function (s) { return { name: s.name, color: s.color, points: s.points, mine: !!(mine && mine.name === s.name) }; }) };
+}
+
+/* ---------- 교사 홈 카드 ---------- */
+
+function getLifeHome() {
+  requireTeacher_();
+  var out = {};
+  if (enabled_('groups')) {
+    var groups = groupsActive_();
+    out.groups = groupScores_(groups, groupPointRows_(), groupPeriod_()).map(function (s) { return { id: s.id, name: s.name, color: s.color, points: s.points }; });
+  }
+  if (enabled_('money')) {
+    out.pending = readTable_(classDb_(), 'shopOrders').filter(function (o) { return String(o.status || 'requested') === 'requested'; }).length;
+    out.unit = lifeSet_().unit;
+    out.salaryDone = ledger_().some(function (r) { return r.ref.indexOf('salary:' + monthStr_() + ':') === 0; });
+    out.monthlyPay = lifeSet_().monthlyPay;
+  }
+  return out;
+}
+
+/** 교사: 학급 화폐 설정만 (설정 → 기능별 설정 카드) */
+function getMoneySettings() {
+  requireTeacher_();
+  return lifeSet_();
+}
+
+// ==================== links.gs ====================
+/**
+ * 담임 도우미 - 바로가기 (3.0.0)
+ * 자주 쓰는 사이트를 모아요. 보이는 곳: teacher(선생님만) / student(학생만) / all(모두)
+ * 학교 공통 DB에 수학 코스웨어·글봄 주소가 있으면 함께 보여요.
+ */
+
+function linkRows_() {
+  return readTable_(classDb_(), 'links').map(function (l) {
+    return { id: l.id, title: String(l.title || ''), url: String(l.url || ''), audience: String(l.audience || 'all'), order: Number(l.order) || 0 };
+  }).sort(function (a, b) { return a.order - b.order; });
+}
+
+/** role: 'teacher' | 'student' — 화면에 보일 바로가기 */
+function linksFor_(role) {
+  if (!enabled_('links')) return [];
+  var out = [];
+  var school = schoolSettings_();
+  if (role !== 'parent' && safeUrl_(school.mathUrl)) out.push({ title: '수학 코스웨어', url: safeUrl_(school.mathUrl), school: true });
+  if (role !== 'parent' && safeUrl_(school.geulbomUrl)) out.push({ title: '글봄', url: safeUrl_(school.geulbomUrl), school: true });
+  linkRows_().forEach(function (l) {
+    if (l.audience === 'all' || l.audience === role) out.push({ title: l.title, url: l.url });
+  });
+  return out;
+}
+
+/** 교사: 바로가기 목록 */
+function getLinks() {
+  requireTeacher_();
+  return { links: linkRows_(), school: linksFor_('teacher').filter(function (l) { return l.school; }) };
+}
+
+/** 공통 DB 등에서 읽은 주소: 이상하면 빈 칸 */
+function safeUrl_(url) { if (!url) return ''; try { return cleanUrl_(url); } catch (e) { return ''; } }
+
+function cleanUrl_(url) {
+  url = String(url || '').trim();
+  if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+  if (!/^https?:\/\/[^\s"'<>]+$/i.test(url)) throw new Error('주소를 다시 확인해 주세요. (https:// 로 시작해요)');
+  return url;
+}
+
+function saveLink(id, title, url, audience) {
+  requireTeacher_();
+  title = String(title || '').trim();
+  if (!title) throw new Error('이름을 써 주세요.');
+  url = cleanUrl_(url);
+  if (['teacher', 'student', 'all'].indexOf(audience) < 0) audience = 'all';
+  if (id) updateRecord_(classDb_(), 'links', id, { title: title, url: url, audience: audience });
+  else appendRecord_(classDb_(), 'links', { title: title, url: url, audience: audience, order: linkRows_().length + 1 });
+  return getLinks();
+}
+
+function deleteLink(id) {
+  requireTeacher_();
+  deleteRecord_(classDb_(), 'links', id);
+  return getLinks();
+}
+
+/** 순서 바꾸기: dir = -1(위로) / 1(아래로) */
+function moveLink(id, dir) {
+  requireTeacher_();
+  var list = linkRows_();
+  var i = list.map(function (l) { return l.id; }).indexOf(id), j = i + (dir < 0 ? -1 : 1);
+  if (i < 0 || j < 0 || j >= list.length) return getLinks();
+  var t = list[i]; list[i] = list[j]; list[j] = t;
+  withLock_(function () { list.forEach(function (l, k) { if (l.order !== k + 1) updateRecord_(classDb_(), 'links', l.id, { order: k + 1 }); }); });
+  return getLinks();
+}
+
+// ==================== notes.gs ====================
+/**
+ * 담임 도우미 - 알림장 (3.0.0)
+ * 선생님이 날짜별로 쓰면 학생 홈과 학부모 화면에 보여요.
+ * 학생은 "확인했어요"를 누르고, 학부모는 열어 보면 읽음으로 남아요. (noteReads)
+ */
+
+function noteList_() {
+  return readTable_(classDb_(), 'notes').map(function (n) {
+    return { id: n.id, date: fmtDate_(n.date), body: String(n.body || ''), forParents: isTrue_(n.forParents) };
+  }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+}
+
+function noteReadMap_() {
+  var m = {};
+  readTable_(classDb_(), 'noteReads').forEach(function (r) { (m[r.noteId] = m[r.noteId] || {})[String(r.who)] = true; });
+  return m;
+}
+
+/** 교사: 최근 알림장과 확인 수 */
+function getNotes() {
+  requireTeacher_();
+  var reads = noteReadMap_();
+  var roster = rosterList_();
+  var parentsOn = enabled_('parent');
+  return {
+    today: todayStr_(),
+    total: roster.length,
+    notes: noteList_().slice(0, 20).map(function (n) {
+      var r = reads[n.id] || {};
+      n.studentReads = roster.filter(function (s) { return r[s.key]; }).length;
+      n.parentReads = parentsOn ? roster.filter(function (s) { return r['p:' + s.key]; }).length : null;
+      n.notRead = roster.filter(function (s) { return !r[s.key]; }).map(function (s) { return s.name; });
+      return n;
+    })
+  };
+}
+
+/** 교사: 알림장 쓰기 (같은 날짜가 있으면 고쳐요) */
+function saveNote(date, body, forParents) {
+  requireTeacher_();
+  date = String(date || todayStr_());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('날짜를 다시 골라 주세요.');
+  body = String(body || '').trim();
+  if (!body) throw new Error('알림장 내용을 써 주세요.');
+  if (body.length > 2000) throw new Error('알림장이 너무 길어요. 2000자 안으로 줄여 주세요.');
+  upsert_(classDb_(), 'notes', function (n) { return fmtDate_(n.date) === date; },
+    function (old) { return old ? { body: body, forParents: forParents !== false } : { date: date, body: body, forParents: forParents !== false }; });
+  return getNotes();
+}
+
+function deleteNote(id) {
+  requireTeacher_();
+  deleteRecord_(classDb_(), 'notes', id);
+  return getNotes();
+}
+
+/** 학생·학부모용: 최근 n개 (오늘 이후 날짜 것은 그날부터 보여요) */
+function recentNotes_(n, forParents) {
+  var today = todayStr_();
+  return noteList_().filter(function (x) { return x.date <= today && (!forParents || x.forParents); }).slice(0, n || 5);
+}
+
+/** 학생: 내 알림장 (확인 여부 포함) */
+function myNotes(token) {
+  var acc = requireStudent_(token);
+  if (!enabled_('notes')) return [];
+  return myNotes_(acc);
+}
+function myNotes_(acc) {
+  var reads = noteReadMap_();
+  return recentNotes_(5, false).map(function (x) { return { id: x.id, date: x.date, body: x.body, read: !!(reads[x.id] || {})[acc.studentId] }; });
+}
+
+/** 학생: "확인했어요" */
+function confirmNote(token, noteId) {
+  var acc = requireStudent_(token);
+  if (!enabled_('notes')) throw new Error('지금은 알림장을 쓰지 않아요.');
+  markNoteRead_(noteId, String(acc.studentId));
+  return myNotes_(acc);
+}
+
+/** 알림장 읽음 기록 (두 번 눌러도 한 줄만) — 학부모는 who = 'p:' + 학생 ID */
+function markNoteRead_(noteId, who) {
+  if (!noteList_().some(function (n) { return n.id === noteId; })) throw new Error('알림장을 찾지 못했어요.');
+  upsert_(classDb_(), 'noteReads', function (r) { return String(r.noteId) === String(noteId) && String(r.who) === who; },
+    function (old) { return old ? null : { noteId: noteId, who: who, readAt: new Date() }; });
 }
 
 // ==================== notices.gs ====================
@@ -2014,6 +4403,712 @@ function cardExtra_(key, counselingOk) {
   return x;
 }
 
+// ==================== parent.gs ====================
+/**
+ * 담임 도우미 - 학부모 화면 (3.0.0)
+ * 학부모는 "아이 아이디 + 학부모 코드(8자리, 아이마다 다름)"로 들어와요.
+ * 코드는 학급 DB(parents)에 알아볼 수 없게 바꾼 값만 두고, 카드를 다시 인쇄할 수 있게 비공개 DB(parentCodes)에만 그대로 둬요.
+ * 학부모 화면에는 자기 아이 것만 보내요. 다른 아이의 이름이나 기록은 보내지 않아요.
+ */
+
+var PARENT_CODE_LEN = 8;
+var PARENT_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 0 O 1 I 는 뺐어요 (32글자)
+var PARENT_FAIL_MAX = 5;
+var PARENT_DEVICE_FAIL_MAX = 15;
+var SLOT_METHODS = ['대면', '전화', '화상'];
+
+/* ---------- 코드와 토큰 ---------- */
+
+function newParentCode_() {
+  var hex = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  var out = '';
+  for (var i = 0; i < PARENT_CODE_LEN; i++) out += PARENT_CODE_CHARS.charAt(parseInt(hex.substr(i * 2, 2), 16) % 32);
+  return out;
+}
+function normCode_(code) { return String(code || '').toUpperCase().replace(/[\s\-]/g, ''); }
+function parentStamp_(p) { return String(p.codeHash || '').slice(0, 10); }
+function parentRow_(studentId) {
+  var sid = String(studentId || '').trim();
+  if (!sid) return null;
+  return readTable_(classDb_(), 'parents').filter(function (p) { return String(p.studentId) === sid; })[0] || null;
+}
+
+/** 기기마다 틀린 횟수 (학교 계정 이메일이 있으면 그것으로, 없으면 화면이 보낸 기기 번호로) */
+function parentDeviceKey_(deviceId) {
+  var e = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+  var d = String(deviceId || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 40);
+  return e ? 'pf:' + e : d ? 'pf:d:' + d : '';
+}
+
+/** 토큰으로 학부모를 확인해요. {studentId} 를 돌려줘요. */
+function requireParent_(token) {
+  var raw = token ? CacheService.getScriptCache().get('ptok:' + token) : null;
+  if (!raw) throw new Error('로그인이 끝났어요. 다시 들어와 주세요.');
+  if (!enabled_('parent')) throw new Error('지금은 학부모 화면을 쓸 수 없어요.');
+  var t = JSON.parse(raw);
+  var p = parentRow_(t.sid);
+  var acc = findAccount_(t.sid);
+  if (!p || String(p.status) !== 'active' || parentStamp_(p) !== t.pw || !acc || acc.status === 'moved') {
+    CacheService.getScriptCache().remove('ptok:' + token);
+    throw new Error('지금은 들어올 수 없어요. 선생님께 확인해 주세요.');
+  }
+  ACTOR_ = 'parent';
+  return { studentId: String(t.sid) };
+}
+
+/* ---------- 학부모 로그인 ---------- */
+
+function parentLogin(studentId, code, deviceId) {
+  if (!enabled_('parent')) return { ok: false, msg: '지금은 학부모 화면을 쓸 수 없어요.' };
+  var sid = String(studentId || '').trim();
+  code = normCode_(code);
+  if (!sid || !code) return { ok: false, msg: '아이 아이디와 학부모 코드를 넣어 주세요.' };
+  var c = CacheService.getScriptCache(), dk = parentDeviceKey_(deviceId);
+  if (dk && Number(c.get(dk) || 0) >= PARENT_DEVICE_FAIL_MAX) return { ok: false, msg: '너무 많이 틀렸어요. 10분 뒤에 다시 해 주세요.' };
+  var countDevice = function () { if (dk) c.put(dk, String(Number(c.get(dk) || 0) + 1), 600); };
+  var p = parentRow_(sid);
+  if (!p || !p.codeHash) { countDevice(); return { ok: false, msg: '아이디나 학부모 코드가 맞지 않아요.' }; }
+  var fails = Number(p.failCount) || 0;
+  if (fails >= PARENT_FAIL_MAX) return { ok: false, msg: '코드를 ' + PARENT_FAIL_MAX + '번 틀려서 잠겼어요. 담임 선생님께 풀어 달라고 말씀해 주세요.' };
+  if (hashPassword_(code, String(p.salt)) !== String(p.codeHash).replace(/^'/, '')) {
+    countDevice();
+    var left = withLock_(function () {
+      var q = parentRow_(sid) || p;
+      var f = (Number(q.failCount) || 0) + 1;
+      updateRecord_(classDb_(), 'parents', q.id, { failCount: f });
+      return PARENT_FAIL_MAX - f;
+    });
+    return { ok: false, msg: left > 0 ? '아이디나 학부모 코드가 맞지 않아요. (남은 기회 ' + left + '번)' : '5번 틀려서 잠겼어요. 담임 선생님께 말씀해 주세요.' };
+  }
+  if (String(p.status) !== 'active') return { ok: false, msg: '지금은 쓸 수 없는 코드예요. 담임 선생님께 확인해 주세요.' };
+  var acc = findAccount_(sid);
+  if (!acc || acc.status === 'moved') return { ok: false, msg: '더 이상 쓰지 않는 아이디예요.' };
+  if (fails || fmtDate_(p.lastLoginAt) !== todayStr_()) updateRecord_(classDb_(), 'parents', p.id, { failCount: 0, lastLoginAt: todayStr_() });
+  var token = Utilities.getUuid() + Utilities.getUuid().slice(0, 8);
+  c.put('ptok:' + token, JSON.stringify({ sid: sid, pw: parentStamp_(p) }), TOKEN_HOURS * 3600);
+  return { ok: true, token: token };
+}
+
+function parentLogout(token) {
+  if (token) CacheService.getScriptCache().remove('ptok:' + String(token));
+  return true;
+}
+
+/** 학부모 화면을 열 때 필요한 정보 */
+function parentBoot(token) {
+  var par = requireParent_(token);
+  var row = rosterRowFor_(par.studentId);
+  var acc = findAccount_(par.studentId);
+  var boot = commonBoot_();
+  boot.role = 'parent';
+  boot.child = { name: row ? String(row.name) : '', number: acc ? Number(acc.number) : 0 };
+  boot.linkList = linksFor_('parent');
+  boot.parentTabs = parentTabs_();
+  return boot;
+}
+
+/** 학부모 화면에 보일 탭 (켜진 기능만) */
+function parentTabs_() {
+  var t = { notes: enabled_('notes'), letters: true, tasks: enabled_('submit'), booking: true,
+    surveys: enabled_('surveys') && typeof surveysForParent_ === 'function',
+    album: enabled_('album') && typeof albumForParent_ === 'function' && typeof parentThumbs_ === 'function' };
+  return t;
+}
+
+/* ---------- 학부모: 알림장 ---------- */
+
+/** 알림장 (열어 보면 읽음으로 남아요 → 선생님 홈의 "학부모 n명") */
+function parentNotes(token) {
+  var par = requireParent_(token);
+  if (!enabled_('notes')) return [];
+  var list = recentNotes_(7, true);
+  var who = 'p:' + par.studentId;
+  var need = function (reads) { return list.filter(function (n) { return !(reads[n.id] || {})[who]; }); };
+  // 처음 한 번 읽고, 안 읽은 것이 있을 때만 잠금 안에서 다시 확인해서 한꺼번에 더해요 (두 번 열어도 한 줄만)
+  if (need(noteReadMap_()).length) withLock_(function () {
+    forget_(classDb_(), 'noteReads');
+    var miss = need(noteReadMap_());
+    if (miss.length) appendRecords_(classDb_(), 'noteReads', miss.map(function (n) { return { noteId: n.id, who: who, readAt: new Date() }; }));
+  });
+  return list.map(function (n) { return { id: n.id, date: n.date, body: n.body }; });
+}
+
+/* ---------- 학부모: 가정통신문 ---------- */
+
+function letterList_() {
+  return readTable_(classDb_(), 'letters').map(function (l) {
+    return { id: l.id, title: String(l.title || ''), body: String(l.body || ''), link: String(l.link || ''), needsReply: isTrue_(l.needsReply),
+      options: String(l.replyOptions || '').split('|').map(function (x) { return x.trim(); }).filter(String), dueDate: fmtDate_(l.dueDate), date: fmtDate_(l.createdAt) };
+  }).reverse();
+}
+function replyMap_() {
+  var m = {};
+  readTable_(classDb_(), 'letterReplies').forEach(function (r) { m[r.letterId + '|' + r.studentId] = r; });
+  return m;
+}
+function myLetters_(sid) {
+  var rep = replyMap_();
+  return letterList_().slice(0, 30).map(function (l) {
+    var r = rep[l.id + '|' + sid];
+    l.read = !!r; l.choice = r ? String(r.choice || '') : ''; l.comment = r ? String(r.comment || '') : '';
+    l.closed = !!(l.dueDate && l.dueDate < todayStr_());
+    return l;
+  });
+}
+
+function parentLetters(token) {
+  return myLetters_(requireParent_(token).studentId);
+}
+
+/** 가정통신문을 열었어요 (읽음) */
+function openLetter(token, letterId) {
+  var par = requireParent_(token);
+  if (!letterList_().some(function (l) { return l.id === letterId; })) throw new Error('가정통신문을 찾지 못했어요.');
+  upsert_(classDb_(), 'letterReplies', function (r) { return String(r.letterId) === String(letterId) && String(r.studentId) === par.studentId; },
+    function (old) { return old ? null : { letterId: letterId, studentId: par.studentId, choice: '', comment: '', readAt: new Date() }; });
+  return myLetters_(par.studentId);
+}
+
+/** 회신 보내기 (마감 전에는 다시 고칠 수 있어요) */
+function replyLetter(token, letterId, choice, comment) {
+  var par = requireParent_(token);
+  var l = letterList_().filter(function (x) { return x.id === letterId; })[0];
+  if (!l) throw new Error('가정통신문을 찾지 못했어요.');
+  if (!l.needsReply) throw new Error('회신을 받지 않는 가정통신문이에요.');
+  if (l.dueDate && l.dueDate < todayStr_()) throw new Error('회신 마감이 지났어요. 담임 선생님께 직접 알려 주세요.');
+  choice = String(choice || '');
+  if (l.options.length && l.options.indexOf(choice) < 0) throw new Error('답을 하나 골라 주세요.');
+  comment = String(comment || '').trim().slice(0, 300);
+  if (!l.options.length && !comment) throw new Error('남길 말을 써 주세요.');
+  upsert_(classDb_(), 'letterReplies', function (r) { return String(r.letterId) === String(letterId) && String(r.studentId) === par.studentId; },
+    function (old) { return old ? { choice: choice, comment: comment } : { letterId: letterId, studentId: par.studentId, choice: choice, comment: comment, readAt: new Date() }; });
+  return myLetters_(par.studentId);
+}
+
+/* ---------- 학부모: 우리 아이 과제·준비물 ---------- */
+
+function parentTasks(token) {
+  var par = requireParent_(token);
+  if (!enabled_('submit')) return [];
+  return myTasks_({ studentId: par.studentId }).map(function (t) { return { id: t.id, title: t.title, type: t.type, dueDate: t.dueDate, status: t.status }; });
+}
+
+/* ---------- 상담 예약 ---------- */
+
+function slotList_() {
+  return readTable_(classDb_(), 'counselingSlots').map(function (s) {
+    return { id: s.id, date: fmtDate_(s.date), time: String(s.time || ''), minutes: Number(s.minutes) || 20, status: String(s.status || 'open'),
+      studentId: String(s.studentId || ''), method: String(s.method || '대면'), topic: String(s.topic || ''), noteId: String(s.noteId || '') };
+  }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
+}
+
+function mySlots_(sid) {
+  var today = todayStr_();
+  var all = slotList_();
+  var mine = all.filter(function (s) { return s.studentId === sid && (s.status === 'booked' || s.status === 'done'); })
+    .map(function (s) { return { id: s.id, date: s.date, time: s.time, minutes: s.minutes, method: s.method, topic: s.topic, status: s.status, canCancel: s.status === 'booked' && s.date > today }; });
+  // 다른 집 예약은 이름 없이 "마감"으로만 보여요.
+  var open = all.filter(function (s) { return s.date > today && s.status === 'open'; })
+    .map(function (s) { return { id: s.id, date: s.date, time: s.time, minutes: s.minutes, method: s.method }; });
+  return { mine: mine.reverse(), open: open, hasUpcoming: mine.some(function (s) { return s.status === 'booked' && s.date >= today; }) };
+}
+
+function parentSlots(token) {
+  return mySlots_(requireParent_(token).studentId);
+}
+
+/** 상담 신청 (한 집에 다가오는 예약은 하나만) */
+function bookSlot(token, slotId, topic) {
+  var par = requireParent_(token);
+  topic = String(topic || '').trim().slice(0, 300);
+  withLock_(function () {
+    forget_(classDb_(), 'counselingSlots');
+    var today = todayStr_();
+    var all = slotList_();
+    var s = all.filter(function (x) { return x.id === slotId; })[0];
+    if (!s) throw new Error('상담 시간을 찾지 못했어요.');
+    if (s.studentId === par.studentId && s.status === 'booked') return;
+    if (s.status !== 'open' || s.date <= today) throw new Error('이미 마감된 시간이에요. 다른 시간을 골라 주세요.');
+    if (all.some(function (x) { return x.studentId === par.studentId && x.status === 'booked' && x.date >= today; })) throw new Error('이미 신청한 상담이 있어요. 바꾸려면 먼저 취소해 주세요.');
+    updateRecord_(classDb_(), 'counselingSlots', s.id, { status: 'booked', studentId: par.studentId, topic: topic });
+  });
+  return mySlots_(par.studentId);
+}
+
+function cancelSlot(token, slotId) {
+  var par = requireParent_(token);
+  withLock_(function () {
+    forget_(classDb_(), 'counselingSlots');
+    var s = slotList_().filter(function (x) { return x.id === slotId && x.studentId === par.studentId && x.status === 'booked'; })[0];
+    if (!s) throw new Error('신청한 상담을 찾지 못했어요.');
+    if (s.date <= todayStr_()) throw new Error('오늘 상담은 화면에서 취소할 수 없어요. 담임 선생님께 연락해 주세요.');
+    updateRecord_(classDb_(), 'counselingSlots', s.id, { status: 'open', studentId: '', topic: '' });
+  });
+  return mySlots_(par.studentId);
+}
+
+/* ---------- 학부모: 설문·앨범 (배움터 기능이 있을 때만) ---------- */
+
+function parentSurveys(token) {
+  var par = requireParent_(token);
+  if (!enabled_('surveys') || typeof surveysForParent_ !== 'function') return [];
+  return surveysForParent_(par.studentId);
+}
+function parentSubmitSurvey(token, surveyId, answers) {
+  var par = requireParent_(token);
+  if (!enabled_('surveys') || typeof submitParentSurvey_ !== 'function') throw new Error('지금은 설문을 받을 수 없어요.');
+  submitParentSurvey_(par.studentId, surveyId, answers);
+  return surveysForParent_(par.studentId);
+}
+function parentAlbum(token) {
+  var par = requireParent_(token);
+  if (!enabled_('album') || typeof albumForParent_ !== 'function') return [];
+  return albumForParent_(par.studentId);
+}
+/** 앨범 작은 사진들 → {id: dataUrl} (학부모에게 공개한 사진만) */
+function parentThumbs(token, ids) {
+  requireParent_(token);
+  if (!enabled_('album') || typeof parentThumbs_ !== 'function') return {};
+  return parentThumbs_(ids);
+}
+function parentPhoto(token, id) {
+  requireParent_(token);
+  if (!enabled_('album') || typeof parentPhoto_ !== 'function') throw new Error('지금은 사진을 볼 수 없어요.');
+  return parentPhoto_(id);
+}
+
+/* ========== 교사: 학부모 연결 ========== */
+
+function getParentLinks() {
+  requireTeacher_();
+  var rows = {};
+  readTable_(classDb_(), 'parents').forEach(function (p) { rows[String(p.studentId)] = p; });
+  var students = rosterList_().map(function (r) {
+    var p = r.studentId ? rows[r.studentId] : null;
+    return {
+      key: r.key, number: r.number, name: r.name, studentId: r.studentId,
+      issued: !!(p && p.codeHash), status: p ? String(p.status || 'active') : '', locked: !!p && (Number(p.failCount) || 0) >= PARENT_FAIL_MAX,
+      lastLoginAt: p ? fmtDate_(p.lastLoginAt) : '', label: p ? String(p.label || '') : ''
+    };
+  });
+  return {
+    students: students,
+    counts: { issued: students.filter(function (s) { return s.issued; }).length, used: students.filter(function (s) { return s.lastLoginAt; }).length, noAccount: students.filter(function (s) { return !s.studentId; }).length, total: students.length }
+  };
+}
+
+function setParentCode_(sid) {
+  var code = newParentCode_(), salt = newSalt_();
+  upsert_(classDb_(), 'parents', function (p) { return String(p.studentId) === sid; },
+    function (old) { return old ? { codeHash: hashPassword_(code, salt), salt: salt, failCount: 0, status: 'active' } : { studentId: sid, label: '', codeHash: hashPassword_(code, salt), salt: salt, status: 'active', lastLoginAt: '', failCount: 0 }; });
+  upsert_(privateDb_(), 'parentCodes', function (c) { return String(c.studentId) === sid; },
+    function (old) { return old ? { code: code } : { studentId: sid, code: code }; });
+}
+
+/** 교사: 아직 코드가 없는 학생 모두에게 코드 만들기 */
+function issueParentCodes() {
+  requireTeacher_();
+  var made = 0;
+  withLock_(function () {
+    var have = {};
+    readTable_(classDb_(), 'parents').forEach(function (p) { if (p.codeHash) have[String(p.studentId)] = true; });
+    rosterList_().forEach(function (r) { if (r.studentId && !have[r.studentId]) { setParentCode_(r.studentId); made++; } });
+  });
+  var out = getParentLinks();
+  out.made = made;
+  return out;
+}
+
+function knownStudent_(sid) {
+  sid = String(sid || '');
+  if (!sid || !rosterList_().some(function (r) { return r.studentId === sid; })) throw new Error('계정이 있는 학생을 골라 주세요.');
+  return sid;
+}
+
+/** 교사: 코드 다시 만들기 (카드를 잃어버렸을 때). 예전 코드와 로그인은 끝나요. */
+function reissueParentCode(studentId) {
+  requireTeacher_();
+  var sid = knownStudent_(studentId);
+  withLock_(function () { setParentCode_(sid); });
+  return getParentLinks();
+}
+
+/** 교사: 잠금 풀기, 쉬게 하기·다시 쓰기 */
+function setParentState(studentId, action) {
+  requireTeacher_();
+  var sid = knownStudent_(studentId);
+  var p = parentRow_(sid);
+  if (!p) throw new Error('아직 학부모 코드가 없어요.');
+  if (action === 'unlock') updateRecord_(classDb_(), 'parents', p.id, { failCount: 0 });
+  else if (action === 'pause') updateRecord_(classDb_(), 'parents', p.id, { status: 'paused' });
+  else if (action === 'resume') updateRecord_(classDb_(), 'parents', p.id, { status: 'active' });
+  else throw new Error('알 수 없는 요청이에요.');
+  return getParentLinks();
+}
+
+/** 교사: 학부모 코드 카드 (studentIds 가 없으면 모두) */
+function getParentCards(studentIds) {
+  requireTeacher_();
+  var want = Array.isArray(studentIds) && studentIds.length ? studentIds.map(String) : null;
+  var codes = {};
+  readTable_(privateDb_(), 'parentCodes').forEach(function (c) { codes[String(c.studentId)] = String(c.code || ''); });
+  var info = classInfo_();
+  return {
+    appUrl: ScriptApp.getService().getUrl(),
+    classLabel: info.grade + '학년 ' + info.classNo + '반',
+    teacherName: String(info.teacherName || ''),
+    cards: rosterList_().filter(function (r) { return r.studentId && codes[r.studentId] && (!want || want.indexOf(r.studentId) >= 0); })
+      .map(function (r) { return { number: r.number, name: r.name, studentId: r.studentId, code: codes[r.studentId] }; })
+  };
+}
+
+/* ========== 교사: 가정통신문 ========== */
+
+function getLetters() {
+  requireTeacher_();
+  var rep = replyMap_();
+  var connected = {};
+  readTable_(classDb_(), 'parents').forEach(function (p) { if (p.codeHash && String(p.status) === 'active') connected[String(p.studentId)] = true; });
+  var roster = rosterList_();
+  return {
+    connected: roster.filter(function (r) { return connected[r.studentId]; }).length, total: roster.length,
+    letters: letterList_().map(function (l) {
+      var counts = {};
+      l.options.forEach(function (o) { counts[o] = 0; });
+      l.students = roster.map(function (r) {
+        var x = r.studentId ? rep[l.id + '|' + r.studentId] : null;
+        var choice = x ? String(x.choice || '') : '', comment = x ? String(x.comment || '') : '';
+        if (choice && counts[choice] !== undefined) counts[choice]++;
+        return { key: r.key, number: r.number, name: r.name, connected: !!connected[r.studentId], read: !!x, replied: !!(choice || comment), choice: choice, comment: comment };
+      });
+      l.readCount = l.students.filter(function (s) { return s.read; }).length;
+      l.replyCount = l.students.filter(function (s) { return s.replied; }).length;
+      l.counts = counts;
+      return l;
+    })
+  };
+}
+
+/** 교사: 가정통신문 쓰기·고치기 (id 가 있으면 고쳐요) */
+function saveLetter(id, title, body, link, needsReply, options, dueDate) {
+  requireTeacher_();
+  title = requireText_(title, 100, '제목');
+  body = requireText_(body, 3000, '내용');
+  link = String(link || '').trim() ? cleanUrl_(link) : '';
+  var opts = (Array.isArray(options) ? options : String(options || '').split(/[|,\n]/)).map(function (x) { return String(x).replace(/\|/g, '').trim().slice(0, 30); }).filter(String).slice(0, 6);
+  dueDate = isoDate_(dueDate, '회신 마감');
+  var rec = { title: title, body: body, link: link, needsReply: !!needsReply, replyOptions: needsReply ? opts.join('|') : '', dueDate: needsReply ? dueDate : '' };
+  if (id) updateRecord_(classDb_(), 'letters', id, rec);
+  else {
+    // 같은 제목·내용을 두 번 눌러도 한 장만
+    upsert_(classDb_(), 'letters', function (l) { return String(l.title) === title && String(l.body) === body; }, function (old) { return old ? rec : rec; });
+  }
+  return getLetters();
+}
+
+function deleteLetter(id) {
+  requireTeacher_();
+  withLock_(function () {
+    deleteRecords_(classDb_(), 'letters', function (l) { return String(l.id) === String(id); });
+    deleteRecords_(classDb_(), 'letterReplies', function (r) { return String(r.letterId) === String(id); });
+  });
+  return getLetters();
+}
+
+/* ========== 교사: 상담 예약 ========== */
+
+function getBookings() {
+  requireTeacher_();
+  var names = nameMap_();
+  var consent = {};
+  readTable_(privateDb_(), 'roster').forEach(function (r) { consent[studentKey_(r)] = isTrue_(r.consentCounseling); });
+  var today = todayStr_();
+  var slots = slotList_().map(function (s) {
+    var r = names[s.studentId];
+    s.name = r ? r.name : ''; s.number = r ? r.number : 0; s.counselingConsent = !!consent[s.studentId]; s.past = s.date < today;
+    return s;
+  });
+  return { today: today, methods: SLOT_METHODS, slots: slots };
+}
+
+function hhmm_(t) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) throw new Error('시간을 다시 넣어 주세요. (예: 15:00)');
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+function fmtHm_(n) { return ('0' + Math.floor(n / 60)).slice(-2) + ':' + ('0' + (n % 60)).slice(-2); }
+
+/** 교사: 상담 시간 한꺼번에 만들기 (start 부터 count 개, minutes 분 + 쉬는 gap 분) */
+function addSlots(date, start, count, minutes, method, gap) {
+  requireTeacher_();
+  date = isoDate_(date, '상담 날짜');
+  if (!date) throw new Error('상담 날짜를 골라 주세요.');
+  if (date < todayStr_()) throw new Error('지난 날짜에는 만들 수 없어요.');
+  var t = hhmm_(start);
+  var n = Math.max(1, Math.min(20, Math.round(Number(count) || 1)));
+  var len = Math.max(5, Math.min(120, Math.round(Number(minutes) || 20)));
+  var rest = Math.max(0, Math.min(60, Math.round(Number(gap) || 0)));
+  method = SLOT_METHODS.indexOf(String(method)) >= 0 ? String(method) : '대면';
+  var made = 0;
+  withLock_(function () {
+    for (var i = 0; i < n; i++) {
+      var tm = t + i * (len + rest);
+      if (tm + len > 24 * 60) break;
+      var time = fmtHm_(tm);
+      upsert_(classDb_(), 'counselingSlots', function (s) { return fmtDate_(s.date) === date && String(s.time) === time; },
+        function (old) { if (old) return null; made++; return { date: date, time: time, minutes: len, status: 'open', studentId: '', method: method, topic: '', noteId: '' }; });
+    }
+  });
+  var out = getBookings();
+  out.made = made;
+  return out;
+}
+
+/** 교사: 예약 상태 바꾸기 — closed(막기) / open(다시 열기, 예약 지움) / delete */
+function setSlotStatus(id, status) {
+  requireTeacher_();
+  var s = slotList_().filter(function (x) { return x.id === id; })[0];
+  if (!s) throw new Error('상담 시간을 찾지 못했어요.');
+  if (status === 'delete') {
+    if (s.status === 'booked') throw new Error('예약된 시간은 먼저 "예약 풀기"를 해 주세요.');
+    deleteRecord_(classDb_(), 'counselingSlots', id);
+  } else if (status === 'closed') updateRecord_(classDb_(), 'counselingSlots', id, { status: 'closed' });
+  else if (status === 'open') updateRecord_(classDb_(), 'counselingSlots', id, { status: 'open', studentId: '', topic: '' });
+  else throw new Error('알 수 없는 상태예요.');
+  return getBookings();
+}
+
+/**
+ * 교사: 상담을 마쳤어요. summary 가 있으면 비공개 DB 상담 기록(학부모 상담)으로 함께 남겨요.
+ * 상담 기록 동의가 없는 학생이면 기록은 남기지 않고 "마침"만 표시해요.
+ */
+function completeSlot(id, summary, agreements, nextCheckDate) {
+  requireTeacher_();
+  var s = slotList_().filter(function (x) { return x.id === id; })[0];
+  if (!s) throw new Error('상담 시간을 찾지 못했어요.');
+  if (!s.studentId) throw new Error('예약이 없는 시간이에요.');
+  var patch = { status: 'done' };
+  if (String(summary || '').trim() && !s.noteId) {
+    var rec = addCounselingNote_(s.studentId, s.date, summary, agreements, nextCheckDate, '', 'parent', s.method);
+    patch.noteId = rec.id;
+  }
+  updateRecord_(classDb_(), 'counselingSlots', id, patch);
+  return getBookings();
+}
+
+// ==================== photos.gs ====================
+/**
+ * 담임 도우미 - 사진 보관 (3.0.0)
+ *
+ * 사진은 브라우저에서 미리 줄여서(긴 변 1600px, 작은 사진 360px) 보내요.
+ * 서버는 우리 반 폴더 안 "사진" 폴더에 비공개 파일로 저장해요. (공유 링크를 만들지 않아요)
+ * 화면에 보일 때는 서버가 파일을 읽어서 data URL 로 보내요. 그래서 링크가 밖으로 새지 않아요.
+ *
+ * 쓰는 순서 (다른 기능도 똑같이 쓰면 돼요)
+ *   1. 화면: DH.pickPhotos() → DH.uploadPhotos(token, list) → [{fileId, thumbId}]
+ *   2. 서버: 기록을 저장할 때 claimPhoto_(who, fileId) 로 "방금 이 사람이 올린 사진"인지 확인
+ *   3. 보여 줄 때: getThumbs(token, [id...]) / getPhoto(token, id) — photoAllowed_ 가 볼 수 있는 사진만 돌려줘요
+ */
+
+var PHOTO_MAX_BYTES = 4 * 1024 * 1024;   // 줄인 뒤 큰 사진 최대 4MB
+var THUMB_MAX_BYTES = 400 * 1024;        // 작은 사진 최대 400KB
+var THUMB_BATCH = 12;                    // 한 번에 보내는 작은 사진 수
+var STUDENT_UPLOADS_PER_HOUR = 20;       // 학생 한 명이 한 시간에 올릴 수 있는 사진 수
+var PHOTO_CLAIM_SEC = 2 * 3600;          // 올린 뒤 2시간 안에 기록에 붙여야 해요
+
+/** 우리 반 폴더 안의 "사진" 폴더 (없으면 만들어요). 폴더 ID 는 스크립트 속성 PHOTO_FOLDER_ID 에 기억해요. */
+function photoFolder_() {
+  var p = props_();
+  var id = p.getProperty('PHOTO_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var parent = null;
+  var fid = p.getProperty('FOLDER_ID');
+  if (fid) { try { parent = DriveApp.getFolderById(fid); } catch (e) { parent = null; } }
+  if (!parent) {
+    try { var ps = DriveApp.getFileById(p.getProperty('CLASS_DB_ID')).getParents(); if (ps.hasNext()) parent = ps.next(); } catch (e) {}
+  }
+  if (!parent) parent = DriveApp.getRootFolder();
+  var it = parent.getFoldersByName('사진');
+  var folder = it.hasNext() ? it.next() : parent.createFolder('사진');
+  p.setProperty('PHOTO_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+/** data URL → {mime, bytes}. JPEG·PNG 만 받아요. */
+function parseImageDataUrl_(dataUrl, maxBytes) {
+  var m = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+\/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) throw new Error('JPG·PNG 사진만 올릴 수 있어요.');
+  if (m[2].length * 3 / 4 > maxBytes * 1.02) throw new Error('사진이 너무 커요. (' + Math.round(maxBytes / 1024 / 1024 * 10) / 10 + 'MB 안으로)');
+  var bytes = Utilities.base64Decode(m[2]);
+  if (bytes.length > maxBytes) throw new Error('사진이 너무 커요.');
+  return { mime: m[1], bytes: bytes };
+}
+
+/** 사진 한 장(큰 사진 + 작은 사진)을 비공개 파일로 저장해요. */
+function savePhotoFiles_(full, thumb, label) {
+  var a = parseImageDataUrl_(full, PHOTO_MAX_BYTES);
+  var b = parseImageDataUrl_(thumb || full, THUMB_MAX_BYTES);
+  var folder = photoFolder_();
+  var stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd') + '-' + Utilities.getUuid().slice(0, 6);
+  var name = (label || 'photo') + '-' + stamp;
+  var f1 = folder.createFile(Utilities.newBlob(a.bytes, a.mime, name + (a.mime === 'image/png' ? '.png' : '.jpg')));
+  var f2 = folder.createFile(Utilities.newBlob(b.bytes, b.mime, name + '-small' + (b.mime === 'image/png' ? '.png' : '.jpg')));
+  [f1, f2].forEach(function (f) { try { f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) {} });
+  return { fileId: f1.getId(), thumbId: f2.getId() };
+}
+
+/** 누가 올렸는지: 선생님 'teacher', 학생은 학생 ID */
+function photoWho_(token) {
+  if (token) { var acc = requireStudent_(token); return { who: String(acc.studentId), acc: acc }; }
+  requireTeacher_();
+  return { who: 'teacher', acc: null };
+}
+
+/**
+ * 사진 올리기 (선생님: token 없이, 학생: token). 줄인 큰 사진과 작은 사진 data URL 을 받아요.
+ * 돌려준 fileId 는 2시간 안에 기록(과제 제출, 보드 글 등)에 붙여야 해요.
+ */
+function uploadPhoto(token, full, thumb) {
+  var w = photoWho_(token);
+  if (w.acc) {
+    if (!enabled_('assign') && !enabled_('boards')) throw new Error('지금은 사진을 올릴 수 없어요.');
+    var c = CacheService.getScriptCache(), k = 'phn:' + w.who;
+    var n = Number(c.get(k) || 0);
+    if (n >= STUDENT_UPLOADS_PER_HOUR) throw new Error('사진을 너무 많이 올렸어요. 조금 있다가 다시 해 주세요.');
+    c.put(k, String(n + 1), 3600);
+    var dk = 'phd:' + todayStr_() + ':' + w.who, dn = Number(c.get(dk) || 0);
+    if (dn >= 60) throw new Error('오늘은 사진을 더 올릴 수 없어요. 내일 다시 해 주세요.');
+    c.put(dk, String(dn + 1), 26 * 3600);
+  }
+  var ids = savePhotoFiles_(full, thumb, w.who === 'teacher' ? 't' : 's');
+  CacheService.getScriptCache().put('ph:' + w.who + ':' + ids.fileId, ids.thumbId, PHOTO_CLAIM_SEC);
+  return ids;
+}
+
+/** 방금 그 사람이 올린 사진인지 확인하고 {fileId, thumbId} 를 돌려줘요. 다른 사람 사진을 붙이지 못하게 해요. */
+function claimPhoto_(who, fileId) {
+  fileId = String(fileId || '');
+  if (!fileId) return null;
+  var c = CacheService.getScriptCache(), k = 'ph:' + who + ':' + fileId;
+  var thumb = c.get(k);
+  if (!thumb) throw new Error('사진을 다시 올려 주세요. (올린 지 오래됐어요)');
+  c.remove(k);
+  return { fileId: fileId, thumbId: String(thumb) };
+}
+
+/** 사진 파일을 휴지통으로 (기록을 지울 때) */
+function trashPhotos_(ids) {
+  (ids || []).forEach(function (id) {
+    if (!id) return;
+    try { DriveApp.getFileById(String(id)).setTrashed(true); } catch (e) {}
+  });
+}
+
+/**
+ * 올렸지만 어디에도 붙이지 않은 사진을 휴지통으로 (올린 지 3시간 넘은 것만). 담임 홈을 열 때 6시간에 한 번.
+ * 휴지통은 30일 뒤에 저절로 비워져요.
+ */
+function sweepPhotos_() {
+  var c = CacheService.getScriptCache();
+  if (c.get('phsweep')) return 0;
+  c.put('phsweep', '1', 6 * 3600);
+  var n = 0;
+  try {
+    var used = photoAllowed_(null);
+    var cut = Date.now() - 3 * 3600 * 1000;
+    var it = photoFolder_().getFiles();
+    var start = Date.now();
+    while (it.hasNext() && Date.now() - start < 20000) {
+      var f = it.next();
+      if (used[f.getId()] || f.getDateCreated().getTime() > cut) continue;
+      f.setTrashed(true); n++;
+    }
+  } catch (e) { Logger.log('사진 정리 실패: ' + e.message); }
+  return n;
+}
+
+function phSplit_(v) { return String(v || '').split(',').map(function (x) { return x.trim(); }).filter(String); }
+
+/**
+ * 이 사람이 볼 수 있는 사진 ID 모음 {id: true}
+ * who = 'teacher' 이면 우리 반 기록에 붙은 모든 사진, 학생이면 학생에게 보이는 사진과 자기 제출물만.
+ */
+function photoAllowed_(acc) {
+  // 사진 탭(자료·제출물·보드·앨범)이나 기능 설정이 바뀌면 버전이 바뀌어서 바로 새로 모아요.
+  var db = String(props_().getProperty('CLASS_DB_ID') || '');
+  var ids = cached_(['ph', 'cfg'], 'pa:' + db.slice(-12) + ':' + (acc ? 's:' + String(acc.studentId) : 'teacher'), 60, function () {
+    return Object.keys(photoAllowedFresh_(acc));
+  });
+  var ok = {};
+  ids.forEach(function (x) { ok[x] = true; });
+  return ok;
+}
+function photoAllowedFresh_(acc) {
+  var ss = classDb_(), ok = {};
+  function put() { for (var i = 0; i < arguments.length; i++) phSplit_(arguments[i]).forEach(function (x) { ok[x] = true; }); }
+  var teacher = !acc;
+  var sid = acc ? String(acc.studentId) : '';
+  function tryRead(tab) { try { return readTable_(ss, tab); } catch (e) { return []; } }
+  if (teacher || enabled_('materials')) tryRead('materials').forEach(function (m) { if (teacher || m.visible === '' || isTrue_(m.visible)) put(m.fileId, m.thumbId); });
+  if (teacher || enabled_('assign')) tryRead('assignmentSubs').forEach(function (s) { if (teacher || String(s.studentId) === sid) put(s.fileIds, s.thumbIds); });
+  if (teacher || enabled_('boards')) tryRead('boardPosts').forEach(function (p) {
+    if (teacher || String(p.authorId) === sid || ((p.approved === '' || isTrue_(p.approved)) && !isTrue_(p.hidden))) put(p.fileId, p.thumbId);
+  });
+  if (teacher || enabled_('album')) tryRead('album').forEach(function (a) {
+    var au = String(a.audience || 'teacher');
+    if (teacher || au === 'students' || au === 'all') put(a.fileId, a.thumbId);
+  });
+  return ok;
+}
+
+function photoDataUrl_(id) {
+  var blob = DriveApp.getFileById(String(id)).getBlob();
+  var mime = blob.getContentType() || 'image/jpeg';
+  if (!/^image\/(jpeg|png)$/.test(mime)) mime = 'image/jpeg';
+  return 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
+}
+
+/** 작은 사진 여러 장 (최대 12장씩). 볼 수 없는 사진은 빠져요. → {id: dataUrl} */
+function getThumbs(token, ids) {
+  var w = photoWho_(token);
+  var ok = photoAllowed_(w.acc);
+  var out = {};
+  (ids || []).map(String).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; }).slice(0, THUMB_BATCH).forEach(function (id) {
+    if (!ok[id]) return;
+    try { out[id] = photoDataUrl_(id); } catch (e) { out[id] = ''; }
+  });
+  return out;
+}
+
+/** 큰 사진 한 장 (누르면 크게 보기) */
+function getPhoto(token, id) {
+  var w = photoWho_(token);
+  if (!photoAllowed_(w.acc)[String(id)]) throw new Error('볼 수 없는 사진이에요.');
+  return photoDataUrl_(id);
+}
+
+/** 학부모 화면용 (agent C 가 학부모 확인을 마친 뒤 불러요): 학부모에게 공개한 앨범 사진인지 확인하고 작은 사진들 */
+function parentThumbs_(ids) {
+  var ok = {};
+  readTable_(classDb_(), 'album').forEach(function (a) { var au = String(a.audience); if (au === 'parents' || au === 'all') { ok[String(a.fileId)] = true; ok[String(a.thumbId)] = true; } });
+  var out = {};
+  (ids || []).map(String).slice(0, THUMB_BATCH).forEach(function (id) { if (ok[id]) { try { out[id] = photoDataUrl_(id); } catch (e) { out[id] = ''; } } });
+  return out;
+}
+function parentPhoto_(id) {
+  var ok = readTable_(classDb_(), 'album').some(function (a) { var au = String(a.audience); return (au === 'parents' || au === 'all') && (String(a.fileId) === String(id) || String(a.thumbId) === String(id)); });
+  if (!ok) throw new Error('볼 수 없는 사진이에요.');
+  return photoDataUrl_(id);
+}
+
+/** 교사: 사진 폴더 주소 (설정 카드) */
+function getPhotoFolderInfo() {
+  requireTeacher_();
+  var f = photoFolder_();
+  var url = ''; try { url = f.getUrl(); } catch (e) {}
+  return { url: url, name: '사진' };
+}
+
 // ==================== roles.gs ====================
 /**
  * 담임 도우미 - 1인 1역
@@ -2160,6 +5255,9 @@ function checkRoleDone(token) {
   if (!role.done) upsert_(classDb_(), 'roleChecks', function (c) { return fmtDate_(c.date) === today && String(c.studentId) === String(acc.studentId); },
     function (old) { return old ? null : { date: today, studentId: String(acc.studentId), roleId: role.roleId, done: true }; });
   role.done = true;
+  // 학급 화폐: 선생님이 하루 수당을 정했으면 하루에 한 번 통장에 넣어요 (life.gs). 새로 들어간 금액만 paid 로 알려 줘요.
+  role.paid = payRoleDaily_(acc);
+  if (role.paid) role.paidLabel = role.paid + lifeSet_().unit;
   return role;
 }
 
@@ -3000,7 +6098,18 @@ function getTasks() {
     t.missing = roster.filter(function (r) { var s = subs[t.id + '|' + r.key]; return !s || s.status === 'missing'; }).map(function (r) { return r.name; });
     return t;
   }).sort(function (a, b) { return (a.dueDate || '9') < (b.dueDate || '9') ? -1 : 1; });
-  return { tasks: tasks };
+  return { tasks: tasks, often: oftenMissing_(roster, subs) };
+}
+
+/** 최근 30일 마감 항목에서 3번 이상 미제출인 학생 (교사만 봐요) */
+function oftenMissing_(roster, subs) {
+  var from = addDays_(todayStr_(), -30), today = todayStr_();
+  var recent = taskList_().filter(function (t) { return t.dueDate && t.dueDate >= from && t.dueDate < today; });
+  if (!recent.length) return [];
+  return roster.map(function (r) {
+    var n = recent.filter(function (t) { var s = subs[t.id + '|' + r.key]; return !s || s.status === 'missing'; }).length;
+    return { key: r.key, name: r.name, count: n };
+  }).filter(function (x) { return x.count >= 3; }).sort(function (a, b) { return b.count - a.count; });
 }
 
 /** 교사: 한 항목의 학생별 상태 */
@@ -3011,7 +6120,7 @@ function getTaskDetail(taskId) {
   if (!task) throw new Error('항목을 찾지 못했어요.');
   task.students = rosterList_().map(function (r) {
     var s = subs[taskId + '|' + r.key];
-    return { key: r.key, number: r.number, name: r.name, status: s ? String(s.status) : 'missing' };
+    return { key: r.key, number: r.number, name: r.name, status: s ? String(s.status) : 'missing', claimed: !!s && isTrue_(s.selfChecked) };
   });
   return task;
 }
@@ -3060,10 +6169,23 @@ function myTasks_(acc) {
   var subs = submissionMap_();
   return taskList_().filter(function (t) { return !t.archived; }).map(function (t) {
     var s = subs[t.id + '|' + acc.studentId];
-    return { title: t.title, type: t.type, dueDate: t.dueDate, status: s ? String(s.status) : 'missing' };
+    return { id: t.id, title: t.title, type: t.type, dueDate: t.dueDate, status: s ? String(s.status) : 'missing', claimed: !!s && isTrue_(s.selfChecked) };
   }).sort(function (a, b) { return (a.dueDate || '9') < (b.dueDate || '9') ? -1 : 1; });
 }
 
 function myTasks(token) {
-  return myTasks_(requireStudent_(token));
+  var acc = requireStudent_(token);
+  if (!enabled_('submit')) return [];
+  return myTasks_(acc);
+}
+
+/** 학생: "챙겼어요" 표시 (선생님이 확인하기 전까지는 제출이 아니라 표시만이에요) */
+function claimTask(token, taskId, on) {
+  var acc = requireStudent_(token);
+  if (!enabled_('submit')) throw new Error('지금은 과제 체크를 쓰지 않아요.');
+  var t = taskList_().filter(function (x) { return x.id === taskId && !x.archived; })[0];
+  if (!t) throw new Error('항목을 찾지 못했어요.');
+  upsert_(classDb_(), 'submissions', function (s) { return String(s.taskId) === String(taskId) && String(s.studentId) === String(acc.studentId); },
+    function (old) { return old ? { selfChecked: on !== false } : { taskId: taskId, studentId: String(acc.studentId), status: 'missing', selfChecked: on !== false }; });
+  return myTasks_(acc);
 }

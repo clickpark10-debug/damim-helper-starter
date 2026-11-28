@@ -144,7 +144,8 @@ function getCounsel() {
   var names = nameMap_();
   var p = privateDb_();
   var notes = readTable_(p, 'counselingNotes').map(function (n) {
-    return { id: n.id, studentId: String(n.studentId), date: fmtDate_(n.date), summary: String(n.summary), agreements: String(n.agreements || ''), nextCheckDate: fmtDate_(n.nextCheckDate) };
+    return { id: n.id, studentId: String(n.studentId), date: fmtDate_(n.date), summary: String(n.summary), agreements: String(n.agreements || ''), nextCheckDate: fmtDate_(n.nextCheckDate),
+      target: String(n.target || '') === 'parent' ? 'parent' : 'student', method: String(n.method || '') };
   }).reverse();
   var plans = readTable_(p, 'supportPlans').map(function (s) {
     return { id: s.id, studentId: String(s.studentId), goal: String(s.goal), supports: String(s.supports || ''), checkDate: fmtDate_(s.checkDate), progress: String(s.progress || '') };
@@ -173,19 +174,33 @@ function getCounsel() {
   };
 }
 
-/** 교사: 상담 기록 (요약만). 상담 기록 동의가 없으면 막아요. */
-function addCounselingNote(key, date, summary, agreements, nextCheckDate, requestId) {
+var COUNSEL_METHODS = ['대면', '전화', '화상', '문자'];
+
+/**
+ * 교사: 상담 기록 (요약만). 상담 기록 동의가 없으면 막아요.
+ * target: 'student'(학생 상담, 기본) 또는 'parent'(학부모 상담), method: 대면 / 전화 / 화상 / 문자
+ */
+function addCounselingNote(key, date, summary, agreements, nextCheckDate, requestId, target, method) {
   requireTeacher_();
+  return addCounselingNote_(key, date, summary, agreements, nextCheckDate, requestId, target, method) && getCounsel();
+}
+/** 상담 기록 한 줄을 쓰고 기록을 돌려줘요. (상담 예약 "상담 마침"에서도 써요) */
+function addCounselingNote_(key, date, summary, agreements, nextCheckDate, requestId, target, method) {
   var row = rosterRowByKey_(key);
   if (!row) throw new Error('명단에 없는 학생이에요.');
   if (!isTrue_(row.consentCounseling)) throw new Error('상담 기록 동의가 없는 학생이에요. 학생 관리에서 동의를 확인해 주세요.');
   summary = requireText_(summary, 2000, '주요 내용');
-  appendRecord_(privateDb_(), 'counselingNotes', {
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('날짜를 다시 골라 주세요.');
+  if (nextCheckDate && !/^\d{4}-\d{2}-\d{2}$/.test(String(nextCheckDate))) throw new Error('다음 확인 날짜를 다시 골라 주세요.');
+  target = target === 'parent' ? 'parent' : 'student';
+  method = COUNSEL_METHODS.indexOf(String(method || '')) >= 0 ? String(method) : '대면';
+  var rec = appendRecord_(privateDb_(), 'counselingNotes', {
     studentId: String(key), date: date || todayStr_(), requestId: requestId || '',
-    summary: summary, agreements: String(agreements || '').slice(0, 1000), nextCheckDate: nextCheckDate || ''
+    summary: summary, agreements: String(agreements || '').slice(0, 1000), nextCheckDate: nextCheckDate || '',
+    target: target, method: method
   });
   if (requestId) { try { updateRecord_(privateDb_(), 'helpRequests', requestId, { status: 'done' }); } catch (e) {} }
-  return getCounsel();
+  return rec;
 }
 
 function addSupportPlan(key, goal, supports, checkDate) {
@@ -334,12 +349,12 @@ function weekTodo_() {
   if (enabled_('talk')) {
     readTable_(p, 'helpRequests').forEach(function (h) {
       var d = fmtDate_(h.scheduledDate);
-      if (h.status === 'new') items.push({ date: today, kind: 'talk', text: '선생님께 할 말' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'counsel' });
-      else if (h.status === 'scheduled' && d && d <= until) items.push({ date: d, kind: 'talk', text: '이야기 날짜' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'counsel' });
+      if (h.status === 'new') items.push({ date: today, kind: 'talk', text: '선생님께 할 말' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'talk' });
+      else if (h.status === 'scheduled' && d && d <= until) items.push({ date: d, kind: 'talk', text: '이야기 날짜' + (isTrue_(h.anonymous) ? ' (이름 없음)' : ''), name: isTrue_(h.anonymous) ? '' : nm(String(h.studentId)), view: 'talk' });
     });
   }
   if (enabled_('conflict')) {
-    readTable_(p, 'conflicts').forEach(function (c) { if (c.status === 'new') items.push({ date: today, kind: 'talk', text: '갈등 해결 신청', name: nm(String(c.studentId)), view: 'counsel' }); });
+    readTable_(p, 'conflicts').forEach(function (c) { if (c.status === 'new') items.push({ date: today, kind: 'talk', text: '갈등 해결 신청', name: nm(String(c.studentId)), view: 'talk' }); });
   }
   if (enabled_('counsel')) {
     readTable_(p, 'counselingNotes').forEach(function (n) { var d = fmtDate_(n.nextCheckDate); if (d && d <= until) items.push({ date: d, kind: 'check', text: '상담 후속 확인', name: nm(String(n.studentId)), view: 'counsel' }); });
@@ -411,7 +426,7 @@ function todayTimetable_() {
   var key = props_().getProperty('NEIS_KEY');
   if (!key) return { error: '나이스 인증키가 아직 없어요.' };
   var school = schoolSettings_();
-  if (!school.atptCode || !school.schoolCode) return { error: '공통 DB settings 에 교육청 코드와 학교 코드가 없어요.' };
+  if (!school.atptCode || !school.schoolCode) return { error: '학교 코드가 아직 없어요. 학교 담당 선생님께 등록을 부탁하세요.' };
   var today = todayStr_();
   var cache = CacheService.getScriptCache();
   var hit = cache.get('neis:' + today);

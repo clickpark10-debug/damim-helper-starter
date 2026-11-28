@@ -133,6 +133,9 @@ function studentBoot(token) {
   var boot = commonBoot_();
   boot.role = 'student';
   boot.student = { name: row ? String(row.name) : '', number: Number(acc.number) };
+  // 사진 동의가 있는지 (없으면 화면에서 보드 사진 단추를 숨겨요. 서버도 postToBoard 에서 막아요)
+  boot.photoOk = !!(row && isTrue_(row.consentPhoto));
+  boot.linkList = linksFor_('student');
   return boot;
 }
 

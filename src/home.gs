@@ -3,18 +3,31 @@
  */
 
 function enabled_(id) {
-  return parseModules_(classInfo_().enabledModules).some(function (m) { return m.id === id && m.on; });
+  return enabledMap_()[id] === true;
+}
+/** 켜진 기능 {id: true}. 학생 화면이 자주 물어봐도 시트를 덜 읽게 60초 기억해요 (설정을 바꾸면 바로 새로 읽어요). */
+function enabledMap_() {
+  var db = String(props_().getProperty('CLASS_DB_ID') || '');
+  return cached_('cfg', 'mods:' + db.slice(-12), 60, function () {
+    var m = {};
+    parseModules_(classInfo_().enabledModules).forEach(function (x) { if (x.on) m[x.id] = true; });
+    return m;
+  });
 }
 
 /** 교사 홈 대시보드 */
 function getDashboard() {
   requireTeacher_();
   if (enabled_('talk')) flushAnon_();
+  if (enabled_('assign') || enabled_('boards')) sweepPhotos_();
   var d = {};
+  if (enabled_('notes')) d.notes = getNotes().notes.slice(0, 3);
   if (enabled_('board')) d.notices = activeNotices_();
   if (enabled_('calendar')) d.events = upcomingEvents_(false, 7).slice(0, 6);
   if (enabled_('submit')) {
-    d.tasks = getTasks().tasks.slice(0, 3);
+    var gt = getTasks();
+    d.tasks = gt.tasks.slice(0, 4);
+    d.often = gt.often.slice(0, 8);
   }
   if (enabled_('roles')) {
     var r = getRoles();
@@ -37,6 +50,7 @@ function studentHome(token) {
   var acc = requireStudent_(token);
   var h = {};
   if (enabled_('board')) h.notices = activeNotices_().map(function (n) { return { body: n.body, pinned: n.pinned }; });
+  if (enabled_('notes')) h.notes = myNotes_(acc).slice(0, 3);
   if (enabled_('roles')) h.role = myRole_(acc);
   if (enabled_('submit')) h.tasks = myTasks_(acc);
   if (enabled_('calendar')) h.events = upcomingEvents_(true, 7).slice(0, 4).map(function (e) { return { date: e.date, title: e.title, kind: e.kind }; });

@@ -47,7 +47,7 @@ function setupAll() {
     ['year', SETUP.year, '학년도'], ['grade', SETUP.grade, '학년'], ['classNo', SETUP.classNo, '반'],
     ['teacherName', SETUP.teacherName, '담임 이름'],
     ['studentMode', SETUP.grade <= 2 ? 'lower' : 'upper', '학생 화면 모드 (lower / upper)'],
-    ['enabledModules', DEFAULT_MODULES, '켜진 기능'], ['rotationWeeks', 2, '1인 1역 교대 주기(주)']
+    ['enabledModules', DEFAULT_MODULES, '켜진 기능'], ['modulesVersion', MODULES_VERSION, '기능 목록 버전'], ['rotationWeeks', 2, '1인 1역 교대 주기(주)']
   ].forEach(function (r) { appendRecord_(classDb, 'classSettings', { key: r[0], value: r[1], note: r[2] }); });
 
   Logger.log('설치가 끝났어요!');

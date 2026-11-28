@@ -11,7 +11,7 @@ nontext = {}
 for f, tab, phase, use, who, cols in SPEC:
     schema[f][tab] = [c[0] for c in cols]
     nontext[tab] = ['createdAt'] + [c[0] for c in cols if c[2] in (N, B, D, DT)]
-    if phase not in ('1', '2'):
+    if phase not in ('1', '2', '3'):
         later.append(tab)
 
 js = ('/**\n * 담임 도우미 - 데이터 구조 (자동 생성: tools/gen_schema.py)\n'

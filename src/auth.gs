@@ -135,11 +135,33 @@ function requireStudent_(token, scope) {
   var t = JSON.parse(raw);
   if (scope !== 'setup' && t.scope !== 'full') throw new Error('먼저 첫 로그인을 마쳐 주세요.');
   if (scope === 'setup' && t.scope !== 'setup') throw new Error('이미 첫 로그인을 마쳤어요.');
-  var acc = findAccount_(t.sid);
+  var acc = scope === 'setup' ? findAccount_(t.sid) : studentAccountCached_(t.sid);
   if (!acc || acc.status !== 'active' || isTrue_(acc.locked) || (t.pw !== undefined && t.pw !== pwStamp_(acc))) {
     dropToken_(token);
     throw new Error('지금은 들어올 수 없어요. 선생님께 확인해 주세요.');
   }
   ACTOR_ = 'student';
   return acc;
+}
+
+/**
+ * 학생 화면이 자주 부를 때(실시간 질문 등) 계정을 시트에서 매번 읽지 않게 60초 기억해요.
+ * accounts 탭을 고치면(잠금, 초기화, 비밀번호 바꾸기, 쉬게 하기) 바로 버전이 바뀌어서 예전 값은 쓰지 않아요.
+ * 비밀번호 해시·salt·처음 비밀번호는 캐시에 넣지 않아요. (해시는 앞 10글자 지문만)
+ */
+function studentAccountCached_(sid) {
+  var db = String(props_().getProperty('CLASS_DB_ID') || '');
+  return cached_('acc', 'a:' + db.slice(-12) + ':' + String(sid), 60, function () {
+    var acc = findAccount_(sid);
+    if (!acc) return null;
+    var o = {};
+    Object.keys(acc).forEach(function (k) {
+      if (k === 'salt' || k === 'firstPin') return;
+      var v = acc[k];
+      if (Object.prototype.toString.call(v) === '[object Date]') v = v.toISOString();
+      o[k] = v;
+    });
+    o.passwordHash = pwStamp_(acc);
+    return o;
+  });
 }

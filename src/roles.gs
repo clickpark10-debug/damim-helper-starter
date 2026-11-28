@@ -143,5 +143,8 @@ function checkRoleDone(token) {
   if (!role.done) upsert_(classDb_(), 'roleChecks', function (c) { return fmtDate_(c.date) === today && String(c.studentId) === String(acc.studentId); },
     function (old) { return old ? null : { date: today, studentId: String(acc.studentId), roleId: role.roleId, done: true }; });
   role.done = true;
+  // 학급 화폐: 선생님이 하루 수당을 정했으면 하루에 한 번 통장에 넣어요 (life.gs). 새로 들어간 금액만 paid 로 알려 줘요.
+  role.paid = payRoleDaily_(acc);
+  if (role.paid) role.paidLabel = role.paid + lifeSet_().unit;
   return role;
 }

@@ -11,7 +11,11 @@
   <div id="app"><div class="loading">불러오는 중이에요…</div></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="print"></div>
-  <script>var PREVIEW_STUDENT = <?= previewStudent ?> === 'true';</script>
+  <script>var PREVIEW_STUDENT = '<?= previewStudent ?>' || '';</script>
   <?!= include('App'); ?>
+  <?!= include('App_life'); ?>
+  <?!= include('App_learn'); ?>
+  <?!= include('App_grow'); ?>
+  <?!= include('App_parent'); ?>
 </body>
 </html>

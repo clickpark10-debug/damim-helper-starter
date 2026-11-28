@@ -1,0 +1,449 @@
+<style>
+  .gr-steps { display: flex; flex-direction: column; gap: 8px; }
+  .gr-step { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font: inherit; text-align: left; cursor: pointer; color: var(--ink); width: 100%; }
+  .gr-step .box { flex: none; width: 26px; height: 26px; border-radius: 7px; border: 2px solid #9A9DB0; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+  .gr-step.on { border-color: var(--main); background: var(--main-soft); }
+  .gr-step.on .box { background: var(--main); border-color: var(--main); }
+  .gr-step:disabled { cursor: default; }
+  .gr-goal { font-size: 20px; font-weight: 700; line-height: 1.35; }
+  .gr-period { display: inline-flex; align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: var(--apricot-soft); color: var(--apricot-text); font-size: 13px; font-weight: 600; }
+  .gr-faces { display: flex; gap: 8px; flex-wrap: wrap; }
+  .gr-face { flex: 1; min-width: 88px; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 2px solid var(--line); border-radius: 12px; background: #fff; font: inherit; font-size: 14px; cursor: pointer; color: var(--sub); }
+  .gr-face.on { border-color: var(--main); background: var(--main-soft); color: var(--main-dark); font-weight: 600; }
+  .gr-stars { display: inline-flex; gap: 2px; }
+  .gr-stars button { min-width: 44px; min-height: 44px; border: 0; background: transparent; cursor: pointer; color: #BCC0D2; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .gr-stars button.on { color: var(--apricot); }
+  .gr-stars.small span { color: #BCC0D2; display: inline-flex; }
+  .gr-stars.small span.on { color: var(--apricot); }
+  .gr-stamp { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 2px solid #C0392B; color: #C0392B; border-radius: 999px; font-weight: 700; font-size: 14px; transform: rotate(-4deg); align-self: flex-start; background: #fff; }
+  .gr-cheer { padding: 10px 12px; border-radius: 10px; background: var(--apricot-soft); color: var(--apricot-text); font-size: 14px; }
+  .gr-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .gr-badge { width: 64px; height: 64px; border-radius: 50%; border: 2px dashed #BCC0D2; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; color: var(--sub); }
+  .gr-badge b { font-size: 18px; line-height: 1; }
+  .gr-badge.on { border: 2px solid var(--main); background: var(--main); color: #fff; }
+  .gr-tower { display: flex; flex-direction: column-reverse; align-items: center; gap: 3px; padding: 8px 0; }
+  .gr-tower i { display: block; height: 10px; border-radius: 3px; background: var(--main); }
+  .gr-tower i:nth-child(3n+2) { background: var(--apricot); }
+  .gr-tower i:nth-child(3n) { background: #6C74C9; }
+  .gr-big { font-size: 30px; font-weight: 700; color: var(--main-dark); }
+  .gr-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .gr-table th { text-align: left; color: var(--sub); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .gr-table td { padding: 8px 6px; border-bottom: 1px solid var(--muted); vertical-align: middle; }
+  .gr-progress { display: flex; align-items: center; gap: 8px; }
+  .gr-progress .bar { flex: 1; min-width: 60px; }
+  .gr-dream { border: 2px solid var(--main-line); border-radius: 16px; padding: 18px; background: linear-gradient(180deg, #F7F7FE 0%, #fff 60%); display: flex; flex-direction: column; gap: 10px; break-inside: avoid; }
+  .gr-dream .head { display: flex; align-items: center; gap: 10px; color: var(--main-dark); }
+  .gr-dream .dream { font-size: 22px; font-weight: 700; color: var(--ink); }
+  .gr-dream dl { margin: 0; display: grid; gap: 8px; }
+  .gr-dream dt { font-size: 13px; color: var(--sub); }
+  .gr-dream dd { margin: 0; white-space: pre-wrap; }
+  .gr-dreams { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .gr-empty { border: 2px dashed #BCC0D2; border-radius: 16px; padding: 14px; color: var(--sub); font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .print-mode #print .gr-dreams { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+</style>
+<script>
+/* 담임 도우미 - 꿈·성장 화면: 목표·돌아보기, 독서 기록, 꿈 카드 (DH 에 기능을 꽂아요) */
+(function (D) {
+  'use strict';
+  var h = D.h, card = D.card, col = D.col, toast = D.toast, errMsg = D.errMsg;
+  // 이 파일에서 쓰는 선 아이콘
+  D.ICON.flag = D.ICON.flag || '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>';
+  D.ICON.sprout = D.ICON.sprout || '<path d="M12 21v-9"/><path d="M12 12c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 14c0-3-2-5-6-5 0 3 2 5 6 5z"/>';
+  D.ICON.printer = D.ICON.printer || '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>';
+  D.ICON.trash = D.ICON.trash || '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>';
+  D.ICON.face1 = '<circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01"/><path d="M8.5 16.5c2-1.6 5-1.6 7 0"/>';
+  D.ICON.face2 = '<circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01"/><path d="M8.5 15h7"/>';
+  D.ICON.face3 = '<circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01"/><path d="M8 14c2 2.5 6 2.5 8 0"/>';
+  var icon = D.icon;
+  var FACES = { 1: '아쉬워요', 2: '괜찮았어요', 3: '잘했어요' };
+  var GOAL_TYPES = { week: '이번 주', month: '이번 달', term: '이번 학기' };
+  var STAMPS = ['참 잘했어요', '멋져요', '힘내요', '최고예요'];
+  var MILESTONES = [5, 10, 20, 30, 50, 100];
+  var DREAM_Q = [
+    { f: 'dream', q: '나의 꿈', ph: '예: 사람들을 돕는 수의사' },
+    { f: 'why', q: '그 꿈을 가진 까닭', ph: '예: 강아지를 키우면서 동물이 좋아졌어요.' },
+    { f: 'likes', q: '내가 좋아하는 것·잘하는 것', ph: '예: 동물 돌보기, 그림 그리기' },
+    { f: 'nowDo', q: '지금 할 수 있는 일', ph: '예: 동물 책 읽기, 강아지 산책 시키기' },
+    { f: 'roleModel', q: '닮고 싶은 사람', ph: '예: 동물병원 선생님' }];
+
+  function today() { return D.S.boot.today; }
+  function busy(b, on) { D.busy(b, on); }
+
+  /**
+   * 학생 탭의 공통 틀: 미리보기면 예시 자료로 그리고, 아니면 서버에서 불러와요.
+   * draw(data, send) — send(btn, 함수이름, [인자], '알림') 는 저장 뒤 다시 그려요. 미리보기에서는 저장하지 않아요.
+   */
+  function studentPanel(ctx, fn, sample, draw) {
+    var box = col();
+    function paint(d) { box.innerHTML = ''; D.add(box, draw(d, send)); }
+    function send(btn, name, args, msg) {
+      if (ctx.preview) { toast('미리보기에서는 저장하지 않아요'); return; }
+      busy(btn, true);
+      D.run.apply(null, [name, ctx.token].concat(args || [])).then(function (d) { paint(d); if (msg) toast(msg); })
+        .catch(function (e) { busy(btn, false); if (/로그인/.test(errMsg(e))) return ctx.lost(e); toast(errMsg(e)); });
+    }
+    if (ctx.preview) { paint(sample()); return col(h('div', { class: 'hint' }, '미리보기예요. 예시 자료가 보이고, 눌러도 저장하지 않아요.'), box); }
+    box.appendChild(D.loading());
+    D.run(fn, ctx.token).then(paint).catch(ctx.lost);
+    return box;
+  }
+
+  function faceIcon(n, size) { return icon('face' + n, size || 28); }
+  function starsView(n, max) {
+    var s = h('span', { class: 'gr-stars small', 'aria-label': '별점 ' + n + '점' });
+    for (var i = 1; i <= (max || 5); i++) s.appendChild(h('span', { class: i <= n ? 'on' : '' }, icon('star', 16)));
+    return s;
+  }
+  function starPicker(value, onPick) {
+    var wrap = h('div', { class: 'gr-stars', role: 'radiogroup', 'aria-label': '별점' });
+    function draw() {
+      wrap.innerHTML = '';
+      for (var i = 1; i <= 5; i++) (function (n) {
+        wrap.appendChild(h('button', { type: 'button', class: n <= value ? 'on' : '', role: 'radio', 'aria-checked': n === value ? 'true' : 'false', 'aria-label': n + '점', onclick: function () { value = n; onPick(n); draw(); } }, icon('star', 28)));
+      })(i);
+    }
+    draw();
+    return wrap;
+  }
+  function stepsDone(g) { return (g.steps || []).filter(function (s) { return s.d; }).length; }
+  function progress(done, total) {
+    return h('div', { class: 'gr-progress' }, h('div', { class: 'bar' }, h('i', { style: 'width:' + (total ? Math.round(done / total * 100) : 0) + '%' })), h('span', { class: 'muted' }, done + '/' + total));
+  }
+  function stampView(s) { return s ? h('span', { class: 'gr-stamp' }, icon('check', 16), s) : null; }
+  function cheer(text) { return text ? h('div', { class: 'gr-cheer' }, h('b', null, '선생님: '), text) : null; }
+
+  /* ================= 나의 목표와 돌아보기 ================= */
+  function sampleGoals() {
+    return { setting: { type: 'month', typeLabel: '이번 달', periodLabel: (Number(today().slice(5, 7))) + '월', prompt: '이번 달에 꼭 해 보고 싶은 것은 무엇인가요?' },
+      current: { id: 'x', goal: '줄넘기 2단 뛰기 10번 하기', steps: [{ t: '쉬는 시간에 연습하기', d: true }, { t: '집에서 하루 50번', d: false }, { t: '친구에게 비법 묻기', d: false }], status: 'doing', reflection: '', rating: 0, teacherComment: '매일 연습하는 모습이 멋져요!', stamp: '' },
+      past: [{ id: 'y', periodLabel: '', period: '지난달', goal: '책 3권 읽기', steps: [{ t: '아침 독서', d: true }], status: 'done', reflection: '3권을 다 읽었어요.', rating: 3, teacherComment: '', stamp: '참 잘했어요' }] };
+  }
+
+  function goalForm(d, send, old) {
+    var st = d.setting;
+    var g = h('input', { type: 'text', maxlength: '100', placeholder: '예: 수학 익힘책 미루지 않고 풀기', value: old ? old.goal : '', 'aria-label': '나의 목표' });
+    var steps = [0, 1, 2].map(function (i) {
+      return h('input', { type: 'text', maxlength: '60', placeholder: ['예: 저녁 먹고 바로 풀기', '예: 모르는 문제는 표시하기', '예: 다음 날 선생님께 묻기'][i], value: old && old.steps[i] ? old.steps[i].t : '', 'aria-label': '작은 실천 ' + (i + 1) });
+    });
+    var save = h('button', { type: 'button', class: 'btn', onclick: function () {
+      if (!g.value.trim()) return toast('목표를 써 주세요');
+      send(save, 'saveMyGoal', [g.value, steps.map(function (s) { return s.value; })], '목표를 정했어요');
+    } }, old ? '고친 목표 저장' : '목표 정하기');
+    return card(old ? '목표 고치기' : st.typeLabel + ' 나의 목표', null,
+      st.prompt ? h('div', { class: 'hint' }, st.prompt) : null,
+      h('label', null, '나의 목표', g),
+      h('div', { class: 'muted' }, '목표를 이루기 위한 작은 실천 (3개까지)'), steps, save);
+  }
+
+  function goalCard(cur, d, send) {
+    var editing = false;
+    var wrap = col();
+    function paint() {
+      wrap.innerHTML = '';
+      if (editing) { D.add(wrap, [goalForm(d, send, cur), h('button', { type: 'button', class: 'btn ghost', onclick: function () { editing = false; paint(); } }, '그만 고치기')]); return; }
+      var done = cur.status === 'done';
+      var stepBtns = cur.steps.map(function (s, i) {
+        var b = h('button', { type: 'button', class: 'gr-step' + (s.d ? ' on' : ''), 'aria-pressed': s.d ? 'true' : 'false', disabled: done ? true : null, onclick: function () { send(b, 'toggleGoalStep', [cur.id, i, !s.d], s.d ? '' : '해냈어요!'); } },
+          h('span', { class: 'box' }, s.d ? icon('check', 18) : null), h('span', null, s.t));
+        return b;
+      });
+      var main = card(null, null,
+        h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' }, h('span', { class: 'gr-period' }, d.setting.periodLabel + ' 목표'), stampView(cur.stamp)),
+        h('div', { class: 'gr-goal' }, icon('flag', 22), ' ', cur.goal),
+        cur.steps.length ? progress(stepsDone(cur), cur.steps.length) : null,
+        cur.steps.length ? h('div', { class: 'gr-steps' }, stepBtns) : h('p', { class: 'muted' }, '작은 실천을 정하지 않았어요.'),
+        cheer(cur.teacherComment),
+        done ? null : h('button', { type: 'button', class: 'btn ghost', onclick: function () { editing = true; paint(); } }, '목표 고치기'));
+      wrap.appendChild(main);
+      wrap.appendChild(done ? card('나의 돌아보기', null, h('div', { style: 'display:flex;align-items:center;gap:8px;color:var(--main-dark)' }, faceIcon(cur.rating), h('b', null, FACES[cur.rating] || '')), h('p', { style: 'margin:0;white-space:pre-wrap' }, cur.reflection)) : reflectForm(cur, send));
+    }
+    paint();
+    return wrap;
+  }
+
+  function reflectForm(cur, send) {
+    var rating = 0;
+    var faces = h('div', { class: 'gr-faces', role: 'radiogroup', 'aria-label': '스스로 평가' });
+    function drawFaces() {
+      faces.innerHTML = '';
+      [3, 2, 1].forEach(function (n) {
+        faces.appendChild(h('button', { type: 'button', class: 'gr-face' + (rating === n ? ' on' : ''), role: 'radio', 'aria-checked': rating === n ? 'true' : 'false', onclick: function () { rating = n; drawFaces(); } }, faceIcon(n), FACES[n]));
+      });
+    }
+    drawFaces();
+    var t = h('textarea', { maxlength: '500', placeholder: '잘한 점, 아쉬운 점, 다음에 해 보고 싶은 것을 써요.', 'aria-label': '돌아보기', style: 'min-height:90px' });
+    var b = h('button', { type: 'button', class: 'btn', onclick: function () {
+      if (!rating) return toast('얼마나 잘했는지 얼굴을 골라 주세요');
+      if (!t.value.trim()) return toast('돌아보기를 써 주세요');
+      send(b, 'reflectGoal', [cur.id, t.value, rating], '돌아보기를 마쳤어요');
+    } }, '돌아보기 마치기');
+    return card('기간이 끝나면 돌아보기', null, h('p', { class: 'muted' }, '나는 목표를 얼마나 이루었나요?'), faces, t, b);
+  }
+
+  function pastGoals(list) {
+    if (!list.length) return null;
+    return card('지난 목표', null, list.map(function (g) {
+      return h('div', { class: 'list-row' }, h('span', { class: 'when' }, g.period), h('span', { class: 'grow' }, g.goal, g.reflection ? h('div', { class: 'muted' }, g.reflection) : null),
+        g.rating ? faceIcon(g.rating, 22) : h('span', { class: 'tag class' }, '돌아보기 전'), g.stamp ? h('span', { class: 'tag school' }, g.stamp) : null);
+    }));
+  }
+
+  D.sv.goals = function (ctx) {
+    return studentPanel(ctx, 'myGoals', sampleGoals, function (d, send) {
+      return [d.current ? goalCard(d.current, d, send) : goalForm(d, send, null), pastGoals(d.past || [])];
+    });
+  };
+
+  // 학생 홈: 지금 목표 한눈에
+  D.studentHomeCards.push({ mod: 'goals', render: function (ctx) {
+    var c = card('나의 목표', h('button', { type: 'button', class: 'chip', onclick: function () { D.go('grow', 'goals'); } }, '목표 보기'));
+    function draw(d) {
+      var g = d.current;
+      D.add(c, g ? [h('div', { style: 'font-size:17px;font-weight:600' }, icon('flag', 18), ' ', g.goal), g.steps.length ? progress(stepsDone(g), g.steps.length) : null]
+        : h('p', { class: 'muted' }, d.setting.typeLabel + ' 목표를 아직 정하지 않았어요.'));
+    }
+    if (ctx.preview) draw(sampleGoals());
+    else D.run('myGoals', ctx.token).then(draw).catch(function () { c.remove(); });
+    return c;
+  } });
+
+  function goalSettingCard(setting, onSaved) {
+    var type = h('select', { 'aria-label': '목표 기간' }, Object.keys(GOAL_TYPES).map(function (k) { return h('option', { value: k }, GOAL_TYPES[k]); }));
+    type.value = setting.type;
+    var prompt = h('input', { type: 'text', maxlength: '200', value: setting.prompt || '', placeholder: '예: 이번 달에 꼭 해 보고 싶은 것은 무엇인가요?', 'aria-label': '안내 질문', style: 'flex:1;min-width:220px' });
+    var save = h('button', { type: 'button', class: 'btn', onclick: function () {
+      busy(save, true);
+      D.run('setGoalPeriod', type.value, prompt.value).then(function (r) { busy(save, false); toast('목표 기간을 저장했어요'); if (onSaved) onSaved(r); }).catch(function (e) { busy(save, false); toast(errMsg(e)); });
+    } }, '저장');
+    return card('목표 기간과 안내 질문', null,
+      h('p', { class: 'muted' }, '학생들은 정한 기간마다 목표를 하나 세워요. 기간을 바꾸면 새 목표를 세우고, 예전 목표는 "지난 목표"로 남아요.'),
+      h('div', { class: 'form-row' }, h('label', null, '기간', type), h('label', { style: 'flex:1' }, '안내 질문 (학생 화면 위에 보여요)', prompt), save));
+  }
+
+  D.settingsCards.push({ mod: 'goals', render: function () {
+    var box = h('div', null, D.loading());
+    D.run('getGoals').then(function (r) { box.innerHTML = ''; box.appendChild(goalSettingCard(r.setting)); }).catch(function (e) { box.innerHTML = ''; box.appendChild(D.errorBox(e)); });
+    return box;
+  } });
+
+  D.tv.goals = function () {
+    var box = col(D.loading());
+    function draw(r) {
+      var st = r.setting;
+      var rows = r.students.map(function (s) {
+        var g = s.goal;
+        var detail = h('tr', { style: 'display:none' }, h('td', { colspan: '5' }, g ? commentForm(g) : null));
+        var tog = g ? h('button', { type: 'button', class: 'btn ghost mini', 'aria-expanded': 'false', onclick: function () {
+          var open = detail.style.display === 'none'; detail.style.display = open ? '' : 'none'; tog.setAttribute('aria-expanded', open ? 'true' : 'false');
+        } }, g.teacherComment || g.stamp ? '응원 고치기' : '응원하기') : null;
+        return [h('tr', null,
+          h('td', null, s.number + '번 ' + D.nm(s.name)),
+          h('td', null, g ? h('div', null, h('div', null, g.goal), g.steps.length ? h('div', { class: 'muted' }, g.steps.map(function (x) { return (x.d ? '● ' : '○ ') + x.t; }).join('  ')) : null)
+            : h('span', { class: 'muted' }, s.hasAccount ? '아직 안 정함' : '계정 없음')),
+          h('td', null, g && g.steps.length ? progress(stepsDone(g), g.steps.length) : ''),
+          h('td', null, g ? (g.status === 'done' ? h('span', { title: g.reflection, style: 'display:inline-flex;align-items:center;gap:4px' }, faceIcon(g.rating, 22), FACES[g.rating] || '') : h('span', { class: 'tag class' }, '실천 중')) : '',
+            g && g.stamp ? h('div', null, h('span', { class: 'tag school' }, g.stamp)) : null),
+          h('td', null, tog)), detail];
+      });
+      function commentForm(g) {
+        var c = h('input', { type: 'text', maxlength: '300', value: g.teacherComment || '', placeholder: '응원 한마디 (학생에게 보여요)', 'aria-label': '응원 한마디', style: 'flex:1;min-width:200px' });
+        var sp = h('select', { 'aria-label': '도장' }, h('option', { value: '' }, '도장 없음'), STAMPS.map(function (x) { return h('option', { value: x }, x); }));
+        sp.value = g.stamp || '';
+        var b = h('button', { type: 'button', class: 'btn mini', onclick: function () { D.act2(b, box, draw, 'commentGoal', g.id, c.value, sp.value).then(function (y) { if (y) toast('응원을 남겼어요'); }); } }, '저장');
+        return h('div', { style: 'display:flex;flex-direction:column;gap:8px;padding:6px 0' },
+          g.reflection ? h('div', { class: 'msg' }, h('b', null, '학생 돌아보기'), h('div', { style: 'white-space:pre-wrap' }, g.reflection)) : null,
+          h('div', { class: 'form-row' }, c, sp, b));
+      }
+      return [
+        h('div', { class: 'grid' },
+          h('div', { class: 'stat' }, st.periodLabel + ' 목표를 정한 학생', h('b', null, r.counts.set + ' / ' + r.counts.total)),
+          h('div', { class: 'stat' }, '돌아보기까지 마친 학생', h('b', null, r.counts.reflected + '명'))),
+        goalSettingCard(st, function (x) { box.innerHTML = ''; D.add(box, draw(x)); }),
+        card(st.periodLabel + ' 학생별 목표', null,
+          h('p', { class: 'muted' }, '학생이 정한 목표와 실천, 스스로 평가를 봐요. 응원 한마디와 도장은 그 학생에게만 보여요.'),
+          h('div', { class: 'table-wrap' }, h('table', { class: 'gr-table' },
+            h('thead', null, h('tr', null, h('th', null, '학생'), h('th', null, '목표와 실천'), h('th', null, '실천'), h('th', null, '돌아보기'), h('th', null, ''))),
+            h('tbody', null, rows))))];
+    }
+    D.loadInto(box, 'getGoals', [], draw);
+    return box;
+  };
+
+  /* ================= 독서 기록 ================= */
+  function sampleReading() {
+    return { books: [{ id: 'a', title: '마당을 나온 암탉', author: '황선미', date: today(), rating: 5, oneLine: '잎싹이 정말 용감했어요.', teacherComment: '잎싹처럼 꿈을 향해 가는 모습이 멋져요.' },
+      { id: 'b', title: '어린 왕자', author: '생텍쥐페리', date: today(), rating: 4, oneLine: '여우 이야기가 기억에 남아요.', teacherComment: '' }],
+      count: 7, reached: [5], next: 10, toNext: 3, milestones: MILESTONES, classTotal: 132 };
+  }
+  function badges(count, reached) {
+    return h('div', { class: 'gr-badges' }, MILESTONES.slice(0, 4).concat(count >= 30 ? MILESTONES.slice(4) : []).map(function (m) {
+      var on = count >= m;
+      return h('div', { class: 'gr-badge' + (on ? ' on' : ''), title: m + '권 도장' }, h('b', null, m), on ? '권 달성' : '권');
+    }));
+  }
+  function tower(total) {
+    var blocks = Math.min(30, Math.ceil(total / 5));
+    var t = h('div', { class: 'gr-tower', 'aria-hidden': 'true' });
+    for (var i = 0; i < blocks; i++) t.appendChild(h('i', { style: 'width:' + (90 - (i % 4) * 6) + 'px' }));
+    return t;
+  }
+  function towerCard(total, studentView) {
+    return card('우리 반 독서 탑', null,
+      h('div', { style: 'display:flex;align-items:flex-end;gap:16px' }, tower(total),
+        h('div', null, h('div', { class: 'gr-big' }, total + '권'), h('p', { class: 'muted' }, studentView ? '우리 반 친구들이 함께 읽은 책이에요. 한 권 한 권이 탑을 쌓아요.' : '반 전체 권수만 학생에게 보여요. 누가 몇 권인지는 보이지 않아요.'))));
+  }
+
+  D.sv.reading = function (ctx) {
+    return studentPanel(ctx, 'myReading', sampleReading, function (d, send) {
+      var rating = 0;
+      var title = h('input', { type: 'text', maxlength: '100', placeholder: '책 제목', 'aria-label': '책 제목' });
+      var author = h('input', { type: 'text', maxlength: '50', placeholder: '지은이 (몰라도 괜찮아요)', 'aria-label': '지은이' });
+      var date = h('input', { type: 'date', value: today(), max: today(), 'aria-label': '다 읽은 날' });
+      var line = h('input', { type: 'text', maxlength: '150', placeholder: '한 줄 느낌: 가장 기억에 남는 장면은?', 'aria-label': '한 줄 느낌' });
+      var add = h('button', { type: 'button', class: 'btn', onclick: function () {
+        if (!title.value.trim()) return toast('책 제목을 써 주세요');
+        send(add, 'addBook', [title.value, author.value, date.value, rating, line.value], '읽은 책을 적었어요');
+      } }, icon('book'), '읽은 책 적기');
+      return [
+        card('내 독서 도장', h('b', { style: 'color:var(--main-dark)' }, d.count + '권'),
+          badges(d.count, d.reached),
+          h('p', { class: 'muted' }, d.next ? d.next + '권 도장까지 ' + d.toNext + '권 남았어요.' : '모든 도장을 다 모았어요! 대단해요.')),
+        card('읽은 책 적기', null,
+          h('label', null, '책 제목', title), h('div', { class: 'form-row' }, h('label', { style: 'flex:1' }, '지은이', author), h('label', null, '다 읽은 날', date)),
+          h('div', null, h('div', { class: 'muted' }, '얼마나 재미있었나요?'), starPicker(0, function (n) { rating = n; })),
+          h('label', null, '한 줄 느낌', line), add),
+        towerCard(d.classTotal, true),
+        card('내가 읽은 책', null, d.books.length ? d.books.map(function (b) {
+          var del = h('button', { type: 'button', class: 'btn ghost mini', 'aria-label': b.title + ' 지우기', onclick: function () {
+            if (!ctx.preview && !confirm('"' + b.title + '" 기록을 지울까요?')) return;
+            send(del, 'deleteMyBook', [b.id], '지웠어요');
+          } }, icon('trash', 18));
+          return h('div', { class: 'msg' },
+            h('div', { style: 'display:flex;justify-content:space-between;gap:8px;align-items:flex-start' },
+              h('div', null, h('b', null, b.title), b.author ? h('span', { class: 'muted' }, ' · ' + b.author) : null, h('div', { class: 'muted' }, D.shortDate(b.date))), del),
+            b.rating ? starsView(b.rating) : null, b.oneLine ? h('div', null, b.oneLine) : null, cheer(b.teacherComment));
+        }) : h('p', { class: 'muted' }, '아직 적은 책이 없어요. 다 읽은 책을 적어 보아요.'))];
+    });
+  };
+
+  D.tv.reading = function () {
+    var box = col(D.loading());
+    function bookRow(b, redraw, withName) {
+      var c = h('input', { type: 'text', maxlength: '300', value: b.teacherComment || '', placeholder: '선생님 한마디', 'aria-label': '선생님 한마디', style: 'flex:1;min-width:180px' });
+      var s = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () {
+        busy(s, true);
+        D.run('commentBook', b.id, c.value).then(function (r) { busy(s, false); toast('한마디를 남겼어요'); if (redraw) redraw(r); }).catch(function (e) { busy(s, false); toast(errMsg(e)); });
+      } }, '남기기');
+      return h('div', { class: 'msg' },
+        h('div', null, withName ? h('b', null, b.number + '번 ' + D.nm(b.name) + ' · ') : null, h('b', null, b.title), b.author ? h('span', { class: 'muted' }, ' · ' + b.author) : null, h('span', { class: 'muted' }, ' · ' + D.shortDate(b.date))),
+        b.rating ? starsView(b.rating) : null, b.oneLine ? h('div', null, b.oneLine) : null, h('div', { class: 'form-row' }, c, s));
+    }
+    function openStudent(s) {
+      var inner = col(D.loading());
+      D.openPanel(s.number + '번 ' + D.nm(s.name) + ' 독서 기록', inner, function () { D.loadInto(box, 'getReading', [], draw); });
+      D.loadInto(inner, 'getStudentReading', [s.key], function (list) {
+        return list.length ? list.map(function (b) { return bookRow(b, null, false); }) : h('p', { class: 'muted' }, '아직 기록이 없어요.');
+      });
+    }
+    function draw(r) {
+      var max = Math.max.apply(null, [1].concat(r.students.map(function (s) { return s.count; })));
+      var redraw = function (x) { box.innerHTML = ''; D.add(box, draw(x)); };
+      return [
+        h('div', { class: 'grid' }, towerCard(r.classTotal, false),
+          card('독서 도장 기준', null, h('p', { class: 'muted' }, MILESTONES.join(' · ') + '권이 되면 학생 화면에 도장이 찍혀요.'),
+            h('div', { class: 'stat' }, '이번 달 반 전체', h('b', null, r.students.reduce(function (a, s) { return a + s.month; }, 0) + '권')))),
+        card('학생별 독서', null,
+          h('div', { class: 'table-wrap' }, h('table', { class: 'gr-table' },
+            h('thead', null, h('tr', null, h('th', null, '학생'), h('th', null, '모두'), h('th', null, '이번 달'), h('th', null, '마지막'), h('th', null, ''))),
+            h('tbody', null, r.students.map(function (s) {
+              return h('tr', null, h('td', null, s.number + '번 ' + D.nm(s.name)),
+                h('td', null, h('div', { class: 'gr-progress' }, h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.round(s.count / max * 100) + '%' })), h('b', null, s.count + '권'))),
+                h('td', null, s.month + '권'), h('td', null, s.last ? D.shortDate(s.last) : '-'),
+                h('td', null, s.count ? h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { openStudent(s); } }, '기록 보기') : null));
+            }))))),
+        card('최근 기록', null, r.recent.length ? r.recent.slice(0, 15).map(function (b) { return bookRow(b, redraw, true); }) : h('p', { class: 'muted' }, '아직 학생들이 적은 책이 없어요.'))];
+    }
+    D.loadInto(box, 'getReading', [], draw);
+    return box;
+  };
+
+  /* ================= 꿈 카드 ================= */
+  function sampleDream() {
+    return { termLabel: '이번 학기', card: { id: 'x', dream: '사람들을 돕는 수의사', why: '강아지를 키우면서 아픈 동물을 돕고 싶어졌어요.', likes: '동물 돌보기, 과학 실험', nowDo: '동물 책 읽기, 강아지 산책 시키기', roleModel: '우리 동네 동물병원 선생님', teacherComment: '따뜻한 마음을 가진 수의사가 될 거예요!' }, past: [] };
+  }
+  function dreamCardView(c, who, termLabel) {
+    return h('div', { class: 'gr-dream' },
+      h('div', { class: 'head' }, icon('sprout', 26), h('b', null, (who ? who + ' · ' : '') + '꿈 카드'), termLabel ? h('span', { class: 'muted', style: 'margin-left:auto' }, termLabel) : null),
+      h('div', { class: 'dream' }, c.dream),
+      h('dl', null, DREAM_Q.slice(1).map(function (q) { return c[q.f] ? [h('dt', null, q.q), h('dd', null, c[q.f])] : null; })),
+      cheer(c.teacherComment));
+  }
+  function printDreams(list, title) {
+    var pr = document.getElementById('print');
+    pr.innerHTML = '';
+    pr.appendChild(h('div', { class: 'print-bar' },
+      h('button', { type: 'button', class: 'btn', onclick: function () { try { window.print(); } catch (e) { toast('인쇄 창을 열 수 없어요. Ctrl+P 를 눌러 주세요.'); } } }, icon('printer'), '인쇄하기'),
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { document.body.classList.remove('print-mode'); } }, '닫기'),
+      h('span', { class: 'muted', style: 'align-self:center' }, title)));
+    pr.appendChild(h('div', { class: 'gr-dreams' }, list.map(function (x) { return dreamCardView(x.card, x.who, x.termLabel); })));
+    document.body.classList.add('print-mode');
+  }
+
+  var dreamEditing = false;
+  D.sv.dreams = function (ctx) {
+    return studentPanel(ctx, 'myDream', sampleDream, function (d, send) {
+      var c = d.card;
+      function form() {
+        var inputs = {};
+        var b = h('button', { type: 'button', class: 'btn', onclick: function () {
+          var f = {}; DREAM_Q.forEach(function (q) { f[q.f] = inputs[q.f].value; });
+          if (!f.dream.trim()) return toast('나의 꿈을 써 주세요');
+          dreamEditing = false;
+          send(b, 'saveMyDream', [f], '꿈 카드를 저장했어요');
+        } }, '꿈 카드 저장');
+        return card(d.termLabel + ' 꿈 카드 쓰기', null,
+          h('p', { class: 'muted' }, '꿈은 바뀌어도 괜찮아요. 학기마다 한 장씩 써요. 선생님만 봐요.'),
+          DREAM_Q.map(function (q) {
+            inputs[q.f] = q.f === 'dream' ? h('input', { type: 'text', maxlength: '200', placeholder: q.ph, value: c ? c[q.f] : '' }) : h('textarea', { maxlength: '200', placeholder: q.ph, style: 'min-height:64px' }, c ? c[q.f] : '');
+            if (q.f !== 'dream' && c) inputs[q.f].value = c[q.f];
+            return h('label', null, q.q, inputs[q.f]);
+          }), b);
+      }
+      if (!c || dreamEditing) return [form(), c ? h('button', { type: 'button', class: 'btn ghost', onclick: function () { dreamEditing = false; D.go('grow', 'dreams'); } }, '그만 고치기') : null];
+      return [dreamCardView(c, D.S.boot.student && !ctx.preview ? D.S.boot.student.name : '', d.termLabel),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+          h('button', { type: 'button', class: 'btn ghost', style: 'flex:1', onclick: function () { dreamEditing = true; D.go('grow', 'dreams'); } }, '고치기'),
+          h('button', { type: 'button', class: 'btn ghost', style: 'flex:1', onclick: function () { printDreams([{ card: c, who: D.S.boot.student && !ctx.preview ? D.S.boot.student.name : '', termLabel: d.termLabel }], '내 꿈 카드'); } }, icon('printer'), '인쇄')),
+        (d.past || []).length ? card('지난 꿈 카드', null, d.past.map(function (p) { return h('div', { class: 'list-row' }, h('span', { class: 'when' }, p.termLabel), h('span', { class: 'grow' }, p.dream)); })) : null];
+    });
+  };
+
+  D.tv.dreams = function () {
+    var box = col(D.loading());
+    var term = '';
+    function draw(r) {
+      term = r.term;
+      var sel = h('select', { 'aria-label': '학기' }, r.terms.map(function (t) { return h('option', { value: t.key }, t.label); }));
+      sel.value = r.term;
+      sel.addEventListener('change', function () { D.loadInto(box, 'getDreams', [sel.value], draw); });
+      var written = r.students.filter(function (s) { return s.card; });
+      var printBtn = h('button', { type: 'button', class: 'btn ghost', disabled: written.length ? null : true, onclick: function () {
+        printDreams(written.map(function (s) { return { card: s.card, who: s.number + '번 ' + D.nm(s.name), termLabel: r.termLabel }; }), written.length + '장 · 교실 게시용은 이름 가리기를 켜고 인쇄해요');
+      } }, icon('printer'), '모두 인쇄');
+      return [
+        card('꿈 카드', h('div', { style: 'display:flex;gap:8px;align-items:center' }, sel, printBtn),
+          h('p', { class: 'muted' }, r.termLabel + ' · ' + written.length + ' / ' + r.students.length + '명이 썼어요. 꿈 카드는 친구들에게 보이지 않아요.')),
+        h('div', { class: 'gr-dreams' }, r.students.map(function (s) {
+          if (!s.card) return h('div', { class: 'gr-empty' }, h('span', null, s.number + '번 ' + D.nm(s.name)), h('span', null, '아직 안 씀'));
+          var c = h('input', { type: 'text', maxlength: '300', value: s.card.teacherComment || '', placeholder: '응원 한마디', 'aria-label': '응원 한마디', style: 'flex:1;min-width:140px' });
+          var b = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { D.act2(b, box, draw, 'commentDream', s.card.id, c.value, term).then(function (y) { if (y) toast('응원을 남겼어요'); }); } }, '남기기');
+          var v = dreamCardView(s.card, s.number + '번 ' + D.nm(s.name), '');
+          v.appendChild(h('div', { class: 'form-row' }, c, b));
+          return v;
+        }))];
+    }
+    D.loadInto(box, 'getDreams', [''], draw);
+    return box;
+  };
+})(window.DH);
+</script>
