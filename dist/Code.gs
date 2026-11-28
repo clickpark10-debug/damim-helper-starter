@@ -8,7 +8,7 @@
  * 이 앱은 반마다 사본으로 배포해요. 앱 주인 = 그 반 담임이에요.
  */
 var APP_NAME = '담임 도우미';
-var APP_VERSION = '1.1.0';
+var APP_VERSION = '1.2.0';
 
 function doGet(e) {
   var t = HtmlService.createTemplateFromFile('Index');
@@ -141,10 +141,18 @@ function props_() {
   return PropertiesService.getScriptProperties();
 }
 
+// 한 번 실행하는 동안 같은 파일과 탭을 여러 번 읽지 않도록 기억해 둬요.
+var MEMO_ = { files: {}, tables: {} };
+
 function openByProp_(key) {
   var id = props_().getProperty(key);
   if (!id) throw new Error('아직 설치가 안 됐어요. setupAll 을 먼저 실행해 주세요.');
-  return SpreadsheetApp.openById(id);
+  if (!MEMO_.files[id]) MEMO_.files[id] = SpreadsheetApp.openById(id);
+  return MEMO_.files[id];
+}
+
+function forget_(ss, tab) {
+  delete MEMO_.tables[ss.getId() + '|' + tab];
 }
 
 /** 우리 반 학급 DB */
@@ -172,6 +180,8 @@ function sheet_(ss, tab) {
 
 /** 탭 전체를 [{열이름: 값}] 목록으로 읽어요. */
 function readTable_(ss, tab) {
+  var memoKey = ss.getId() + '|' + tab;
+  if (MEMO_.tables[memoKey]) return MEMO_.tables[memoKey].map(function (o) { return Object.assign({}, o); });
   var values = sheet_(ss, tab).getDataRange().getValues();
   var header = values.shift();
   var out = [];
@@ -181,7 +191,8 @@ function readTable_(ss, tab) {
     header.forEach(function (k, j) { o[k] = r[j]; });
     out.push(o);
   });
-  return out;
+  MEMO_.tables[memoKey] = out;
+  return out.map(function (o) { return Object.assign({}, o); });
 }
 
 /** key, value 두 열로 된 탭을 {key: value} 로 읽어요. */
@@ -200,6 +211,7 @@ function setKeyValue_(ss, tab, key, value, note) {
 
 /** 한 줄을 추가해요. id, createdAt, createdBy 는 자동으로 채워요. */
 function appendRecord_(ss, tab, obj) {
+  forget_(ss, tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
@@ -213,6 +225,7 @@ function appendRecord_(ss, tab, obj) {
 
 /** id 로 찾은 줄의 일부 열만 고쳐요. */
 function updateRecord_(ss, tab, id, patch) {
+  forget_(ss, tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var values = sh.getDataRange().getValues();
@@ -246,6 +259,62 @@ function todayStr_() {
 
 function isTrue_(v) {
   return v === true || String(v).toUpperCase() === 'TRUE';
+}
+
+/** id 로 찾은 줄을 지워요. */
+function deleteRecord_(ss, tab, id) {
+  forget_(ss, tab);
+  return withLock_(function () {
+    var sh = sheet_(ss, tab);
+    var values = sh.getDataRange().getValues();
+    for (var i = values.length - 1; i >= 1; i--) {
+      if (String(values[i][0]) === String(id)) { sh.deleteRow(i + 1); return true; }
+    }
+    return false;
+  });
+}
+
+/** 여러 줄을 한 번에 추가해요. */
+function appendRecords_(ss, tab, objs) {
+  forget_(ss, tab);
+  if (!objs.length) return [];
+  return withLock_(function () {
+    var sh = sheet_(ss, tab);
+    var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    var by = Session.getActiveUser().getEmail() || 'student';
+    var rows = objs.map(function (o) {
+      o.id = o.id || newId_(tab); o.createdAt = new Date(); o.createdBy = o.createdBy || by;
+      return header.map(function (k) { return o[k] === undefined || o[k] === null ? '' : o[k]; });
+    });
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, header.length).setValues(rows);
+    return objs;
+  });
+}
+
+/** 시트의 날짜 값을 'yyyy-MM-dd' 글자로 바꿔요. */
+function fmtDate_(v) {
+  if (!v) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd');
+  return String(v).slice(0, 10);
+}
+
+/** 'yyyy-MM-dd' 에 days 일을 더해요. */
+function addDays_(iso, days) {
+  var d = new Date(iso + 'T12:00:00+09:00');
+  d.setDate(d.getDate() + days);
+  return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
+}
+
+/** 학생을 가리키는 열쇠: 계정이 있으면 학생 ID, 없으면 명단 id */
+function studentKey_(r) {
+  return String(r.studentId || r.id);
+}
+
+/** 담임용: 명단 [{key, number, name, studentId}] 번호순 */
+function rosterList_() {
+  return readTable_(privateDb_(), 'roster').map(function (r) {
+    return { key: studentKey_(r), number: Number(r.number), name: String(r.name), studentId: String(r.studentId || '') };
+  }).sort(function (a, b) { return a.number - b.number; });
 }
 
 // ==================== settings.gs ====================
@@ -861,6 +930,436 @@ function studentLogout(token) {
   return true;
 }
 
+// ==================== events.gs ====================
+/**
+ * 담임 도우미 - 학급 달력
+ * 학교 일정(공통 DB, 읽기 전용) + 학급 일정 + 과제 마감을 한 달력에 보여요.
+ */
+
+function schoolEvents_(forStudents) {
+  var ss = commonDbOrNull_();
+  if (!ss) return [];
+  var grade = String(classInfo_().grade);
+  try {
+    return readTable_(ss, 'schoolEvents').filter(function (e) {
+      var g = String(e.grades || 'all').replace(/\s/g, '');
+      var forGrade = g === '' || g === 'all' || g.split(',').indexOf(grade) >= 0;
+      return forGrade && (!forStudents || isTrue_(e.showStudents) || e.showStudents === '');
+    }).map(function (e) {
+      return { id: e.id, date: fmtDate_(e.date), endDate: fmtDate_(e.endDate), title: String(e.title), kind: 'school', editable: false };
+    });
+  } catch (err) { return []; }
+}
+
+function classEvents_(forStudents) {
+  return readTable_(classDb_(), 'classEvents').filter(function (e) {
+    return !forStudents || isTrue_(e.showStudents);
+  }).map(function (e) {
+    return { id: e.id, date: fmtDate_(e.date), endDate: '', title: String(e.title), kind: e.type === 'due' ? 'due' : 'class', editable: true, showStudents: isTrue_(e.showStudents) };
+  });
+}
+
+function taskDueEvents_() {
+  return readTable_(classDb_(), 'tasks').filter(function (t) { return t.dueDate && !isTrue_(t.archived); }).map(function (t) {
+    return { id: t.id, date: fmtDate_(t.dueDate), endDate: '', title: String(t.title) + ' 마감', kind: 'due', editable: false };
+  });
+}
+
+function eventsBetween_(list, from, to) {
+  return list.filter(function (e) { var end = e.endDate || e.date; return e.date <= to && end >= from; })
+    .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+}
+
+function monthRange_(month) {
+  var m = /^\d{4}-\d{2}$/.test(String(month)) ? String(month) : todayStr_().slice(0, 7);
+  var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7));
+  var last = new Date(y, mo, 0).getDate();
+  return { month: m, from: m + '-01', to: m + '-' + ('0' + last).slice(-2) };
+}
+
+/** 교사: 한 달 일정 (month = 'yyyy-MM') */
+function getCalendar(month) {
+  requireTeacher_();
+  var r = monthRange_(month);
+  r.events = eventsBetween_(schoolEvents_(false).concat(classEvents_(false), taskDueEvents_()), r.from, r.to);
+  return r;
+}
+
+/** 교사: 학급 일정 추가 */
+function addClassEvent(date, title, type, showStudents) {
+  requireTeacher_();
+  title = String(title || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('날짜를 골라 주세요.');
+  if (!title) throw new Error('일정 내용을 써 주세요.');
+  appendRecord_(classDb_(), 'classEvents', { date: date, title: title, type: type === 'due' ? 'due' : 'class', showStudents: showStudents !== false, showParents: false });
+  return getCalendar(String(date).slice(0, 7));
+}
+
+function deleteClassEvent(id, month) {
+  requireTeacher_();
+  deleteRecord_(classDb_(), 'classEvents', id);
+  return getCalendar(month);
+}
+
+/** 오늘부터 days 일 동안의 일정 */
+function upcomingEvents_(forStudents, days) {
+  var today = todayStr_();
+  return eventsBetween_(schoolEvents_(forStudents).concat(classEvents_(forStudents), taskDueEvents_()), today, addDays_(today, days));
+}
+
+/** 학생: 한 달 일정 (학생에게 보이기로 한 것만) */
+function myCalendar(token, month) {
+  requireStudent_(token);
+  var r = monthRange_(month);
+  r.events = eventsBetween_(schoolEvents_(true).concat(classEvents_(true), taskDueEvents_()), r.from, r.to);
+  return r;
+}
+
+// ==================== home.gs ====================
+/**
+ * 담임 도우미 - 교사 홈과 학생 홈에 필요한 정보를 한 번에 모아요.
+ */
+
+function enabled_(id) {
+  return parseModules_(classInfo_().enabledModules).some(function (m) { return m.id === id && m.on; });
+}
+
+/** 교사 홈 대시보드 */
+function getDashboard() {
+  requireTeacher_();
+  var d = {};
+  if (enabled_('board')) d.notices = activeNotices_();
+  if (enabled_('calendar')) d.events = upcomingEvents_(false, 7).slice(0, 6);
+  if (enabled_('submit')) {
+    d.tasks = getTasks().tasks.slice(0, 3);
+  }
+  if (enabled_('roles')) {
+    var r = getRoles();
+    d.roles = { current: r.current.slice(0, 5), nextDate: r.nextDate, count: r.roles.length };
+  }
+  if (enabled_('records')) {
+    d.obs = obsStats_(obsList_(), rosterList_());
+  }
+  d.rosterCount = rosterList_().length;
+  return d;
+}
+
+/** 학생 홈 (자기 것만) */
+function studentHome(token) {
+  var acc = requireStudent_(token);
+  var h = {};
+  if (enabled_('board')) h.notices = activeNotices_().map(function (n) { return { body: n.body, pinned: n.pinned }; });
+  if (enabled_('roles')) h.role = myRole_(acc);
+  if (enabled_('submit')) h.tasks = myTasks_(acc);
+  if (enabled_('calendar')) h.events = upcomingEvents_(true, 7).slice(0, 4).map(function (e) { return { date: e.date, title: e.title, kind: e.kind }; });
+  return h;
+}
+
+// ==================== notices.gs ====================
+/**
+ * 담임 도우미 - 학생 알림판
+ */
+
+function noticeList_() {
+  return readTable_(classDb_(), 'notices').map(function (n) {
+    return { id: n.id, body: String(n.body), startDate: fmtDate_(n.startDate), endDate: fmtDate_(n.endDate), pinned: isTrue_(n.pinned) };
+  });
+}
+
+function activeNotices_() {
+  var today = todayStr_();
+  return noticeList_().filter(function (n) { return n.startDate <= today && (!n.endDate || n.endDate >= today); })
+    .sort(function (a, b) { return (b.pinned - a.pinned) || (b.startDate < a.startDate ? -1 : 1); });
+}
+
+/** 교사: 지금 보이는 공지, 예약된 공지, 최근 끝난 공지 */
+function getNotices() {
+  requireTeacher_();
+  var today = todayStr_();
+  var all = noticeList_();
+  return {
+    active: activeNotices_(),
+    upcoming: all.filter(function (n) { return n.startDate > today; }).sort(function (a, b) { return a.startDate < b.startDate ? -1 : 1; }),
+    past: all.filter(function (n) { return n.endDate && n.endDate < today; }).sort(function (a, b) { return a.endDate < b.endDate ? 1 : -1; }).slice(0, 10)
+  };
+}
+
+/** 교사: 공지 올리기. 기간을 비우면 오늘 하루만 보여요. */
+function addNotice(body, startDate, endDate, pinned) {
+  requireTeacher_();
+  body = String(body || '').trim();
+  if (!body) throw new Error('공지 내용을 써 주세요.');
+  if (body.length > 300) throw new Error('공지는 300자 안으로 써 주세요.');
+  var start = startDate || todayStr_();
+  var end = endDate || start;
+  if (end < start) throw new Error('끝나는 날이 시작하는 날보다 빨라요.');
+  appendRecord_(classDb_(), 'notices', { body: body, startDate: start, endDate: end, pinned: !!pinned });
+  return getNotices();
+}
+
+function deleteNotice(id) {
+  requireTeacher_();
+  deleteRecord_(classDb_(), 'notices', id);
+  return getNotices();
+}
+
+// ==================== observations.gs ====================
+/**
+ * 담임 도우미 - 발표 기록, 관찰 누가기록, 학생 상세 카드 (담임만)
+ * 관찰 기록은 비공개 DB에 저장해요.
+ */
+
+var OBS_KINDS = ['praise', 'observe', 'watch'];
+var OBS_AREAS = ['학습', '생활', '교우관계', '진로'];
+
+/* ---------- 발표자 뽑기 ---------- */
+
+function getPickerStudents() {
+  requireTeacher_();
+  return rosterList_().map(function (r) { return { key: r.key, number: r.number, name: r.name }; });
+}
+
+function recordTalk(key) {
+  requireTeacher_();
+  if (!rosterList_().some(function (r) { return r.key === String(key); })) throw new Error('명단에 없는 학생이에요.');
+  appendRecord_(classDb_(), 'talks', { at: new Date(), studentId: String(key), subject: '' });
+  return true;
+}
+
+/* ---------- 관찰 누가기록 ---------- */
+
+function addObservation(key, kind, area, text, forRecord) {
+  requireTeacher_();
+  text = String(text || '').trim();
+  if (!text) throw new Error('내용을 써 주세요.');
+  if (OBS_KINDS.indexOf(kind) < 0) kind = 'observe';
+  if (OBS_AREAS.indexOf(area) < 0) area = '생활';
+  var r = rosterList_().filter(function (x) { return x.key === String(key); })[0];
+  if (!r) throw new Error('명단에 없는 학생이에요.');
+  appendRecord_(privateDb_(), 'observations', { studentId: r.key, date: todayStr_(), kind: kind, area: area, text: text, forRecord: !!forRecord });
+  return getObservations();
+}
+
+function deleteObservation(id) {
+  requireTeacher_();
+  deleteRecord_(privateDb_(), 'observations', id);
+  return getObservations();
+}
+
+function obsList_() {
+  return readTable_(privateDb_(), 'observations').map(function (o) {
+    return { id: o.id, key: String(o.studentId), date: fmtDate_(o.date), kind: String(o.kind), area: String(o.area), text: String(o.text), forRecord: isTrue_(o.forRecord) };
+  }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+}
+
+function obsStats_(obs, roster) {
+  var month = todayStr_().slice(0, 7);
+  var thisMonth = obs.filter(function (o) { return o.date.slice(0, 7) === month; });
+  var seen = {}; thisMonth.forEach(function (o) { seen[o.key] = true; });
+  return { monthCount: thisMonth.length, noRecord: roster.filter(function (r) { return !seen[r.key]; }).map(function (r) { return { key: r.key, number: r.number, name: r.name }; }) };
+}
+
+/** 교사: 최근 기록 100개와 이번 달 현황 */
+function getObservations() {
+  requireTeacher_();
+  var roster = rosterList_();
+  var names = {}; roster.forEach(function (r) { names[r.key] = r; });
+  var obs = obsList_();
+  return {
+    students: roster.map(function (r) { return { key: r.key, number: r.number, name: r.name }; }),
+    items: obs.slice(0, 100).map(function (o) { var r = names[o.key] || { name: '(명단에 없음)', number: 0 }; o.name = r.name; o.number = r.number; return o; }),
+    stats: obsStats_(obs, roster)
+  };
+}
+
+/** 교사: 학생 상세 카드 */
+function getStudentCard(key) {
+  requireTeacher_();
+  key = String(key);
+  var row = readTable_(privateDb_(), 'roster').filter(function (r) { return studentKey_(r) === key; })[0];
+  if (!row) throw new Error('명단에 없는 학생이에요.');
+  var tasks = taskList_().filter(function (t) { return !t.archived; });
+  var subs = submissionMap_();
+  var done = tasks.filter(function (t) { var s = subs[t.id + '|' + key]; return s && (s.status === 'done' || s.status === 'excused'); }).length;
+  var st = roleSettings_();
+  var role = assignment_(roleList_(), rosterList_(), st.offset).filter(function (a) { return a.keys.indexOf(key) >= 0; }).map(function (a) { return a.name; }).join(', ');
+  var talks = readTable_(classDb_(), 'talks').filter(function (t) { return String(t.studentId) === key; }).length;
+  var acc = row.studentId ? findAccount_(row.studentId) : null;
+  return {
+    key: key, number: Number(row.number), name: String(row.name),
+    consents: { basic: isTrue_(row.consentBasic), counseling: isTrue_(row.consentCounseling), photo: isTrue_(row.consentPhoto) },
+    submitRate: tasks.length ? Math.round(done / tasks.length * 100) + '%' : '-',
+    role: role || '-', talks: talks,
+    lastLogin: acc && acc.lastLoginAt ? Utilities.formatDate(new Date(acc.lastLoginAt), 'Asia/Seoul', 'M/d HH:mm') : '-',
+    observations: obsList_().filter(function (o) { return o.key === key; })
+  };
+}
+
+/** 교사: 관찰 기록을 새 시트로 내보내기 (학생 번호순, 학기 말 행동특성 작성 재료) */
+function exportObservations() {
+  requireTeacher_();
+  var roster = rosterList_();
+  var names = {}; roster.forEach(function (r) { names[r.key] = r; });
+  var KIND = { praise: '칭찬', observe: '관찰', watch: '살펴보기' };
+  var rows = obsList_().map(function (o) {
+    var r = names[o.key] || { number: 0, name: '(명단에 없음)' };
+    return [r.number, r.name, o.date, KIND[o.kind] || o.kind, o.area, o.text, o.forRecord ? '예' : ''];
+  }).sort(function (a, b) { return (a[0] - b[0]) || (a[2] < b[2] ? -1 : 1); });
+  var ss = SpreadsheetApp.create('관찰 기록 내보내기 ' + todayStr_());
+  var sh = ss.getSheets()[0];
+  var header = ['번호', '이름', '날짜', '종류', '영역', '내용', '생기부 후보'];
+  sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
+  if (rows.length) sh.getRange(2, 1, rows.length, header.length).setValues(rows);
+  sh.setFrozenRows(1);
+  var folderId = props_().getProperty('FOLDER_ID');
+  if (folderId) { try { DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(folderId)); } catch (e) {} }
+  return { url: ss.getUrl(), count: rows.length };
+}
+
+// ==================== roles.gs ====================
+/**
+ * 담임 도우미 - 1인 1역
+ * 역할 자리(seat)를 번호순 학생에게 나눠 주고, 교대할 때마다 한 칸씩 밀어요.
+ * 교대 주기(1주/2주/한 달)마다 월요일 아침 7시에 자동으로 교대해요.
+ */
+
+var DEFAULT_ROLES = ['칠판 정리', '우유 배달', '분리수거', '화분 물 주기', '창문 열기', '책장 정리', '급식 도우미', '불 끄기', '알림장 확인', '체육 도구', '학급 문고', '신발장 정리'];
+
+function roleSettings_() {
+  var info = classInfo_();
+  return {
+    weeks: Number(info.rotationWeeks) || 2,
+    offset: Number(info.roleOffset) || 0,
+    start: fmtDate_(info.roleStartDate) || todayStr_()
+  };
+}
+
+function roleList_() {
+  return readTable_(classDb_(), 'roles').map(function (r) {
+    return { id: r.id, name: String(r.name), seats: Math.max(1, Number(r.seats) || 1), order: Number(r.order) || 0, description: String(r.description || '') };
+  }).sort(function (a, b) { return a.order - b.order; });
+}
+
+/** offset 기준으로 역할마다 맡은 학생 key 목록 */
+function assignment_(roles, students, offset) {
+  var seats = [];
+  roles.forEach(function (r) { for (var i = 0; i < r.seats; i++) seats.push(r); });
+  var out = roles.map(function (r) { return { roleId: r.id, name: r.name, description: r.description, keys: [] }; });
+  if (!students.length) return out;
+  seats.forEach(function (r, j) {
+    var s = students[(j + offset) % students.length];
+    out.filter(function (o) { return o.roleId === r.id; })[0].keys.push(s.key);
+  });
+  return out;
+}
+
+function todayChecks_() {
+  var today = todayStr_();
+  var m = {};
+  readTable_(classDb_(), 'roleChecks').forEach(function (c) { if (fmtDate_(c.date) === today && isTrue_(c.done)) m[String(c.studentId)] = true; });
+  return m;
+}
+
+function autoTrigger_() {
+  return ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'autoRotateRoles'; })[0] || null;
+}
+
+/** 교사: 1인 1역 전체 */
+function getRoles() {
+  requireTeacher_();
+  var st = roleSettings_();
+  var roles = roleList_();
+  var students = rosterList_();
+  var names = {}; students.forEach(function (s) { names[s.key] = s; });
+  var checks = todayChecks_();
+  function view(list) {
+    return list.map(function (a) {
+      return { roleId: a.roleId, name: a.name, description: a.description, students: a.keys.map(function (k) { return { key: k, name: names[k].name, number: names[k].number, done: !!checks[k] }; }) };
+    });
+  }
+  var seatCount = roles.reduce(function (n, r) { return n + r.seats; }, 0);
+  return {
+    roles: roles, weeks: st.weeks, periodStart: st.start, nextDate: addDays_(st.start, st.weeks * 7),
+    autoOn: !!autoTrigger_(), seatCount: seatCount, studentCount: students.length,
+    current: view(assignment_(roles, students, st.offset)),
+    next: view(assignment_(roles, students, st.offset + 1))
+  };
+}
+
+/** 교사: 역할 목록 저장 [{name, seats, description}] */
+function saveRoles(list) {
+  requireTeacher_();
+  list = (list || []).filter(function (r) { return String(r.name || '').trim(); });
+  if (!list.length) throw new Error('역할을 하나 이상 넣어 주세요.');
+  var ss = classDb_();
+  roleList_().forEach(function (r) { deleteRecord_(ss, 'roles', r.id); });
+  appendRecords_(ss, 'roles', list.map(function (r, i) {
+    return { name: String(r.name).trim(), seats: Math.max(1, Math.min(10, Number(r.seats) || 1)), order: i + 1, description: String(r.description || '').trim() };
+  }));
+  return getRoles();
+}
+
+function addDefaultRoles() {
+  return saveRoles(DEFAULT_ROLES.map(function (n) { return { name: n, seats: 1 }; }));
+}
+
+/** 교사: 지금 교대하기 */
+function rotateRoles() {
+  requireTeacher_();
+  rotate_();
+  return getRoles();
+}
+
+function rotate_() {
+  var st = roleSettings_();
+  var ss = classDb_();
+  var today = todayStr_();
+  setKeyValue_(ss, 'classSettings', 'roleOffset', st.offset + 1, '1인 1역 교대 위치');
+  setKeyValue_(ss, 'classSettings', 'roleStartDate', today, '지금 역할 시작일');
+  var rows = [];
+  assignment_(roleList_(), rosterList_(), st.offset + 1).forEach(function (a) {
+    a.keys.forEach(function (k) { rows.push({ startDate: today, roleId: a.roleId, studentId: k, substituteId: '' }); });
+  });
+  appendRecords_(ss, 'roleAssignments', rows);
+}
+
+/** 교사: 교대 주기와 자동 교대 켜고 끄기 */
+function setRoleRotation(weeks, auto) {
+  requireTeacher_();
+  weeks = [1, 2, 4].indexOf(Number(weeks)) >= 0 ? Number(weeks) : 2;
+  setKeyValue_(classDb_(), 'classSettings', 'rotationWeeks', weeks, '1인 1역 교대 주기(주)');
+  var t = autoTrigger_();
+  if (auto && !t) ScriptApp.newTrigger('autoRotateRoles').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).create();
+  if (!auto && t) ScriptApp.deleteTrigger(t);
+  return getRoles();
+}
+
+/** 자동 교대 (월요일 아침 트리거가 불러요. 주기가 지났을 때만 교대해요) */
+function autoRotateRoles() {
+  requireTeacher_();
+  var st = roleSettings_();
+  if (todayStr_() >= addDays_(st.start, st.weeks * 7 - 1)) rotate_();
+}
+
+/** 학생: 내 역할 */
+function myRole_(acc) {
+  var st = roleSettings_();
+  var key = String(acc.studentId);
+  var mine = assignment_(roleList_(), rosterList_(), st.offset).filter(function (a) { return a.keys.indexOf(key) >= 0; });
+  if (!mine.length) return null;
+  return { roleId: mine[0].roleId, name: mine.map(function (a) { return a.name; }).join(', '), description: mine[0].description, done: !!todayChecks_()[key], nextDate: addDays_(st.start, st.weeks * 7) };
+}
+
+/** 학생: 오늘 했어요 */
+function checkRoleDone(token) {
+  var acc = requireStudent_(token);
+  var role = myRole_(acc);
+  if (!role) throw new Error('맡은 역할이 없어요.');
+  if (!role.done) appendRecord_(classDb_(), 'roleChecks', { date: todayStr_(), studentId: acc.studentId, roleId: role.roleId, done: true });
+  role.done = true;
+  return role;
+}
+
 // ==================== roster.gs ====================
 /**
  * 담임 도우미 - 학생 관리 (담임만)
@@ -964,6 +1463,7 @@ function createAccounts() {
       failCount: 0, locked: false, status: 'active', lastLoginAt: ''
     });
     updateRecord_(privateDb_(), 'roster', r.id, { studentId: sid });
+    moveKey_(String(r.id), sid);
     made++;
   });
   var out = getRoster();
@@ -1022,4 +1522,115 @@ function resetStudentPassword(number) {
     salt: salt, passwordHash: hashPassword_(initialPassword_(), salt), mustChange: true, locked: false, failCount: 0
   });
   return getRoster();
+}
+
+/** 계정이 생기기 전에 명단 id 로 저장된 기록을 새 학생 ID 로 옮겨요. */
+function moveKey_(oldKey, newKey) {
+  [[classDb_(), 'submissions'], [classDb_(), 'talks'], [classDb_(), 'roleChecks'], [privateDb_(), 'observations']].forEach(function (x) {
+    readTable_(x[0], x[1]).forEach(function (row) {
+      if (String(row.studentId) === oldKey) updateRecord_(x[0], x[1], row.id, { studentId: newKey });
+    });
+  });
+}
+
+// ==================== tasks.gs ====================
+/**
+ * 담임 도우미 - 과제·준비물 제출 체크
+ * 미제출 명단은 교사만 봐요. 학생은 자기 상태만 봐요.
+ */
+
+var ARCHIVE_AFTER_DAYS = 14;
+
+function taskList_() {
+  var limit = addDays_(todayStr_(), -ARCHIVE_AFTER_DAYS);
+  return readTable_(classDb_(), 'tasks').map(function (t) {
+    var due = fmtDate_(t.dueDate);
+    return { id: t.id, title: String(t.title), type: String(t.type || 'homework'), dueDate: due, archived: isTrue_(t.archived) || (due && due < limit) };
+  });
+}
+
+function submissionMap_() {
+  var m = {};
+  readTable_(classDb_(), 'submissions').forEach(function (s) { m[s.taskId + '|' + s.studentId] = s; });
+  return m;
+}
+
+/** 교사: 진행 중인 항목과 제출 수 */
+function getTasks() {
+  requireTeacher_();
+  var roster = rosterList_();
+  var subs = submissionMap_();
+  var tasks = taskList_().filter(function (t) { return !t.archived; }).map(function (t) {
+    var done = roster.filter(function (r) { var s = subs[t.id + '|' + r.key]; return s && (s.status === 'done' || s.status === 'excused'); });
+    t.done = done.length; t.total = roster.length;
+    t.missing = roster.filter(function (r) { var s = subs[t.id + '|' + r.key]; return !s || s.status === 'missing'; }).map(function (r) { return r.name; });
+    return t;
+  }).sort(function (a, b) { return (a.dueDate || '9') < (b.dueDate || '9') ? -1 : 1; });
+  return { tasks: tasks };
+}
+
+/** 교사: 한 항목의 학생별 상태 */
+function getTaskDetail(taskId) {
+  requireTeacher_();
+  var subs = submissionMap_();
+  var task = taskList_().filter(function (t) { return t.id === taskId; })[0];
+  if (!task) throw new Error('항목을 찾지 못했어요.');
+  task.students = rosterList_().map(function (r) {
+    var s = subs[taskId + '|' + r.key];
+    return { key: r.key, number: r.number, name: r.name, status: s ? String(s.status) : 'missing' };
+  });
+  return task;
+}
+
+function addTask(title, type, dueDate) {
+  requireTeacher_();
+  title = String(title || '').trim();
+  if (!title) throw new Error('항목 이름을 써 주세요.');
+  if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(String(dueDate))) throw new Error('마감일을 다시 골라 주세요.');
+  appendRecord_(classDb_(), 'tasks', { title: title, type: type === 'supply' ? 'supply' : 'homework', dueDate: dueDate || '', archived: false });
+  return getTasks();
+}
+
+function archiveTask(taskId) {
+  requireTeacher_();
+  updateRecord_(classDb_(), 'tasks', taskId, { archived: true });
+  return getTasks();
+}
+
+/** 교사: 한 학생 상태 바꾸기 (done / missing / excused) */
+function setSubmission(taskId, key, status) {
+  requireTeacher_();
+  if (['done', 'missing', 'excused'].indexOf(status) < 0) throw new Error('알 수 없는 상태예요.');
+  var s = submissionMap_()[taskId + '|' + key];
+  if (s) updateRecord_(classDb_(), 'submissions', s.id, { status: status, checkedAt: new Date() });
+  else appendRecord_(classDb_(), 'submissions', { taskId: taskId, studentId: key, status: status, checkedAt: new Date() });
+  return getTaskDetail(taskId);
+}
+
+/** 교사: 아직 미제출인 학생을 모두 제출로 */
+function markAllDone(taskId) {
+  requireTeacher_();
+  var subs = submissionMap_();
+  var now = new Date();
+  var add = [];
+  rosterList_().forEach(function (r) {
+    var s = subs[taskId + '|' + r.key];
+    if (!s) add.push({ taskId: taskId, studentId: r.key, status: 'done', checkedAt: now });
+    else if (s.status === 'missing') updateRecord_(classDb_(), 'submissions', s.id, { status: 'done', checkedAt: now });
+  });
+  appendRecords_(classDb_(), 'submissions', add);
+  return getTaskDetail(taskId);
+}
+
+/** 학생: 내 과제 (자기 상태만) */
+function myTasks_(acc) {
+  var subs = submissionMap_();
+  return taskList_().filter(function (t) { return !t.archived; }).map(function (t) {
+    var s = subs[t.id + '|' + acc.studentId];
+    return { title: t.title, type: t.type, dueDate: t.dueDate, status: s ? String(s.status) : 'missing' };
+  }).sort(function (a, b) { return (a.dueDate || '9') < (b.dueDate || '9') ? -1 : 1; });
+}
+
+function myTasks(token) {
+  return myTasks_(requireStudent_(token));
 }

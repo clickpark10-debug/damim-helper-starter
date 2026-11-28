@@ -7,10 +7,18 @@ function props_() {
   return PropertiesService.getScriptProperties();
 }
 
+// 한 번 실행하는 동안 같은 파일과 탭을 여러 번 읽지 않도록 기억해 둬요.
+var MEMO_ = { files: {}, tables: {} };
+
 function openByProp_(key) {
   var id = props_().getProperty(key);
   if (!id) throw new Error('아직 설치가 안 됐어요. setupAll 을 먼저 실행해 주세요.');
-  return SpreadsheetApp.openById(id);
+  if (!MEMO_.files[id]) MEMO_.files[id] = SpreadsheetApp.openById(id);
+  return MEMO_.files[id];
+}
+
+function forget_(ss, tab) {
+  delete MEMO_.tables[ss.getId() + '|' + tab];
 }
 
 /** 우리 반 학급 DB */
@@ -38,6 +46,8 @@ function sheet_(ss, tab) {
 
 /** 탭 전체를 [{열이름: 값}] 목록으로 읽어요. */
 function readTable_(ss, tab) {
+  var memoKey = ss.getId() + '|' + tab;
+  if (MEMO_.tables[memoKey]) return MEMO_.tables[memoKey].map(function (o) { return Object.assign({}, o); });
   var values = sheet_(ss, tab).getDataRange().getValues();
   var header = values.shift();
   var out = [];
@@ -47,7 +57,8 @@ function readTable_(ss, tab) {
     header.forEach(function (k, j) { o[k] = r[j]; });
     out.push(o);
   });
-  return out;
+  MEMO_.tables[memoKey] = out;
+  return out.map(function (o) { return Object.assign({}, o); });
 }
 
 /** key, value 두 열로 된 탭을 {key: value} 로 읽어요. */
@@ -66,6 +77,7 @@ function setKeyValue_(ss, tab, key, value, note) {
 
 /** 한 줄을 추가해요. id, createdAt, createdBy 는 자동으로 채워요. */
 function appendRecord_(ss, tab, obj) {
+  forget_(ss, tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
@@ -79,6 +91,7 @@ function appendRecord_(ss, tab, obj) {
 
 /** id 로 찾은 줄의 일부 열만 고쳐요. */
 function updateRecord_(ss, tab, id, patch) {
+  forget_(ss, tab);
   return withLock_(function () {
     var sh = sheet_(ss, tab);
     var values = sh.getDataRange().getValues();
@@ -112,4 +125,60 @@ function todayStr_() {
 
 function isTrue_(v) {
   return v === true || String(v).toUpperCase() === 'TRUE';
+}
+
+/** id 로 찾은 줄을 지워요. */
+function deleteRecord_(ss, tab, id) {
+  forget_(ss, tab);
+  return withLock_(function () {
+    var sh = sheet_(ss, tab);
+    var values = sh.getDataRange().getValues();
+    for (var i = values.length - 1; i >= 1; i--) {
+      if (String(values[i][0]) === String(id)) { sh.deleteRow(i + 1); return true; }
+    }
+    return false;
+  });
+}
+
+/** 여러 줄을 한 번에 추가해요. */
+function appendRecords_(ss, tab, objs) {
+  forget_(ss, tab);
+  if (!objs.length) return [];
+  return withLock_(function () {
+    var sh = sheet_(ss, tab);
+    var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    var by = Session.getActiveUser().getEmail() || 'student';
+    var rows = objs.map(function (o) {
+      o.id = o.id || newId_(tab); o.createdAt = new Date(); o.createdBy = o.createdBy || by;
+      return header.map(function (k) { return o[k] === undefined || o[k] === null ? '' : o[k]; });
+    });
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, header.length).setValues(rows);
+    return objs;
+  });
+}
+
+/** 시트의 날짜 값을 'yyyy-MM-dd' 글자로 바꿔요. */
+function fmtDate_(v) {
+  if (!v) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd');
+  return String(v).slice(0, 10);
+}
+
+/** 'yyyy-MM-dd' 에 days 일을 더해요. */
+function addDays_(iso, days) {
+  var d = new Date(iso + 'T12:00:00+09:00');
+  d.setDate(d.getDate() + days);
+  return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
+}
+
+/** 학생을 가리키는 열쇠: 계정이 있으면 학생 ID, 없으면 명단 id */
+function studentKey_(r) {
+  return String(r.studentId || r.id);
+}
+
+/** 담임용: 명단 [{key, number, name, studentId}] 번호순 */
+function rosterList_() {
+  return readTable_(privateDb_(), 'roster').map(function (r) {
+    return { key: studentKey_(r), number: Number(r.number), name: String(r.name), studentId: String(r.studentId || '') };
+  }).sort(function (a, b) { return a.number - b.number; });
 }

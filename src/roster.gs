@@ -100,6 +100,7 @@ function createAccounts() {
       failCount: 0, locked: false, status: 'active', lastLoginAt: ''
     });
     updateRecord_(privateDb_(), 'roster', r.id, { studentId: sid });
+    moveKey_(String(r.id), sid);
     made++;
   });
   var out = getRoster();
@@ -158,4 +159,13 @@ function resetStudentPassword(number) {
     salt: salt, passwordHash: hashPassword_(initialPassword_(), salt), mustChange: true, locked: false, failCount: 0
   });
   return getRoster();
+}
+
+/** 계정이 생기기 전에 명단 id 로 저장된 기록을 새 학생 ID 로 옮겨요. */
+function moveKey_(oldKey, newKey) {
+  [[classDb_(), 'submissions'], [classDb_(), 'talks'], [classDb_(), 'roleChecks'], [privateDb_(), 'observations']].forEach(function (x) {
+    readTable_(x[0], x[1]).forEach(function (row) {
+      if (String(row.studentId) === oldKey) updateRecord_(x[0], x[1], row.id, { studentId: newKey });
+    });
+  });
 }
