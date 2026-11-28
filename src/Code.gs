@@ -3,7 +3,7 @@
  * 이 앱은 반마다 사본으로 배포해요. 앱 주인 = 그 반 담임이에요.
  */
 var APP_NAME = '담임 도우미';
-var APP_VERSION = '2.1.0';
+var APP_VERSION = '2.2.0';
 
 function doGet(e) {
   var t = HtmlService.createTemplateFromFile('Index');
@@ -60,9 +60,11 @@ function getBoot(previewStudent) {
     boot.hideNames = hideNames_();
     boot.appUrl = ScriptApp.getService().getUrl();
     boot.commonConnected = !!commonDbOrNull_();
+    boot.teacherPwSet = teacherPwSet_();
+    boot.viaPassword = !!teacher.viaPassword;
     boot.latest = { version: String(school.latestVersion || ''), note: String(school.updateNote || ''), url: String(school.sourceUrl || '') };
     return boot;
   }
   // 학생: 앱 로그인 화면부터 (브라우저에 저장된 토큰이 있으면 studentBoot 로 바로 들어가요)
-  return { role: 'login', appName: APP_NAME, classLabel: boot.classLabel, studentMode: boot.studentMode, today: boot.today };
+  return { role: 'login', appName: APP_NAME, classLabel: boot.classLabel, studentMode: boot.studentMode, today: boot.today, teacherPwSet: teacherPwSet_() };
 }

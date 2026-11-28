@@ -3,6 +3,9 @@
 (function () {
   var S = { boot: null, view: 'home', token: null };
   var TOKEN_KEY = 'damim_token';
+  var TT_KEY = 'damim_tt'; // 선생님 비밀번호 로그인 토큰 (탭을 닫으면 끝나요)
+  try { S.tt = sessionStorage.getItem(TT_KEY); } catch (e) { S.tt = null; }
+  function saveTT(t) { S.tt = t; try { if (t) sessionStorage.setItem(TT_KEY, t); else sessionStorage.removeItem(TT_KEY); } catch (e) {} }
   var KIND = { praise: '칭찬', observe: '관찰', watch: '살펴보기' };
   var AREAS = ['학습', '생활', '교우관계', '진로'];
   var EV_KIND = { school: '학교', class: '우리 반', due: '마감' };
@@ -73,8 +76,8 @@
   function run(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
     return new Promise(function (resolve, reject) {
-      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
-      r[fn].apply(r, args);
+      // 모든 요청은 서버의 api 입구로 가요. 선생님 비밀번호로 들어왔으면 토큰을 같이 보내요.
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).api(S.tt || '', fn, args);
     });
   }
   function toast(msg) {
@@ -162,6 +165,7 @@
     var start = (location.hash || '').replace('#', '');
     if (start) S.view = start;
     if (boot.role === 'login') {
+      if (S.tt) saveTT(null);
       var saved = loadToken();
       if (saved) {
         return run('studentBoot', saved).then(function (sb) { S.token = saved; S.boot = sb; render(); })
@@ -199,6 +203,7 @@
     document.body.classList.toggle('lower', b.studentMode === 'lower');
     var stage = S.loginStage || 'id';
     var order = ['id', 'name', 'password'];
+    if (stage === 'teacher') return teacherLoginView();
     var msg = h('div', { class: 'warn', style: 'display:none', role: 'alert' });
     function showMsg(t) { msg.textContent = t; msg.style.display = t ? 'block' : 'none'; }
     var steps = h('div', { class: 'steps', 'aria-hidden': 'true' },
@@ -226,7 +231,8 @@
         run('studentLogin', id.value, pw.value).then(function (r) { busy(go1, false); after(r); }).catch(function (e) { busy(go1, false); showMsg(errMsg(e)); });
       } }, '들어가기');
       add(form, [h('h1', null, b.classLabel), h('p', { class: 'muted' }, '선생님이 주신 아이디와 비밀번호를 넣어요.'),
-        h('label', null, '아이디', id), h('label', null, '비밀번호', pw), msg, go1]);
+        h('label', null, '아이디', id), h('label', null, '비밀번호', pw), msg, go1,
+        h('button', { type: 'button', class: 'btn ghost', onclick: function () { S.loginStage = 'teacher'; render(); } }, '선생님 로그인')]);
     } else if (stage === 'name') {
       var name = h('input', { type: 'text', autocomplete: 'off', placeholder: '예: 박서연', required: true });
       var go2 = h('button', { type: 'submit', class: 'btn', onclick: function () {
@@ -250,6 +256,53 @@
         h('label', null, '새 비밀번호 (4글자 이상)', p1), h('label', null, '한 번 더', p2), msg, go3]);
     }
     return h('div', { class: 'login' }, form);
+  }
+
+  function teacherLoginView() {
+    var msg = h('div', { class: 'warn', style: 'display:none', role: 'alert' });
+    function showMsg(t) { msg.textContent = t; msg.style.display = t ? 'block' : 'none'; }
+    var pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+    var btn = h('button', { type: 'submit', class: 'btn', onclick: function () {
+      showMsg(''); busy(btn, true);
+      run('teacherLogin', pw.value).then(function (r) {
+        if (!r.ok) { busy(btn, false); return showMsg(r.msg); }
+        saveTT(r.token); S.loginStage = null;
+        return run('getBoot', PREVIEW_STUDENT).then(function (b) { S.boot = b; S.view = 'home'; render(); });
+      }).catch(function (e) { busy(btn, false); showMsg(errMsg(e)); });
+    } }, '들어가기');
+    var form = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); } },
+      h('h1', null, '선생님 로그인'),
+      h('p', { class: 'muted' }, S.boot.classLabel + ' 담임 선생님 비밀번호를 넣어요. 탭을 닫거나 6시간이 지나면 다시 로그인해요.'),
+      S.boot.teacherPwSet === false ? h('div', { class: 'hint' }, '아직 선생님 비밀번호가 없어요. Apps Script 편집기의 [배포] → [테스트 배포] 주소로 들어가 [기능 설정]에서 먼저 만들어 주세요.') : null,
+      h('label', null, '비밀번호', pw), msg, btn,
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { S.loginStage = 'id'; render(); } }, '학생 로그인으로'));
+    return h('div', { class: 'login' }, form);
+  }
+
+  /** 기능 설정: 선생님 비밀번호 만들기·바꾸기, 로그아웃 */
+  function teacherPwCard() {
+    var b = S.boot;
+    var needOld = b.viaPassword && b.teacherPwSet;
+    var oldPw = h('input', { type: 'password', autocomplete: 'current-password' });
+    var p1 = h('input', { type: 'password', autocomplete: 'new-password' });
+    var p2 = h('input', { type: 'password', autocomplete: 'new-password' });
+    var save = h('button', { type: 'button', class: 'btn', onclick: function () {
+      if (p1.value !== p2.value) return toast('두 비밀번호가 달라요');
+      busy(save, true);
+      run('setTeacherPassword', oldPw.value, p1.value).then(function (r) {
+        if (r && r.token) saveTT(r.token);
+        b.teacherPwSet = true; render(); toast('선생님 비밀번호를 저장했어요');
+      }).catch(function (e) { busy(save, false); toast(errMsg(e)); });
+    } }, b.teacherPwSet ? '비밀번호 바꾸기' : '비밀번호 만들기');
+    return card('선생님 비밀번호', null,
+      h('p', { class: 'muted' }, '학교 밖에서도 열리게 배포했을 때, 이 비밀번호로 선생님 화면에 들어와요. 학교 메일 비밀번호와 다르게, 8자 이상 글자를 섞어 만들어 주세요.'),
+      b.teacherPwSet ? null : h('div', { class: 'warn' }, '아직 비밀번호가 없어요. 지금 만들어 두세요.'),
+      needOld ? h('label', null, '지금 비밀번호', oldPw) : null,
+      h('label', null, '새 비밀번호', p1), h('label', null, '한 번 더', p2), save,
+      b.viaPassword ? h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+        var done = function () { saveTT(null); location.reload(); };
+        run('teacherLogout', S.tt).then(done, done);
+      } }, '로그아웃') : null);
   }
 
   /* ========== 교사 화면 ========== */
@@ -919,7 +972,7 @@
       h('div', { class: 'row' }, h('span', { class: 'muted' }, '학생 접속 주소'), h('span', { style: 'font-size:12px;word-break:break-all' }, b.appUrl)),
       h('p', { class: 'muted' }, '수학 코스웨어와 글봄 주소는 총괄 관리자가 공통 DB의 settings 탭에 넣으면 모든 반 메뉴에 나타나요.'));
 
-    return h('div', { class: 'grid', style: 'align-items:start' }, modCard, h('div', { style: 'display:flex;flex-direction:column;gap:16px' }, infoCard, neisCard()));
+    return h('div', { class: 'grid', style: 'align-items:start' }, modCard, h('div', { style: 'display:flex;flex-direction:column;gap:16px' }, infoCard, teacherPwCard(), neisCard()));
   }
 
   /* ========== 2단계: 교사 화면 ========== */
