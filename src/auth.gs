@@ -1,64 +1,57 @@
 /**
- * 담임 도우미 - 로그인한 사람 확인과 권한 검사
- * 권한 검사는 항상 여기(서버)에서 해요. 브라우저에서 온 값은 믿지 않아요.
+ * 담임 도우미 - 누가 들어왔는지 확인하기
+ *
+ * 교사: 이 앱(반 사본)의 주인 = 담임. 학교 구글 계정 이메일로 확인해요.
+ * 학생: 학교 구글 계정은 비밀번호가 같아서 믿을 수 없어요.
+ *       그래서 앱 아이디·비밀번호로 로그인하고, 받은 토큰으로 확인해요.
+ * 권한 검사는 항상 여기(서버)에서 해요. 브라우저에서 온 학생 ID는 믿지 않아요.
  */
+
+var TOKEN_HOURS = 6;          // 학생 로그인 유지 시간 (CacheService 최대 6시간)
+var SETUP_TOKEN_MINUTES = 15; // 첫 로그인(이름 확인, 비밀번호 바꾸기) 중에 쓰는 임시 토큰
 
 function myEmail_() {
   return String(Session.getActiveUser().getEmail() || '').toLowerCase();
 }
 
-/** 접속한 사람이 교사인지, 학생인지, 등록 안 된 사람인지 알려줘요. */
-function whoAmI_() {
+/** 지금 접속한 사람이 이 반 담임이면 {email}, 아니면 null */
+function teacherOrNull_() {
   var email = myEmail_();
-  if (!email) return { role: 'unknown', email: '' };
-
-  var teacher = readTable_(commonDb_(), 'teachers').filter(function (t) {
-    return String(t.email).toLowerCase() === email && t.active !== false;
-  })[0];
-  if (teacher) {
-    return { role: 'teacher', email: email, teacher: teacher, cls: teacher.classId ? getClass_(teacher.classId) : null };
-  }
-
-  var found = findStudent_(email);
-  if (found) return { role: 'student', email: email, student: found.student, cls: found.cls };
-
-  return { role: 'unknown', email: email };
-}
-
-/** 학생 계정이 어느 반인지 찾아요. 한 번 찾으면 6시간 기억해요. */
-function findStudent_(email) {
-  var cache = CacheService.getScriptCache();
-  var key = 'stu:' + email;
-  var classes = readTable_(commonDb_(), 'classes');
-  var cachedClassId = cache.get(key);
-  var list = cachedClassId
-    ? classes.filter(function (c) { return String(c.classId) === cachedClassId; })
-    : classes;
-  for (var i = 0; i < list.length; i++) {
-    var c = list[i];
-    if (!c.classDbId) continue;
-    var st = readTable_(SpreadsheetApp.openById(c.classDbId), 'students').filter(function (s) {
-      return String(s.email).toLowerCase() === email && s.status !== 'moved';
-    })[0];
-    if (st) {
-      cache.put(key, String(c.classId), 21600);
-      return { student: st, cls: c };
-    }
-  }
-  if (cachedClassId) { cache.remove(key); return findStudent_(email); }
+  var owner = String(props_().getProperty('OWNER_EMAIL') || '').toLowerCase();
+  if (email && owner && email === owner) return { email: email };
   return null;
 }
 
 function requireTeacher_() {
-  var me = whoAmI_();
-  if (me.role !== 'teacher') throw new Error('선생님만 할 수 있어요.');
-  return me;
+  var t = teacherOrNull_();
+  if (!t) throw new Error('담임 선생님만 할 수 있어요. 학교 계정으로 로그인했는지 확인해 주세요.');
+  return t;
 }
 
-/** 우리 반 담임만 통과해요. */
-function requireHomeroom_() {
-  var me = requireTeacher_();
-  if (!me.cls) throw new Error('담임 학급이 정해져 있지 않아요. 관리자에게 학급 배정을 요청해 주세요.');
-  if (String(me.cls.homeroomEmail).toLowerCase() !== me.email) throw new Error('이 학급의 담임 선생님만 할 수 있어요.');
-  return me;
+/* ---------- 학생 토큰 ---------- */
+
+function issueToken_(studentId, scope) {
+  var token = Utilities.getUuid() + Utilities.getUuid().slice(0, 8);
+  var ttl = scope === 'setup' ? SETUP_TOKEN_MINUTES * 60 : TOKEN_HOURS * 3600;
+  CacheService.getScriptCache().put('tok:' + token, JSON.stringify({ sid: String(studentId), scope: scope }), ttl);
+  return token;
+}
+
+function dropToken_(token) {
+  if (token) CacheService.getScriptCache().remove('tok:' + token);
+}
+
+/** 토큰으로 학생을 확인해요. scope 가 'setup' 이면 첫 로그인 중인 학생도 통과해요. */
+function requireStudent_(token, scope) {
+  var raw = token ? CacheService.getScriptCache().get('tok:' + token) : null;
+  if (!raw) throw new Error('로그인이 끝났어요. 다시 로그인해 주세요.');
+  var t = JSON.parse(raw);
+  if (scope !== 'setup' && t.scope !== 'full') throw new Error('먼저 첫 로그인을 마쳐 주세요.');
+  if (scope === 'setup' && t.scope !== 'setup') throw new Error('이미 첫 로그인을 마쳤어요.');
+  var acc = findAccount_(t.sid);
+  if (!acc || acc.status !== 'active' || isTrue_(acc.locked)) {
+    dropToken_(token);
+    throw new Error('지금은 들어올 수 없어요. 선생님께 확인해 주세요.');
+  }
+  return acc;
 }

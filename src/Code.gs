@@ -1,8 +1,9 @@
 /**
  * 담임 도우미 - 웹앱 시작점
- * 화면은 Index.html 하나이고, 교사/학생에 따라 다른 화면을 그려요.
+ * 이 앱은 반마다 사본으로 배포해요. 앱 주인 = 그 반 담임이에요.
  */
 var APP_NAME = '담임 도우미';
+var APP_VERSION = '1.1.0';
 
 function doGet(e) {
   var t = HtmlService.createTemplateFromFile('Index');
@@ -12,43 +13,56 @@ function doGet(e) {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-/** HTML 파일 안에 다른 HTML 파일(스타일, 스크립트)을 넣을 때 써요. */
+/** HTML 파일 안에 다른 HTML 파일을 넣을 때 써요. */
 function include(name) {
   return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
 
-/** 화면을 처음 열 때 필요한 정보를 한 번에 보내요. */
-function getBoot(previewStudent) {
-  var me = whoAmI_();
-  if (me.role === 'unknown') return { role: 'unknown', email: me.email, appName: APP_NAME };
-
-  var cls = me.cls;
-  var settings = getSettingsMap_();
-  var boot = {
+/** 교사·학생 화면 모두에 필요한 정보 */
+function commonBoot_() {
+  var info = classInfo_();
+  var school = schoolSettings_();
+  return {
     appName: APP_NAME,
-    email: me.email,
+    version: APP_VERSION,
     today: todayStr_(),
-    appUrl: ScriptApp.getService().getUrl(),
-    classLabel: cls ? cls.grade + '학년 ' + cls.classNo + '반' : '',
-    modules: parseModules_(cls),
-    studentMode: cls ? (cls.studentMode || 'upper') : 'upper',
-    links: { math: settings.mathUrl || '', geulbom: settings.geulbomUrl || '' }
+    classLabel: info.grade + '학년 ' + info.classNo + '반',
+    modules: parseModules_(info.enabledModules),
+    studentMode: info.studentMode || 'upper',
+    links: { math: school.mathUrl || '', geulbom: school.geulbomUrl || '' }
   };
+}
 
-  if (me.role === 'teacher' && previewStudent) {
+/** 학교 공통 설정 (공통 DB가 연결 안 됐으면 빈 값) */
+function schoolSettings_() {
+  var ss = commonDbOrNull_();
+  if (!ss) return {};
+  try { return readKeyValues_(ss, 'settings'); } catch (e) { return {}; }
+}
+
+/** 화면을 처음 열 때 부르는 함수 */
+function getBoot(previewStudent) {
+  if (!isInstalled_()) return { role: 'notInstalled', appName: APP_NAME };
+  var teacher = teacherOrNull_();
+  var boot = commonBoot_();
+
+  if (teacher && previewStudent) {
     boot.role = 'student';
     boot.preview = true;
     boot.student = { name: '미리보기', number: 0 };
     return boot;
   }
-  if (me.role === 'teacher') {
+  if (teacher) {
+    var school = schoolSettings_();
+    var info = classInfo_();
     boot.role = 'teacher';
-    boot.teacher = { name: me.teacher.name, isAdmin: me.teacher.role === 'admin' };
-    boot.hasClass = !!cls;
-    boot.hideNames = getHideNames_(me.email);
+    boot.teacherName = info.teacherName || '선생님';
+    boot.hideNames = hideNames_();
+    boot.appUrl = ScriptApp.getService().getUrl();
+    boot.commonConnected = !!commonDbOrNull_();
+    boot.latest = { version: String(school.latestVersion || ''), note: String(school.updateNote || ''), url: String(school.sourceUrl || '') };
     return boot;
   }
-  boot.role = 'student';
-  boot.student = { name: me.student.name, number: me.student.number };
-  return boot;
+  // 학생: 앱 로그인 화면부터 (브라우저에 저장된 토큰이 있으면 studentBoot 로 바로 들어가요)
+  return { role: 'login', appName: APP_NAME, classLabel: boot.classLabel, studentMode: boot.studentMode, today: boot.today };
 }

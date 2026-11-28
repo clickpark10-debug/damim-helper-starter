@@ -1,5 +1,5 @@
 /**
- * 담임 도우미 - 데이터 구조 (docs/data-structure.md 와 같아요)
+ * 담임 도우미 - 데이터 구조 (자동 생성: tools/gen_schema.py)
  * 모든 탭의 앞에는 id, createdAt, createdBy 열이 자동으로 붙어요.
  */
 var SCHEMA = {
@@ -9,32 +9,17 @@ var SCHEMA = {
    "value",
    "note"
   ],
-  "teachers": [
-   "email",
-   "name",
-   "role",
-   "classId",
-   "active"
-  ],
-  "classes": [
-   "classId",
-   "year",
-   "grade",
-   "classNo",
-   "homeroomEmail",
-   "studentMode",
-   "enabledModules",
-   "rotationWeeks",
-   "classDbId",
-   "privateDbId",
-   "parentCode"
-  ],
   "schoolEvents": [
    "date",
    "endDate",
    "title",
    "grades",
    "showStudents"
+  ],
+  "crisisContacts": [
+   "situation",
+   "steps",
+   "contact"
   ],
   "staffNotices": [
    "title",
@@ -44,20 +29,28 @@ var SCHEMA = {
   ]
  },
  "class": {
-  "students": [
+  "classSettings": [
+   "key",
+   "value",
+   "note"
+  ],
+  "accounts": [
    "studentId",
-   "classId",
    "number",
-   "name",
-   "email",
-   "gender",
-   "status"
+   "nickname",
+   "passwordHash",
+   "salt",
+   "mustChange",
+   "nameVerified",
+   "failCount",
+   "locked",
+   "status",
+   "lastLoginAt"
   ],
   "notices": [
    "body",
    "startDate",
    "endDate",
-   "audience",
    "pinned"
   ],
   "classEvents": [
@@ -137,20 +130,14 @@ var SCHEMA = {
    "receiverId",
    "revealDate"
   ],
-  "posts": [
-   "authorId",
-   "text",
-   "fileId",
-   "approved"
-  ],
-  "comments": [
-   "postId",
-   "authorId",
-   "text"
-  ],
   "seating": [
    "date",
    "layout"
+  ],
+  "quizzes": [
+   "title",
+   "questions",
+   "results"
   ],
   "books": [
    "title",
@@ -162,16 +149,62 @@ var SCHEMA = {
    "loanDate",
    "returnDate"
   ],
-  "quizzes": [
+  "posts": [
+   "authorId",
+   "text",
+   "fileId",
+   "approved"
+  ],
+  "comments": [
+   "postId",
+   "authorId",
+   "text"
+  ],
+  "goals": [
+   "studentId",
+   "month",
+   "goal",
+   "reflection"
+  ],
+  "classMoney": [
+   "studentId",
+   "amount",
+   "reason"
+  ],
+  "shopItems": [
+   "name",
+   "price",
+   "active"
+  ],
+  "readingLogs": [
+   "studentId",
    "title",
-   "questions",
-   "results"
+   "oneLine",
+   "date"
+  ],
+  "dreamCards": [
+   "studentId",
+   "term",
+   "interests",
+   "dream"
   ],
   "parents": [
    "studentId",
    "label",
    "pinHash",
    "joinedAt"
+  ],
+  "parentReads": [
+   "noticeId",
+   "parentId",
+   "readAt"
+  ],
+  "eventPrep": [
+   "eventTitle",
+   "studentId",
+   "consentReturned",
+   "suppliesReady",
+   "emergencyContact"
   ],
   "counselingSlots": [
    "startAt",
@@ -184,15 +217,19 @@ var SCHEMA = {
    "text",
    "fileIds",
    "publishedAt"
-  ],
-  "photoConsent": [
-   "studentId",
-   "consent",
-   "date",
-   "method"
   ]
  },
  "private": {
+  "roster": [
+   "number",
+   "name",
+   "studentId",
+   "consentBasic",
+   "consentCounseling",
+   "consentPhoto",
+   "consentDate",
+   "memo"
+  ],
   "observations": [
    "studentId",
    "date",
@@ -201,17 +238,58 @@ var SCHEMA = {
    "text",
    "forRecord"
   ],
+  "loginLog": [
+   "studentId",
+   "at",
+   "result"
+  ],
+  "helpRequests": [
+   "studentId",
+   "anonymous",
+   "message",
+   "status"
+  ],
+  "counselingNotes": [
+   "studentId",
+   "date",
+   "requestId",
+   "summary",
+   "agreements",
+   "nextCheckDate"
+  ],
+  "supportPlans": [
+   "studentId",
+   "goal",
+   "supports",
+   "checkDate",
+   "progress"
+  ],
+  "guardianContacts": [
+   "studentId",
+   "date",
+   "method",
+   "content"
+  ],
+  "behaviorGoals": [
+   "studentId",
+   "goal",
+   "active"
+  ],
+  "behaviorChecks": [
+   "goalId",
+   "date",
+   "done",
+   "praise"
+  ],
+  "teacherJournal": [
+   "date",
+   "text"
+  ],
   "moodChecks": [
    "studentId",
    "date",
    "weather",
    "reason"
-  ],
-  "helpRequests": [
-   "studentId",
-   "at",
-   "message",
-   "status"
   ],
   "friendSurveys": [
    "round",
@@ -236,16 +314,9 @@ var SCHEMA = {
    "studentId",
    "date",
    "text"
-  ],
-  "counselingNotes": [
-   "studentId",
-   "date",
-   "summary",
-   "agreements",
-   "followUps"
   ]
  }
 };
 
-// 2·3단계와 업무 앱 탭 (탭 색을 회색으로 표시)
-var LATER_TABS = ["staffNotices", "rules", "meetingItems", "polls", "pollVotes", "praises", "manitto", "posts", "comments", "seating", "books", "bookLoans", "quizzes", "parents", "counselingSlots", "classNews", "photoConsent", "moodChecks", "helpRequests", "friendSurveys", "belongingSurveys", "conflicts", "journals", "counselingNotes"];
+// 1단계가 아닌 탭 (탭 색을 회색으로 표시)
+var LATER_TABS = ["crisisContacts", "staffNotices", "rules", "meetingItems", "polls", "pollVotes", "praises", "manitto", "seating", "quizzes", "books", "bookLoans", "posts", "comments", "goals", "classMoney", "shopItems", "readingLogs", "dreamCards", "parents", "parentReads", "eventPrep", "counselingSlots", "classNews", "loginLog", "helpRequests", "counselingNotes", "supportPlans", "guardianContacts", "behaviorGoals", "behaviorChecks", "teacherJournal", "moodChecks", "friendSurveys", "belongingSurveys", "conflicts", "journals"];

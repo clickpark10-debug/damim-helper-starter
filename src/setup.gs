@@ -1,64 +1,92 @@
 /**
- * 담임 도우미 - 처음 한 번만 실행하는 설치 코드
+ * 담임 도우미 - 설치 코드
  *
- * 사용 방법
- * 1. 아래 SETUP 의 학년도, 학년, 반, 선생님 이름을 우리 반에 맞게 고쳐요.
- * 2. 위쪽 함수 선택 칸에서 setupAll 을 고르고 [실행] 을 눌러요.
- * 3. 권한 요청 창이 뜨면 학교 계정을 고르고 [허용] 을 눌러요.
- * 4. 내 드라이브에 '담임 도우미' 폴더와 시트 3개가 생겨요.
+ * [각 반 담임] setupAll 을 한 번 실행해요.
+ *   1. 아래 SETUP 의 학년도, 학년, 반, 이름을 고치고, 관리자에게 받은 공통 DB 주소를 commonDbUrl 에 넣어요.
+ *   2. 함수 선택 칸에서 setupAll → [실행] → 권한 [허용]
+ *
+ * [총괄 관리자] setupCommon 을 한 번 실행해서 학교 공통 DB를 만들어요. (각 반은 하지 않아요)
  */
 var SETUP = {
-  year: 2026,          // 학년도
-  grade: 5,            // 학년
-  classNo: 2,          // 반
+  year: 2026,            // 학년도
+  grade: 5,              // 학년
+  classNo: 2,            // 반
   teacherName: '담임 선생님',
-  schoolName: ''       // 학교 이름 (나중에 공통 DB의 settings 탭에서 고쳐도 돼요)
+  commonDbUrl: ''        // 총괄 관리자에게 받은 공통 DB 주소 (없으면 비워 둬도 설치돼요)
 };
 
+/** 각 반 담임: 학급 DB와 비공개 DB를 만들어요. */
 function setupAll() {
-  var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('COMMON_DB_ID')) {
-    Logger.log('이미 설치되어 있어요. 다시 설치하려면 [프로젝트 설정] > [스크립트 속성] 에서 COMMON_DB_ID 를 지운 뒤 실행하세요.');
+  var p = props_();
+  if (p.getProperty('CLASS_DB_ID')) {
+    Logger.log('이미 설치되어 있어요. 공통 DB만 연결하려면 connectCommonDb 를 실행하세요.');
     return;
   }
-  var email = Session.getActiveUser().getEmail();
+  var email = myEmail_();
   if (!email) throw new Error('로그인한 계정을 확인할 수 없어요. 학교 계정으로 다시 로그인해 주세요.');
 
-  var folder = getOrCreateFolder_('담임 도우미');
   var label = SETUP.year + ' ' + SETUP.grade + '-' + SETUP.classNo;
-  var classId = 'C' + SETUP.year + '-' + SETUP.grade + '-' + SETUP.classNo;
-
-  var common = createDb_('담임 도우미 공통 DB', SCHEMA.common, folder);
+  var folder = getOrCreateFolder_('담임 도우미 (' + label + ')');
   var classDb = createDb_('담임 도우미 학급 DB (' + label + ')', SCHEMA['class'], folder);
   var privDb = createDb_('담임 도우미 비공개 DB (' + label + ')', SCHEMA['private'], folder);
 
-  props.setProperty('COMMON_DB_ID', common.getId());
-  props.setProperty('FOLDER_ID', folder.getId());
+  p.setProperties({
+    CLASS_DB_ID: classDb.getId(),
+    PRIVATE_DB_ID: privDb.getId(),
+    FOLDER_ID: folder.getId(),
+    OWNER_EMAIL: email
+  });
+  pepper_();
+  initialPassword_();
 
-  appendRecord_(common, 'teachers', {
-    email: email, name: SETUP.teacherName, role: 'admin', classId: classId, active: true
-  });
-  appendRecord_(common, 'classes', {
-    classId: classId, year: SETUP.year, grade: SETUP.grade, classNo: SETUP.classNo,
-    homeroomEmail: email, studentMode: SETUP.grade <= 2 ? 'lower' : 'upper',
-    enabledModules: DEFAULT_MODULES, rotationWeeks: 2,
-    classDbId: classDb.getId(), privateDbId: privDb.getId(), parentCode: ''
-  });
   [
-    ['schoolName', SETUP.schoolName, '학교 이름'],
-    ['atptCode', '', '나이스 시도교육청 코드 (예: Q10)'],
-    ['schoolCode', '', '나이스 학교 코드 (7자리)'],
-    ['mathUrl', '', '수학 코스웨어 주소'],
-    ['geulbomUrl', '', '글봄 주소']
-  ].forEach(function (r) {
-    appendRecord_(common, 'settings', { key: r[0], value: r[1], note: r[2] });
-  });
+    ['year', SETUP.year, '학년도'], ['grade', SETUP.grade, '학년'], ['classNo', SETUP.classNo, '반'],
+    ['teacherName', SETUP.teacherName, '담임 이름'],
+    ['studentMode', SETUP.grade <= 2 ? 'lower' : 'upper', '학생 화면 모드 (lower / upper)'],
+    ['enabledModules', DEFAULT_MODULES, '켜진 기능'], ['rotationWeeks', 2, '1인 1역 교대 주기(주)']
+  ].forEach(function (r) { appendRecord_(classDb, 'classSettings', { key: r[0], value: r[1], note: r[2] }); });
 
   Logger.log('설치가 끝났어요!');
-  Logger.log('공통 DB: ' + common.getUrl());
   Logger.log('학급 DB: ' + classDb.getUrl());
   Logger.log('비공개 DB: ' + privDb.getUrl());
-  Logger.log('이제 [배포] > [새 배포] 로 웹앱을 만들어 주세요.');
+  if (SETUP.commonDbUrl) connectCommonDb();
+  else Logger.log('공통 DB는 아직 연결 안 됐어요. 주소를 받으면 SETUP.commonDbUrl 에 넣고 connectCommonDb 를 실행하세요.');
+}
+
+/** 각 반 담임: 공통 DB 연결 (SETUP.commonDbUrl 에 주소를 넣고 실행) */
+function connectCommonDb() {
+  var m = String(SETUP.commonDbUrl || '').match(/\/d\/([\w-]+)/);
+  if (!m) throw new Error('SETUP.commonDbUrl 에 공통 DB 주소를 넣어 주세요.');
+  var ss;
+  try { ss = SpreadsheetApp.openById(m[1]); } catch (e) {
+    throw new Error('공통 DB를 열 수 없어요. 관리자에게 보기 권한을 요청해 주세요.');
+  }
+  sheet_(ss, 'settings');
+  props_().setProperty('COMMON_DB_ID', m[1]);
+  Logger.log('공통 DB를 연결했어요: ' + ss.getName());
+}
+
+/** 총괄 관리자: 학교 공통 DB를 만들어요. (한 번만) */
+function setupCommon() {
+  var folder = getOrCreateFolder_('담임 도우미 공통');
+  var ss = createDb_('담임 도우미 공통 DB', SCHEMA.common, folder);
+  [
+    ['schoolName', '', '학교 이름'],
+    ['atptCode', '', '나이스 시도교육청 코드 (2단계 시간표·급식용)'],
+    ['schoolCode', '', '나이스 학교 코드 (2단계 시간표·급식용)'],
+    ['mathUrl', '', '수학 코스웨어 주소'],
+    ['geulbomUrl', '', '글봄 주소'],
+    ['latestVersion', APP_VERSION, '최신 버전. 원본을 고치면 올려요'],
+    ['updateNote', '', '이번 업데이트에서 바뀐 점 (선생님들께 보여요)'],
+    ['sourceUrl', '', '원본 Apps Script 프로젝트 주소 (선생님들이 코드를 복사해 가는 곳)']
+  ].forEach(function (r) { appendRecord_(ss, 'settings', { key: r[0], value: r[1], note: r[2] }); });
+  try {
+    DriveApp.getFileById(ss.getId()).setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
+    Logger.log('학교 선생님들이 볼 수 있게 공유했어요.');
+  } catch (e) {
+    Logger.log('자동 공유가 막혀 있어요. 시트의 [공유] 버튼에서 학교 전체 "뷰어"로 직접 공유해 주세요.');
+  }
+  Logger.log('공통 DB를 만들었어요. 이 주소를 각 반 선생님께 알려 주세요: ' + ss.getUrl());
 }
 
 function getOrCreateFolder_(name) {
@@ -73,12 +101,11 @@ function createDb_(name, tabs, folder) {
   Object.keys(tabs).forEach(function (tab, i) {
     var sh = i === 0 ? first.setName(tab) : ss.insertSheet(tab);
     var header = ['id', 'createdAt', 'createdBy'].concat(tabs[tab]);
-    sh.getRange(1, 1, 1, header.length).setValues([header])
-      .setFontWeight('bold').setBackground('#ECEDFB');
+    sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#ECEDFB');
     sh.setFrozenRows(1);
-    // ID 처럼 생긴 열은 날짜로 바뀌지 않게 '텍스트' 형식으로 둬요.
+    // ID 처럼 생긴 열은 숫자나 날짜로 바뀌지 않게 '텍스트' 형식으로 둬요.
     header.forEach(function (col, j) {
-      if (col === 'id' || /Id$|Ids$/.test(col) || col === 'key' || col === 'value' || col === 'round' || col === 'week') {
+      if (col === 'id' || /Id$|Ids$/.test(col) || ['key', 'value', 'round', 'week', 'month', 'term', 'salt', 'passwordHash'].indexOf(col) >= 0) {
         sh.getRange(1, j + 1, sh.getMaxRows(), 1).setNumberFormat('@');
       }
     });
