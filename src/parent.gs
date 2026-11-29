@@ -105,8 +105,16 @@ function parentBoot(token) {
 function parentTabs_() {
   var t = { notes: enabled_('notes'), letters: true, tasks: enabled_('submit'), booking: true,
     surveys: enabled_('surveys') && typeof surveysForParent_ === 'function',
-    album: enabled_('album') && typeof albumForParent_ === 'function' && typeof parentThumbs_ === 'function' };
+    album: enabled_('album') && typeof albumForParent_ === 'function' && typeof parentThumbs_ === 'function',
+    weekly: enabled_('weekly') && typeof weeklyForParent_ === 'function' };
   return t;
+}
+
+/** 학부모: 주간학습안내 (선생님이 보이기로 한 주만) */
+function parentWeekly(token, weekStart) {
+  var par = requireParent_(token);
+  if (!enabled_('weekly') || typeof weeklyForParent_ !== 'function') return null;
+  return weeklyForParent_(par.studentId, weekStart);
 }
 
 /* ---------- 학부모: 알림장 ---------- */

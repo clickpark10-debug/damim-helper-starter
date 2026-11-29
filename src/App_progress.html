@@ -1,5 +1,1116 @@
+<style>
+  .pg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pg-bar .grow { flex: 1; }
+  .pg-seg { display: inline-flex; border: 1px solid #CBCEDB; border-radius: 10px; overflow: hidden; background: #fff; }
+  .pg-seg button { min-height: 44px; padding: 0 14px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+  .pg-seg button + button { border-left: 1px solid #CBCEDB; }
+  .pg-seg button[aria-pressed="true"] { background: var(--main); color: #fff; font-weight: 600; }
+  .pg-subjects { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pg-subjects .chip { gap: 6px; }
+  .pg-subjects .chip small { font-size: 12px; opacity: .75; }
+  .pg-subjects .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--apricot); display: inline-block; }
+  .pg-subjects .chip.auto { border-style: dashed; }
+  .pg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .pg-stats .stat b { font-size: 20px; }
+  .pg-ok { padding: 10px 14px; border-radius: 10px; background: #EAF6EE; color: #1E6B3A; font-size: 14px; }
+  .pg-table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 980px; }
+  .pg-table th { text-align: left; font-weight: 600; color: var(--sub); padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; background: #fff; position: sticky; top: 0; z-index: 1; }
+  .pg-table td { padding: 2px 4px; border-bottom: 1px solid var(--muted); vertical-align: middle; }
+  .pg-table input[type=text], .pg-table select { width: 100%; min-height: 44px; border: 1px solid transparent; background: transparent; padding: 6px 8px; border-radius: 6px; }
+  .pg-table input[type=text]:hover, .pg-table select:hover { border-color: var(--line); }
+  .pg-table input[type=text]:focus, .pg-table select:focus { border-color: var(--main); background: #fff; outline: none; }
+  .pg-table input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--main); }
+  .pg-table .seq { width: 44px; text-align: center; color: var(--sub); }
+  .pg-table .when { width: 104px; white-space: nowrap; font-size: 13px; color: var(--sub); }
+  .pg-table .when b { color: var(--ink); font-weight: 600; }
+  .pg-table tr.fixed td { background: #EAF6EE; }
+  .pg-table tr.skip td { background: #F4F4F7; }
+  .pg-table tr.skip input[type=text] { text-decoration: line-through; color: var(--sub); }
+  .pg-table tr.left .when { color: var(--warn); font-weight: 600; }
+  .pg-table tr.bad .when { color: var(--warn); }
+  .pg-table tr.sel td { background: var(--main-soft); }
+  .pg-table .tight { width: 92px; min-width: 92px; }
+  .pg-table .tight input[type=text] { min-width: 84px; }
+  .pg-table .area { width: 128px; }
+  .pg-table td.ck { width: 40px; text-align: center; }
+  .pg-scroll { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .pg-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--main-soft); color: var(--main-dark); margin: 1px 2px 1px 0; }
+  .pg-tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .pg-tag.green { background: #EAF6EE; color: #1E6B3A; }
+  .pg-list { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .pg-list th { text-align: left; color: var(--sub); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .pg-list td { padding: 6px; border-bottom: 1px solid var(--muted); vertical-align: middle; }
+  .pg-list tr.pick { cursor: pointer; }
+  .pg-list tr.pick td { height: 44px; }
+  .pg-list tr.pick:hover td, .pg-list tr.on td { background: var(--main-soft); }
+  .pg-list .num { text-align: right; white-space: nowrap; }
+  .pg-list .under { color: var(--warn); font-weight: 600; }
+  .pg-preview { font-size: 13px; }
+  .pg-preview th select { min-height: 40px; font-size: 13px; padding: 4px 6px; }
+  .pg-preview td { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pg-unit { padding: 12px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .pg-unit h3 { margin: 0; font-size: 15px; }
+  .pg-two { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.3fr); gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .pg-two { grid-template-columns: 1fr; } }
+  .pg-hint-list { margin: 4px 0 0; padding-left: 20px; font-size: 14px; }
+  .pg-hint-list li { margin: 3px 0; }
+  .pg-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--sub); }
+  .pg-field input, .pg-field select, .pg-field textarea { color: var(--ink); }
+  label.pg-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
+  label.pg-check input { width: 22px; height: 22px; accent-color: var(--main); }
+
+  /* 주간학습안내 */
+  .wk-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .wk-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .wk-nav .label { font-size: 18px; font-weight: 700; padding: 0 6px; }
+  .wk-pub { display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 10px; background: var(--bg); font-size: 14px; }
+  .wk-pub.on { background: #EAF6EE; color: #1E6B3A; }
+  .wk-grid { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 720px; font-size: 14px; }
+  .wk-grid th, .wk-grid td { border: 1px solid var(--line); vertical-align: top; }
+  .wk-grid thead th { background: var(--bg); padding: 8px 6px; font-weight: 600; text-align: center; }
+  .wk-grid thead th small { display: block; font-weight: 400; color: var(--sub); font-size: 12px; }
+  .wk-grid th.p { width: 78px; background: var(--bg); text-align: center; padding: 8px 4px; font-weight: 600; vertical-align: middle; }
+  .wk-grid th.p small { display: block; font-weight: 400; color: var(--sub); font-size: 11px; }
+  .wk-grid td.today, .wk-grid th.today { background: #F7F7FE; }
+  .wk-grid thead th.today { background: var(--main); color: #fff; }
+  .wk-grid thead th.today small { color: #DCDFFA; }
+  .wk-grid td.off { background: #F4F4F7; color: var(--sub); text-align: center; vertical-align: middle; }
+  .wk-cell { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 64px; padding: 6px 8px; border: 0; background: transparent; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+  .wk-cell:hover { background: var(--main-soft); }
+  .wk-cell:disabled { cursor: default; background: transparent; }
+  .wk-subj { font-weight: 700; font-size: 14px; color: var(--main-dark); }
+  .wk-subj.event { color: var(--apricot-text); }
+  .wk-unit { font-size: 12px; color: var(--sub); line-height: 1.35; }
+  .wk-text { font-size: 13px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+  .wk-pages { font-size: 12px; color: var(--sub); }
+  .wk-grid td input.wk-morning { width: 100%; min-height: 44px; border: 1px solid transparent; background: transparent; padding: 6px 8px; font-size: 13px; }
+  .wk-grid td input.wk-morning:focus { border-color: var(--main); background: #fff; outline: none; }
+  .wk-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .wk-notes textarea { min-height: 96px; }
+  .wk-today { display: flex; flex-direction: column; gap: 6px; }
+  .wk-today .row2 { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+  .wk-today .row2 .n { flex: none; width: 46px; font-size: 13px; color: var(--sub); padding-top: 2px; }
+  .wk-today .row2 .s { font-weight: 700; color: var(--main-dark); }
+  .wk-box { padding: 10px 12px; border-radius: 10px; background: var(--apricot-soft); color: var(--apricot-text); font-size: 14px; white-space: pre-wrap; }
+  .wk-box b { display: block; margin-bottom: 2px; }
+
+  /* 인쇄 */
+  .pg-print { font-size: 11px; color: #000; }
+  .pg-print h1 { font-size: 18px; margin: 0 0 4px; }
+  .pg-print .sub { font-size: 12px; color: #333; margin-bottom: 8px; }
+  .pg-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .pg-print th, .pg-print td { border: 1px solid #555; padding: 4px 5px; vertical-align: top; word-break: keep-all; overflow-wrap: anywhere; }
+  .pg-print th { background: #EEE; font-weight: 600; }
+  .pg-print .boxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .pg-print .boxes div { border: 1px solid #555; padding: 6px; min-height: 60px; white-space: pre-wrap; }
+  .pg-print .boxes b { display: block; margin-bottom: 2px; }
+  .pg-print .wk-s { font-weight: 700; }
+  .pg-print .wk-u { color: #444; font-size: 10px; }
+  .pg-print tr { break-inside: avoid; }
+</style>
 <script>
+/* 담임 도우미 - 진도표·주간학습안내 화면 (교육과정 허브) */
 (function (D) {
   'use strict';
+  var h = D.h, card = D.card, col = D.col, toast = D.toast, errMsg = D.errMsg, icon = D.icon;
+  D.ICON.printer = D.ICON.printer || '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>';
+  D.ICON.trash = D.ICON.trash || '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>';
+  D.ICON.download = D.ICON.download || '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 20h16"/>';
+  D.ICON.up = D.ICON.up || '<path d="M12 19V5M6 11l6-6 6 6"/>';
+  D.ICON.down = D.ICON.down || '<path d="M12 5v14M6 13l6 6 6-6"/>';
+  D.ICON.pin = D.ICON.pin || '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v8"/>';
+  D.ICON.paste = D.ICON.paste || '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>';
+  D.ICON.wand = D.ICON.wand || '<path d="M4 20L16 8M14 4v2M18 8h2M17.5 4.5l-1.4 1.4M19.5 10.5l-1.4-1.4"/>';
+  D.ICON.tag = D.ICON.tag || '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>';
+  D.ICON.layers = D.ICON.layers || '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>';
+  D.ICON.dots = D.ICON.dots || '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>';
+  D.ICON.search = D.ICON.search || '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>';
+
+  var AREAS = ['자율·자치활동', '동아리활동', '진로활동'];
+  var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  var FIELDS = [
+    { f: 'unit', name: '단원' }, { f: 'content', name: '학습 내용' }, { f: 'pages', name: '쪽수' },
+    { f: 'standards', name: '성취기준' }, { f: 'keyword', name: '주제어' }, { f: 'note', name: '비고' }, { f: 'area', name: '영역 (창체)' }];
+  var LIM = { unit: 100, content: 200, pages: 30, standards: 300, keyword: 100, note: 200, reason: 200 };
+
+  function busy(b, on) { D.busy(b, on); }
+  function today() { return D.S.boot.today; }
+  function defaultTerm() { var m = Number(today().slice(5, 7)); return m >= 3 && m <= 8 ? 1 : 2; }
+  var P = { subject: null, term: null, view: 'table', sel: {}, kw: null, kwGroup: '범교과', theme: null };
+
+  function md(iso) { if (!iso) return ''; var d = new Date(iso + 'T00:00:00'); return (d.getMonth() + 1) + '/' + d.getDate() + '(' + DAYS[d.getDay()] + ')'; }
+  function mdLong(iso) { var d = new Date(iso + 'T00:00:00'); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; }
+  function addDays(iso, n) { return D.addDaysIso ? D.addDaysIso(iso, n) : iso; }
+  function thisWeek() { var d = new Date(today() + 'T00:00:00').getDay(); return d === 0 ? addDays(today(), 1) : d === 6 ? addDays(today(), 2) : mondayOf(today()); }
+  function mondayOf(iso) { var d = new Date(iso + 'T00:00:00'); return addDays(iso, -((d.getDay() + 6) % 7)); }
+  function ib(label, ic, fn, cls) { return h('button', { type: 'button', class: cls || 'btn ghost mini', onclick: fn }, ic ? icon(ic, 18) : null, label); }
+  function seg(items, cur, onPick, label) {
+    return h('div', { class: 'pg-seg', role: 'group', 'aria-label': label || '' }, items.map(function (it) {
+      return h('button', { type: 'button', 'aria-pressed': String(it.v) === String(cur) ? 'true' : 'false', onclick: function () { onPick(it.v); } }, it.t);
+    }));
+  }
+  function sel(options, value, label) {
+    var s = h('select', { 'aria-label': label || '' }, options.map(function (o) { return typeof o === 'string' ? h('option', { value: o }, o) : h('option', { value: o.v }, o.t); }));
+    s.value = value === undefined || value === null ? '' : String(value);
+    return s;
+  }
+  function field(label, input) { return h('label', { class: 'pg-field' }, label, input); }
+  function keywordsOf(r) { return String(r.keyword || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; }); }
+  function streamOf(s) { return AREAS.indexOf(s) >= 0 ? '창체' : s; }
+
+  /* ---------- CSV, 인쇄 ---------- */
+  function csvCell(v) { v = v === null || v === undefined ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function downloadCsv(rows, name) {
+    try {
+      var text = rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+      var blob = new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' });
+      var a = h('a', { href: URL.createObjectURL(blob), download: name, style: 'display:none' });
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} a.remove(); }, 1000);
+      toast('내려받았어요. 엑셀에서 열 수 있어요.');
+    } catch (e) { toast('내려받기를 할 수 없어요'); }
+  }
+  /** 인쇄 화면 열기. landscape 면 A4 가로 */
+  function openPrint(node, landscape) {
+    var pr = document.getElementById('print');
+    if (!pr) return toast('인쇄 화면을 열 수 없어요');
+    var st = document.getElementById('pg-page');
+    if (st) st.remove();
+    st = document.createElement('style'); st.id = 'pg-page';
+    st.textContent = '@media print { @page { size: A4 ' + (landscape ? 'landscape' : 'portrait') + '; margin: 10mm; } }';
+    document.head.appendChild(st);
+    pr.innerHTML = '';
+    pr.appendChild(h('div', { class: 'print-bar' },
+      h('button', { type: 'button', class: 'btn', onclick: function () { try { window.print(); } catch (e) { toast('인쇄 창을 열 수 없어요. Ctrl+P 를 눌러 주세요.'); } } }, icon('printer'), '인쇄하기'),
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { document.body.classList.remove('print-mode'); var s = document.getElementById('pg-page'); if (s) s.remove(); } }, '닫기'),
+      h('span', { class: 'muted', style: 'align-self:center' }, landscape ? 'A4 가로로 인쇄돼요.' : 'A4 세로로 인쇄돼요.')));
+    pr.appendChild(h('div', { class: 'pg-print' }, node));
+    document.body.classList.add('print-mode');
+  }
+
+  /* ================= 붙여넣기 읽기 ================= */
+  /** 엑셀·한글·나이스에서 복사한 표를 [[칸]] 으로 (탭 구분 + 따옴표 안 줄바꿈, 탭이 없으면 빈칸 2개 이상으로) */
+  function parsePaste(text) {
+    text = String(text || '').replace(/\r\n?/g, '\n');
+    var rows = [];
+    if (text.indexOf('\t') >= 0) {
+      var row = [], cell = '', q = false, start = true;
+      for (var i = 0; i < text.length; i++) {
+        var c = text.charAt(i);
+        if (q) {
+          if (c === '"') { if (text.charAt(i + 1) === '"') { cell += '"'; i++; } else q = false; }
+          else cell += c;
+          continue;
+        }
+        if (c === '"' && start) { q = true; start = false; continue; }
+        if (c === '\t') { row.push(cell); cell = ''; start = true; continue; }
+        if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; start = true; continue; }
+        cell += c; start = false;
+      }
+      if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    } else {
+      text.split('\n').forEach(function (line) { rows.push(line.trim().split(/\s{2,}|\s*\|\s*/)); });
+    }
+    return rows.map(function (r) { return r.slice(0, 14).map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); }); })
+      .filter(function (r) { return r.join('') !== ''; });
+  }
+  var HEAD_RE = /단원|차시|학습|내용|쪽|성취|주제|비고|영역|활동|순|번호|날짜|교시|월|일|페이지|준비물/;
+  function guessHead(word) {
+    word = String(word || '').replace(/\s/g, '');
+    if (/주제어|범교과/.test(word)) return 'keyword';
+    if (/단원/.test(word)) return 'unit';
+    if (/성취/.test(word)) return 'standards';
+    if (/쪽|페이지|교과서/.test(word)) return 'pages';
+    if (/영역/.test(word)) return 'area';
+    if (/비고|준비물|메모/.test(word)) return 'note';
+    if (/학습|내용|주제|차시명|활동/.test(word)) return 'content';
+    return '';
+  }
+  /** 열마다 어떤 칸인지 짐작해요. */
+  function guessMap(rows, hasHead) {
+    var n = 0;
+    rows.forEach(function (r) { if (r.length > n) n = r.length; });
+    var map = [];
+    var body = hasHead ? rows.slice(1) : rows;
+    for (var j = 0; j < n; j++) map.push(hasHead ? guessHead(rows[0][j]) : '');
+    if (hasHead && map.some(function (m) { return m; })) return dedupe(map);
+    // 내용으로 짐작
+    var stats = [];
+    for (var k = 0; k < n; k++) {
+      var vals = body.map(function (r) { return r[k] || ''; }).filter(function (x) { return x; });
+      var all = vals.length || 1;
+      var pageLike = vals.filter(function (x) { return /^\d+\s*[~\-]\s*\d+$/.test(x) || /^p?\.?\s*\d+(\s*[~\-]\s*\d+)?\s*쪽?$/.test(x); }).length / all;
+      var stdLike = vals.filter(function (x) { return /^\[\d/.test(x); }).length / all;
+      var numLike = vals.filter(function (x) { return /^\d{1,3}$/.test(x); }).length / all;
+      var dateLike = vals.filter(function (x) { return /^\d{1,2}[\/.]\d{1,2}|월|요일|교시/.test(x) && x.length < 16; }).length / all;
+      var areaLike = vals.filter(function (x) { return /자율|자치|동아리|진로/.test(x) && x.length < 12; }).length / all;
+      var distinct = {}; vals.forEach(function (x) { distinct[x] = 1; });
+      var avg = vals.reduce(function (s, x) { return s + x.length; }, 0) / all;
+      stats.push({ page: pageLike, std: stdLike, num: numLike, date: dateLike, area: areaLike, distinct: Object.keys(distinct).length / all, avg: avg, empty: !vals.length });
+    }
+    var text = [];
+    stats.forEach(function (s, k) {
+      if (s.empty) map[k] = '';
+      else if (s.std > 0.5) map[k] = 'standards';
+      else if (s.page > 0.5 && s.num < 0.9) map[k] = 'pages';
+      else if (s.num > 0.8 || s.date > 0.6) map[k] = '';
+      else if (s.area > 0.6) map[k] = 'area';
+      else text.push(k);
+    });
+    if (text.length === 1) map[text[0]] = 'content';
+    else if (text.length >= 2) {
+      // 같은 글이 많이 되풀이되는 칸 = 단원, 가장 다양하고 긴 칸 = 학습 내용
+      var best = text.slice().sort(function (a, b) { return (stats[b].distinct * stats[b].avg) - (stats[a].distinct * stats[a].avg); })[0];
+      map[best] = 'content';
+      var unit = text.filter(function (k) { return k !== best; }).sort(function (a, b) { return stats[a].distinct - stats[b].distinct; })[0];
+      map[unit] = 'unit';
+      text.forEach(function (k) { if (!map[k]) map[k] = k > best ? 'note' : ''; });
+    }
+    return dedupe(map);
+  }
+  function dedupe(map) { var seen = {}; return map.map(function (m) { if (!m || seen[m]) return seen[m] ? '' : m; seen[m] = 1; return m; }); }
+  function looksHead(rows) {
+    if (rows.length < 2) return false;
+    var hits = rows[0].filter(function (x) { return HEAD_RE.test(x) && x.length <= 12; }).length;
+    return hits >= Math.min(2, rows[0].length);
+  }
+
+  function pastePanel(v, done) {
+    var ta = h('textarea', { placeholder: '여기에 붙여넣기 (Ctrl+V)\n\n예)\n1. 깊이 있게 읽어요\t배울 내용 살펴보기\t34~37\n1. 깊이 있게 읽어요\t인물의 관계를 파악하는 방법 알기\t38~41\t[4국05-01]', 'aria-label': '붙여넣을 진도', style: 'min-height:160px;font-size:14px' });
+    var headCk = h('input', { type: 'checkbox' }), fillCk = h('input', { type: 'checkbox', checked: true });
+    var modeSel = sel([{ v: 'append', t: '지금 진도 끝에 더하기' }, { v: 'replace', t: '이 과목·학기 진도를 모두 바꾸기' }], v.rows.length ? 'append' : 'append', '넣는 방법');
+    var prev = h('div', { class: 'table-wrap' }), info = h('p', { class: 'muted' });
+    var rows = [], map = [];
+    function mapped() {
+      var body = headCk.checked ? rows.slice(1) : rows, lastUnit = '', lastArea = '';
+      return body.map(function (r) {
+        var o = {};
+        map.forEach(function (m, j) { if (m) o[m] = r[j] || ''; });
+        if (fillCk.checked) { if (o.unit) lastUnit = o.unit; else if ('unit' in o) o.unit = lastUnit; if (o.area) lastArea = o.area; else if ('area' in o) o.area = lastArea; }
+        return o;
+      }).filter(function (o) { return o.content || o.unit; });
+    }
+    function drawPrev() {
+      prev.innerHTML = '';
+      if (!rows.length) { info.textContent = '표를 붙여넣으면 여기에서 칸을 확인할 수 있어요.'; return; }
+      var n = map.length;
+      var thead = h('tr', null);
+      for (var j = 0; j < n; j++) (function (j) {
+        var s = sel([{ v: '', t: '(넣지 않음)' }].concat(FIELDS.filter(function (f) { return f.f !== 'area' || v.subject === '창체'; }).map(function (f) { return { v: f.f, t: f.name }; })), map[j], (j + 1) + '번째 칸');
+        s.onchange = function () { map = map.map(function (m, k) { return k === j ? s.value : (m === s.value ? '' : m); }); drawPrev(); };
+        thead.appendChild(h('th', null, s));
+      })(j);
+      var body = headCk.checked ? rows.slice(1) : rows;
+      prev.appendChild(h('table', { class: 'pg-list pg-preview' }, h('thead', null, thead),
+        h('tbody', null, body.slice(0, 8).map(function (r) { var tr = h('tr', null); for (var j = 0; j < n; j++) tr.appendChild(h('td', { title: r[j] || '' }, r[j] || '')); return tr; }))));
+      var m = mapped();
+      var noContent = map.indexOf('content') < 0;
+      info.textContent = noContent ? '"학습 내용" 칸을 하나 골라 주세요.' : m.length + '차시를 넣을 수 있어요.' + (body.length > 8 ? ' (앞의 8줄만 보여요)' : '');
+      info.className = noContent ? 'warn' : 'muted';
+    }
+    function reparse() {
+      rows = parsePaste(ta.value);
+      headCk.checked = looksHead(rows);
+      map = guessMap(rows, headCk.checked);
+      drawPrev();
+    }
+    ta.addEventListener('input', reparse);
+    headCk.onchange = function () { map = guessMap(rows, headCk.checked); drawPrev(); };
+    fillCk.onchange = drawPrev;
+    var go = h('button', { type: 'button', class: 'btn', onclick: function () {
+      var m = mapped();
+      if (map.indexOf('content') < 0) return toast('"학습 내용" 칸을 골라 주세요');
+      if (!m.length) return toast('넣을 진도가 없어요');
+      if (modeSel.value === 'replace' && v.rows.length && !window.confirm(v.subject + ' ' + v.term + '학기 진도 ' + v.rows.length + '차시를 지우고 새로 넣을까요?')) return;
+      busy(go, true);
+      D.run('importProgress', v.subject, v.term, m, modeSel.value).then(function (r) { panel.close(); toast(r.message || '넣었어요'); done(r); })
+        .catch(function (e) { busy(go, false); toast(errMsg(e)); });
+    } }, icon('check'), '진도표에 넣기');
+    var body = col(
+      h('div', { class: 'hint' }, h('b', null, '어디에서 복사하나요? '), '교과서 진도는 출판사 자료라서 미리 넣어 두지 않았어요. 편한 곳에서 표를 복사해 주세요.',
+        h('ul', { class: 'pg-hint-list' },
+          h('li', null, '나이스 → 교육과정 → 진도표(교과 진도 관리)에서 엑셀로 내려받은 파일'),
+          h('li', null, '출판사 교사용 누리집의 지도서 "진도표" 한글·엑셀 파일'),
+          h('li', null, '학년 협의로 만든 진도표, 지난해 내 진도표 (이 화면의 "엑셀로 내려받기" 파일도 돼요)')),
+        '엑셀·한글에서 단원·학습 내용·쪽수 칸을 함께 끌어서 복사(Ctrl+C)한 뒤 아래에 붙여넣어(Ctrl+V) 주세요.'),
+      ta,
+      h('div', { class: 'pg-bar' }, h('label', { class: 'pg-check' }, headCk, '첫 줄은 제목 줄이에요'), h('label', { class: 'pg-check' }, fillCk, '단원 칸이 비면 윗줄 단원 이어 쓰기')),
+      info, prev,
+      h('div', { class: 'pg-bar' }, field('넣는 방법', modeSel), h('span', { class: 'grow' }), go));
+    var panel = D.openPanel(v.subject + ' ' + v.term + '학기 진도 붙여넣기', body);
+    drawPrev();
+    setTimeout(function () { try { ta.focus(); } catch (e) {} }, 50);
+  }
+
+  function blankPanel(v, done) {
+    var n = h('input', { type: 'number', min: '1', max: '200', value: '10', 'aria-label': '차시 수', style: 'width:120px' });
+    var unit = h('input', { type: 'text', maxlength: '100', placeholder: '예: 3. 마음을 전해요', 'aria-label': '단원' });
+    var area = v.subject === '창체' ? sel(['창체'].concat(AREAS), '창체', '영역') : null;
+    var go = h('button', { type: 'button', class: 'btn', onclick: function () {
+      busy(go, true);
+      D.run('addBlankProgress', area && area.value !== '창체' ? area.value : v.subject, v.term, Number(n.value), unit.value)
+        .then(function (r) { panel.close(); toast(r.message); done(r); }).catch(function (e) { busy(go, false); toast(errMsg(e)); });
+    } }, '만들기');
+    var panel = D.openPanel('빈 차시 만들기', col(
+      h('p', { class: 'muted' }, '진도표 파일이 없을 때 차시 칸만 먼저 만들어요. 만든 뒤 표에서 학습 내용을 바로 적으면 돼요.'),
+      h('div', { class: 'form-row' }, field('차시 수', n), field('단원 (모두 같게)', unit), area ? field('영역', area) : null), go));
+  }
+
+  /* ================= 진도 자동 맞추기 ================= */
+  function fitPanel(v, done) {
+    var s = v.summary;
+    var reason = h('input', { type: 'text', maxlength: '200', placeholder: '예: 학교 행사에 맞춰 단원을 다시 짬', 'aria-label': '재구성 이유', style: 'width:100%' });
+    function run(btn, mode) {
+      busy(btn, true);
+      D.run('autoFitProgress', v.subject, v.term, mode, reason.value).then(function (r) { panel.close(); toast(r.message); done(r); })
+        .catch(function (e) { busy(btn, false); toast(errMsg(e)); });
+    }
+    function opt(title, desc, mode, needReason) {
+      var b = h('button', { type: 'button', class: 'btn', onclick: function () { run(b, mode); } }, title);
+      return h('div', { class: 'pg-unit' }, h('h3', null, title), h('p', { class: 'muted' }, desc), needReason ? h('p', { class: 'muted' }, '아래 재구성 이유가 함께 적혀요.') : null, b);
+    }
+    var body;
+    if (s.empty > 0) body = col(
+      h('div', { class: 'warn' }, '시간표에 ' + v.subject + ' 시간이 ' + s.empty + '시간 더 있어요. (진도 부족' + (s.firstEmpty ? ', ' + md(s.firstEmpty) + '부터 비어요' : '') + ')'),
+      opt('긴 차시 나누기', '진도표 곳곳의 차시를 고르게 골라 "-1-", "-2-" 처럼 두 차시로 나눠요. 같은 쪽수·성취기준이 이어져요.', 'split'),
+      opt('재구성 차시 더하기', '이 학기 끝에 빈 "재구성 차시" ' + s.empty + '개를 더해요. 학습 내용은 나중에 채워요.', 'fill', true),
+      field('재구성 이유', reason));
+    else if (s.leftover > 0) body = col(
+      h('div', { class: 'warn' }, '진도가 ' + s.leftover + '차시 남아요. 시간표의 ' + v.subject + ' 시간보다 진도가 많아요.'),
+      opt('이웃 차시 합치기', '같은 단원 안에서 이웃한 두 차시를 고르게 골라 한 차시로 합쳐요. 내용은 " / " 로 이어 적어요.', 'merge'),
+      opt('끝 차시 빼기 (재구성)', '학기 끝의 ' + s.leftover + '차시를 "재구성으로 뺀 차시"로 표시해요. 지우지 않아서 언제든 다시 넣을 수 있어요.', 'skip', true),
+      field('재구성 이유', reason),
+      h('p', { class: 'muted' }, '시간표를 늘리고 싶으면 교육과정 → 시간표에서 ' + v.subject + ' 시간을 더 넣어 주세요.'));
+    else body = h('div', { class: 'pg-ok' }, '시간표와 진도가 딱 맞아요. 맞출 것이 없어요.');
+    var panel = D.openPanel('진도 자동 맞추기 · ' + v.subject + ' ' + v.term + '학기', body);
+  }
+
+  /* ================= 진도표 (과목별 표) ================= */
+  function summaryBlock(v, redraw) {
+    var s = v.summary, out = [];
+    if (!v.hasSlots) {
+      out.push(h('div', { class: 'hint' }, v.hasCourse
+        ? '연간시간표가 아직 없어요. 교육과정 → 시간표에서 "기초시간표 적용"을 누르면 차시마다 날짜·교시가 저절로 붙어요. 지금은 차례대로 적어 둘 수 있어요.'
+        : '시간표 기능이 준비되면 차시마다 날짜·교시가 저절로 붙어요. 지금은 차례대로 적어 둘 수 있어요.'));
+      return out;
+    }
+    var hours = v.hours ? (v.term === 1 ? v.hours.term1 : v.hours.term2) : 0;
+    var active = s.rows;
+    out.push(h('div', { class: 'pg-stats' },
+      hours ? h('div', { class: 'stat' }, '기준 시수 (' + v.term + '학기)', h('b', null, hours + '시간')) : null,
+      h('div', { class: 'stat' }, '시간표에 들어간 시간', h('b', null, s.slots + '시간'), s.events ? h('span', { class: 'muted' }, '행사 ' + s.events + '시간은 따로') : null),
+      h('div', { class: 'stat' }, '진도 차시', h('b', null, active + '차시'), s.skipped ? h('span', { class: 'muted' }, '재구성으로 뺀 ' + s.skipped + '차시') : null),
+      h('div', { class: 'stat' + (s.leftover || (s.empty && active) ? ' warn' : '') }, '차이',
+        h('b', null, s.leftover ? '진도 ' + s.leftover + '차시 남음' : s.empty ? s.empty + '시간 비어 있음' : '딱 맞아요'))));
+    if (!active) return out;
+    if (s.leftover || s.empty) {
+      out.push(h('div', { class: 'warn', style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between' },
+        h('span', null, s.leftover ? '진도가 시간표보다 ' + s.leftover + '차시 많아요. 표 아래쪽 "남음" 차시는 날짜가 없어요.' : '시간표에 ' + v.subject + ' 시간이 ' + s.empty + '시간 더 있어요' + (s.firstEmpty ? ' (' + md(s.firstEmpty) + '부터 비어요)' : '') + '.'),
+        ib('진도 자동 맞추기', 'wand', function () { fitPanel(v, redraw); }, 'btn mini')));
+    } else out.push(h('div', { class: 'pg-ok' }, '시간표와 진도가 딱 맞아요.'));
+    return out;
+  }
+
+  function whenCell(r, v) {
+    if (r.skip) return h('td', { class: 'when' }, h('span', { class: 'pg-tag' }, '뺀 차시'));
+    if (!r.date) return h('td', { class: 'when' }, v.hasSlots ? '남음' : '—');
+    return h('td', { class: 'when', title: r.conflict || (r.fixedDate ? '날짜·진도 고정' : '') },
+      r.fixedDate ? icon('pin', 14) : null, h('b', null, md(r.date)), ' ' + r.period + '교시', r.conflict ? h('div', null, r.conflict) : null);
+  }
+
+  function rowDetail(r, v, redraw) {
+    var date = h('input', { type: 'date', value: r.fixedDate || r.date || today(), 'aria-label': '고정 날짜' });
+    var per = sel([1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return { v: n, t: n + '교시' }; }), r.fixedPeriod || r.period || 1, '고정 교시');
+    var reason = h('input', { type: 'text', maxlength: String(LIM.reason), value: r.reason || '', placeholder: '예: 계절에 맞춰 단원 순서를 바꿈', 'aria-label': '재구성 이유', style: 'width:100%' });
+    var themes = (v.themes || []).map(function (t) { return t.name; });
+    var theme = sel([{ v: '', t: '(없음)' }].concat(themes), r.groupTheme || '', '대주제');
+    function call(btn, fn, args, msg) {
+      busy(btn, true);
+      return D.run.apply(null, [fn].concat(args)).then(function (x) { panel.close(); if (msg) toast(msg); if (x && x.rows) redraw(x); else reload(); })
+        .catch(function (e) { busy(btn, false); toast(errMsg(e)); });
+    }
+    function reload() { D.run('getProgress', v.subject, v.term).then(redraw).catch(function (e) { toast(errMsg(e)); }); }
+    var fixBox = r.fixedDate
+      ? h('div', { class: 'pg-bar' }, h('span', { class: 'pg-tag green' }, icon('pin', 14), ' ' + md(r.fixedDate) + ' ' + r.fixedPeriod + '교시에 고정됨'),
+        (function () { var b = ib('고정 풀기', null, function () { call(b, 'setProgressFixed', [r.id, '', ''], ''); }); return b; })())
+      : h('div', { class: 'form-row' }, field('날짜', date), field('교시', per),
+        (function () { var b = ib('이 칸에 고정', 'pin', function () { call(b, 'setProgressFixed', [r.id, date.value, Number(per.value)], ''); }, 'btn mini'); return b; })());
+    var saveReason = ib('이유 저장', null, function () {
+      busy(saveReason, true);
+      D.run('saveProgressRow', r.id, { reason: reason.value }).then(function (x) { busy(saveReason, false); r.reason = x.reason; toast('저장했어요'); }).catch(function (e) { busy(saveReason, false); toast(errMsg(e)); });
+    });
+    var skipBtn = ib(r.skip ? '다시 진도에 넣기' : '재구성으로 빼기', null, function () { call(skipBtn, 'setRowsSkip', [[r.id], !r.skip, reason.value], ''); });
+    var themeBtn = ib('대주제 저장', null, function () { call(themeBtn, 'setRowsTheme', [[r.id], theme.value], '대주제를 저장했어요'); });
+    var insBtn = ib('아래에 빈 차시 넣기', 'plus', function () { call(insBtn, 'insertProgressRow', [r.id, v.subject, v.term], ''); });
+    var delBtn = ib('이 차시 지우기', 'trash', function () { if (window.confirm('이 차시를 지울까요?')) call(delBtn, 'deleteProgressRows', [[r.id], v.subject, v.term], ''); });
+    var panel = D.openPanel(r.seq + '차시 · ' + (r.content || '(내용 없음)'), col(
+      h('p', { class: 'muted' }, r.date ? '지금 자리: ' + md(r.date) + ' ' + r.period + '교시' : '아직 날짜가 없어요.'),
+      h('div', { class: 'pg-unit' }, h('h3', null, '날짜·진도 고정'),
+        h('p', { class: 'muted' }, '국악 강사 시간처럼 날짜와 진도가 바뀌면 안 되는 차시를 고정해요. 다른 차시는 고정한 칸을 비켜서 차례로 놓여요.'), fixBox),
+      h('div', { class: 'pg-unit' }, h('h3', null, '재구성'),
+        h('p', { class: 'muted' }, '바꾼 까닭을 적으면 "재구성 현황"에 모여서 인쇄할 수 있어요.'), reason, h('div', { class: 'pg-bar' }, saveReason, skipBtn)),
+      h('div', { class: 'pg-unit' }, h('h3', null, '주제 통합 대주제'), themes.length ? h('div', { class: 'pg-bar' }, theme, themeBtn) : h('p', { class: 'muted' }, '"주제 통합"에서 대주제를 먼저 만들어 주세요.')),
+      h('div', { class: 'pg-bar' }, insBtn, delBtn)));
+  }
+
+  function tableView(box) {
+    function load() { D.loadInto(box, 'getProgress', [P.subject || '', P.term], draw); }
+    function draw(v) {
+      P.subject = v.subject;
+      var wrap = col();
+      function redraw(x) { box.innerHTML = ''; D.add(box, draw(x)); }
+      var isCh = v.subject === '창체';
+      // 과목 고르기
+      var chips = h('div', { class: 'pg-subjects', role: 'group', 'aria-label': '과목' }, v.subjects.map(function (s) {
+        var n = v.term === 1 ? s.rows1 : s.rows2, gap = v.term === 1 ? s.gap1 : s.gap2;
+        return h('button', { type: 'button', class: 'chip' + (s.name === v.subject ? ' on' : '') + (s.autonomy ? ' auto' : ''), 'aria-pressed': s.name === v.subject ? 'true' : 'false',
+          title: s.autonomy ? '학교자율시간' : '', onclick: function () { P.subject = s.name; P.sel = {}; load(); } },
+          s.name, n ? h('small', null, n) : null, n && gap ? h('span', { class: 'dot', title: '시간표와 차이가 있어요' }) : null);
+      }));
+      wrap.appendChild(card(null, null, chips, isCh ? h('p', { class: 'muted' }, '창체는 영역(자율·자치활동, 동아리활동, 진로활동)을 한 진도표에 적어요. 시간표의 창체 시간에 차례로 놓여요.') : null, summaryBlock(v, redraw)));
+
+      // 고른 줄
+      var ids = v.rows.map(function (r) { return r.id; });
+      Object.keys(P.sel).forEach(function (id) { if (ids.indexOf(id) < 0) delete P.sel[id]; });
+      var selInfo = h('span', { class: 'muted' });
+      var selBtns = [];
+      function selected() { return ids.filter(function (id) { return P.sel[id]; }); }
+      function updSel() {
+        var n = selected().length;
+        selInfo.textContent = n ? n + '개 고름' : '줄 앞 네모를 누르면 여러 줄을 한꺼번에 옮기거나 지울 수 있어요';
+        selBtns.forEach(function (b) { b.disabled = !n; });
+      }
+      function act(btn, fn, args) {
+        busy(btn, true);
+        return D.run.apply(null, [fn].concat(args)).then(function (x) { if (x && x.message) toast(x.message); redraw(x); }).catch(function (e) { busy(btn, false); toast(errMsg(e)); });
+      }
+      var up = ib('한 칸 위', 'up', function () { act(up, 'moveProgressRows', [selected(), -1, v.subject, v.term]); });
+      var dn = ib('한 칸 아래', 'down', function () { act(dn, 'moveProgressRows', [selected(), 1, v.subject, v.term]); });
+      var kw = ib('주제어', 'tag', function () { bulkKeyword(v, selected(), load); });
+      var th = ib('대주제', 'layers', function () { bulkTheme(v, selected(), load); });
+      var del = ib('지우기', 'trash', function () { var s = selected(); if (window.confirm(s.length + '차시를 지울까요?')) act(del, 'deleteProgressRows', [s, v.subject, v.term]); });
+      selBtns = [up, dn, kw, th, del];
+
+      var tools = h('div', { class: 'pg-bar' },
+        ib('붙여넣기로 넣기', 'paste', function () { pastePanel(v, redraw); }, 'btn mini'),
+        ib('빈 차시 만들기', 'plus', function () { blankPanel(v, redraw); }),
+        v.rows.length ? ib('인쇄', 'printer', function () { printSubject(v); }) : null,
+        ib('엑셀로 내려받기', 'download', function () { exportCsv(v.term); }),
+        v.rows.length ? ib('모두 지우기', 'trash', function () {
+          if (window.confirm(v.subject + ' ' + v.term + '학기 진도 ' + v.rows.length + '차시를 모두 지울까요? 되돌릴 수 없어요.')) act(this, 'clearProgress', [v.subject, v.term]);
+        }) : null);
+
+      if (!v.rows.length) {
+        wrap.appendChild(card(v.subject + ' ' + v.term + '학기 진도표', null, tools,
+          h('div', { class: 'hint' }, '아직 진도가 없어요. "붙여넣기로 넣기"를 눌러 나이스·출판사·학년 진도표 파일에서 표를 복사해 붙여넣어 주세요. 교과서 진도는 출판사 자료라서 미리 넣어 두지 않았어요.')));
+        return wrap;
+      }
+
+      var dl = h('datalist', { id: 'pg-kw-list' }, (v.keywords || []).map(function (k) { return h('option', { value: k }); }));
+      var allCk = h('input', { type: 'checkbox', 'aria-label': '모두 고르기', onchange: function () {
+        v.rows.forEach(function (r) { if (allCk.checked) P.sel[r.id] = true; else delete P.sel[r.id]; });
+        [].forEach.call(tbody.querySelectorAll('input.rowck'), function (c) { c.checked = allCk.checked; c.closest('tr').classList.toggle('sel', allCk.checked); });
+        updSel();
+      } });
+      var tbody = h('tbody', null, v.rows.map(function (r) {
+        var tr = h('tr', { class: [r.fixedDate ? 'fixed' : '', r.skip ? 'skip' : '', !r.skip && !r.date && v.hasSlots ? 'left' : '', r.conflict ? 'bad' : '', P.sel[r.id] ? 'sel' : ''].join(' ') });
+        function inp(f, w, ph) {
+          var i = h('input', { type: 'text', value: r[f] || '', maxlength: String(LIM[f]), 'aria-label': r.seq + '차시 ' + f, placeholder: ph || '', list: f === 'keyword' ? 'pg-kw-list' : null });
+          i.addEventListener('change', function () {
+            var p = {}; p[f] = i.value;
+            D.run('saveProgressRow', r.id, p).then(function (x) { r[f] = x[f]; if (i.value !== x[f]) i.value = x[f]; toast('저장했어요'); }).catch(function (e) { toast(errMsg(e)); i.value = r[f] || ''; });
+          });
+          return h('td', { class: w || '' }, i);
+        }
+        var ck = h('input', { type: 'checkbox', class: 'rowck', checked: !!P.sel[r.id], 'aria-label': r.seq + '차시 고르기', onchange: function () {
+          if (ck.checked) P.sel[r.id] = true; else delete P.sel[r.id];
+          tr.classList.toggle('sel', ck.checked); updSel();
+        } });
+        var areaSel = null;
+        if (isCh) {
+          areaSel = sel([{ v: '창체', t: '(영역 고르기)' }].concat(AREAS), AREAS.indexOf(r.subject) >= 0 ? r.subject : '창체', r.seq + '차시 영역');
+          areaSel.onchange = function () { D.run('saveProgressRow', r.id, { subject: areaSel.value }).then(function (x) { r.subject = x.subject; toast('영역을 바꿨어요'); }).catch(function (e) { toast(errMsg(e)); }); };
+        }
+        D.add(tr, [h('td', { class: 'ck' }, ck), h('td', { class: 'seq' }, String(r.seq)), whenCell(r, v),
+          isCh ? h('td', { class: 'area' }, areaSel) : null,
+          inp('unit', '', '단원'), inp('content', '', '학습 내용'), inp('pages', 'tight', '쪽'), inp('standards', '', ''), inp('keyword', '', ''), inp('note', '', ''),
+          h('td', null, h('button', { type: 'button', class: 'btn ghost mini', 'aria-label': r.seq + '차시 자세히', title: '날짜 고정·재구성·대주제', onclick: function () { rowDetail(r, v, redraw); } }, icon('dots', 18)))]);
+        return tr;
+      }));
+      var table = h('table', { class: 'pg-table' },
+        h('colgroup', null, h('col', { style: 'width:40px' }), h('col', { style: 'width:44px' }), h('col', { style: 'width:110px' }), isCh ? h('col', { style: 'width:130px' }) : null,
+          h('col', { style: 'width:15%' }), h('col', { style: 'width:28%' }), h('col', { style: 'width:84px' }), h('col', { style: 'width:12%' }), h('col', { style: 'width:12%' }), h('col', { style: 'width:10%' }), h('col', { style: 'width:52px' })),
+        h('thead', null, h('tr', null, h('th', null, allCk), h('th', null, '순'), h('th', null, '날짜·교시'), isCh ? h('th', null, '영역') : null,
+          h('th', null, '단원'), h('th', null, '학습 내용'), h('th', null, '쪽수'), h('th', null, '성취기준'), h('th', null, '주제어'), h('th', null, '비고'), h('th', null, ''))),
+        tbody);
+      wrap.appendChild(card(v.subject + ' ' + v.term + '학기 진도표 · ' + v.rows.length + '차시', null, tools,
+        h('div', { class: 'pg-bar' }, selBtns, selInfo),
+        h('p', { class: 'muted' }, '칸을 눌러 바로 고치면 저장돼요. 초록 줄은 날짜·진도 고정, 회색 줄은 재구성으로 뺀 차시예요. 오른쪽 ⋯ 단추로 고정·재구성 이유·대주제를 정해요.'),
+        dl, h('div', { class: 'pg-scroll' }, table)));
+      updSel();
+      return wrap;
+    }
+    load();
+  }
+
+  function bulkKeyword(v, ids, done) {
+    var list = sel(v.keywords || [], (v.keywords || [])[0], '주제어');
+    function go(btn, on) {
+      busy(btn, true);
+      D.run('setRowsKeyword', ids, list.value, on).then(function (r) { panel.close(); toast(r.changed + '차시에 ' + (on ? '붙였어요' : '뗐어요')); done(); }).catch(function (e) { busy(btn, false); toast(errMsg(e)); });
+    }
+    var a = ib('붙이기', 'tag', function () { go(a, true); }, 'btn mini'), b = ib('떼기', null, function () { go(b, false); });
+    var panel = D.openPanel('고른 ' + ids.length + '차시에 주제어', col(h('p', { class: 'muted' }, '범교과·안전 교육 시간을 셀 때 써요. 주제어 목록은 설정 → 기능별 설정에서 고쳐요.'), field('주제어', list), h('div', { class: 'pg-bar' }, a, b)));
+  }
+  function bulkTheme(v, ids, done) {
+    var themes = (v.themes || []).map(function (t) { return t.name; });
+    var list = sel([{ v: '', t: '(대주제에서 빼기)' }].concat(themes), themes[0] || '', '대주제');
+    var fresh = h('input', { type: 'text', maxlength: '40', placeholder: '새 대주제 (예: 우리 고장)', 'aria-label': '새 대주제' });
+    var go = h('button', { type: 'button', class: 'btn', onclick: function () {
+      var name = fresh.value.trim() || list.value;
+      busy(go, true);
+      var first = fresh.value.trim() && themes.indexOf(name) < 0 ? D.run('saveProgressThemes', (v.themes || []).concat([{ name: name, note: '' }])) : Promise.resolve();
+      first.then(function () { return D.run('setRowsTheme', ids, name); }).then(function (r) { panel.close(); toast(r.changed + '차시를 ' + (name ? '"' + name + '"에 넣었어요' : '대주제에서 뺐어요')); done(); })
+        .catch(function (e) { busy(go, false); toast(errMsg(e)); });
+    } }, '저장');
+    var panel = D.openPanel('고른 ' + ids.length + '차시의 대주제', col(h('p', { class: 'muted' }, '여러 과목 차시를 하나의 대주제로 묶으면 "주제 통합"에서 날짜순으로 함께 볼 수 있어요.'),
+      themes.length ? field('대주제', list) : null, field('새로 만들기', fresh), go));
+  }
+
+  function printSubject(v) {
+    var isCh = v.subject === '창체';
+    openPrint(h('div', null, h('h1', null, D.S.boot.classLabel + ' ' + v.subject + ' 진도표 (' + v.term + '학기)'),
+      h('div', { class: 'sub' }, '시간표 ' + v.summary.slots + '시간 · 진도 ' + v.summary.rows + '차시'),
+      h('table', null, h('colgroup', null, h('col', { style: 'width:5%' }), h('col', { style: 'width:12%' }), isCh ? h('col', { style: 'width:10%' }) : null, h('col', { style: 'width:18%' }), h('col', { style: 'width:33%' }), h('col', { style: 'width:8%' }), h('col', { style: 'width:14%' }), h('col', { style: 'width:10%' })),
+        h('thead', null, h('tr', null, ['순', '날짜·교시'].concat(isCh ? ['영역'] : []).concat(['단원', '학습 내용', '쪽수', '성취기준', '비고']).map(function (t) { return h('th', null, t); }))),
+        h('tbody', null, v.rows.map(function (r) {
+          return h('tr', null, h('td', null, String(r.seq)), h('td', null, r.skip ? '뺀 차시' : r.date ? md(r.date) + ' ' + r.period + '교시' : ''), isCh ? h('td', null, AREAS.indexOf(r.subject) >= 0 ? r.subject : '') : null,
+            h('td', null, r.unit), h('td', null, r.content), h('td', null, r.pages), h('td', null, r.standards), h('td', null, [r.note, r.reason ? '재구성: ' + r.reason : ''].filter(String).join(' / ')));
+        })))), true);
+  }
+
+  function exportCsv(term) {
+    toast('내려받을 표를 만드는 중이에요…');
+    D.run('getProgressOverview', term).then(function (o) {
+      var rows = [['학기', '날짜', '요일', '교시', '과목', '영역', '순', '단원', '학습 내용', '쪽수', '성취기준', '주제어', '비고', '재구성 이유', '대주제']];
+      o.rows.forEach(function (r) {
+        var d = r.date ? new Date(r.date + 'T00:00:00') : null;
+        rows.push([r.term, r.skip ? '(뺀 차시)' : r.date, d ? DAYS[d.getDay()] : '', r.period || '', streamOf(r.subject), AREAS.indexOf(r.subject) >= 0 ? r.subject : '', r.seq, r.unit, r.content, r.pages, r.standards, r.keyword, r.note, r.reason, r.groupTheme]);
+      });
+      downloadCsv(rows, '진도표-' + term + '학기-' + today() + '.csv');
+    }).catch(function (e) { toast(errMsg(e)); });
+  }
+
+  /* ================= 재구성 현황 ================= */
+  function reconView(box, o) {
+    var rows = o.rows.filter(function (r) { return r.term === P.term && (r.reason || r.skip); });
+    var intent = o.unitIntent || {};
+    var bySubj = {}, order = [];
+    rows.forEach(function (r) {
+      var s = streamOf(r.subject);
+      if (!bySubj[s]) { bySubj[s] = {}; order.push(s); }
+      (bySubj[s][r.unit || '(단원 없음)'] = bySubj[s][r.unit || '(단원 없음)'] || []).push(r);
+    });
+    function print() {
+      openPrint(h('div', null, h('h1', null, D.S.boot.classLabel + ' 교육과정 재구성 현황 (' + P.term + '학기)'),
+        h('table', null, h('colgroup', null, h('col', { style: 'width:8%' }), h('col', { style: 'width:16%' }), h('col', { style: 'width:20%' }), h('col', { style: 'width:12%' }), h('col', { style: 'width:22%' }), h('col', { style: 'width:22%' })),
+          h('thead', null, h('tr', null, ['과목', '단원', '재구성 의도', '날짜', '차시 내용', '재구성 이유'].map(function (t) { return h('th', null, t); }))),
+          h('tbody', null, order.map(function (s) {
+            return Object.keys(bySubj[s]).map(function (u) {
+              var list = bySubj[s][u];
+              return list.map(function (r, i) {
+                return h('tr', null, i === 0 ? h('td', { rowspan: String(list.length) }, s) : null, i === 0 ? h('td', { rowspan: String(list.length) }, u) : null,
+                  i === 0 ? h('td', { rowspan: String(list.length) }, intent[s + '|' + P.term + '|' + u] || '') : null,
+                  h('td', null, r.skip ? '뺀 차시' : r.date ? md(r.date) : ''), h('td', null, r.content), h('td', null, r.reason));
+              });
+            });
+          })))), true);
+    }
+    var head = h('div', { class: 'pg-bar' }, h('p', { class: 'muted grow' }, '재구성 이유를 적은 차시와 재구성으로 뺀 차시가 단원별로 모여요. 단원마다 재구성 의도를 적을 수 있어요.'),
+      rows.length ? ib('인쇄', 'printer', print) : null);
+    if (!rows.length) return card('재구성 현황 · ' + P.term + '학기', null, head, h('p', { class: 'muted' }, '아직 재구성한 차시가 없어요. 진도표의 ⋯ 단추나 "진도 자동 맞추기"로 재구성하면 여기에 모여요.'));
+    return card('재구성 현황 · ' + P.term + '학기 · ' + rows.length + '차시', null, head, order.map(function (s) {
+      return col(h('h2', null, s), Object.keys(bySubj[s]).map(function (u) {
+        var key = s + '|' + P.term + '|' + u;
+        var it = h('input', { type: 'text', maxlength: '300', value: intent[key] || '', placeholder: '이 단원을 왜, 어떻게 바꿨나요? (재구성 의도)', 'aria-label': u + ' 재구성 의도', style: 'width:100%' });
+        it.addEventListener('change', function () { D.run('saveUnitIntent', s, P.term, u, it.value).then(function (m) { intent = m; toast('재구성 의도를 저장했어요'); }).catch(function (e) { toast(errMsg(e)); }); });
+        return h('div', { class: 'pg-unit' }, h('h3', null, u), it,
+          h('table', { class: 'pg-list' }, h('tbody', null, bySubj[s][u].map(function (r) {
+            var rs = h('input', { type: 'text', maxlength: String(LIM.reason), value: r.reason, 'aria-label': '재구성 이유', style: 'width:100%' });
+            rs.addEventListener('change', function () { D.run('saveProgressRow', r.id, { reason: rs.value }).then(function () { toast('저장했어요'); }).catch(function (e) { toast(errMsg(e)); }); });
+            var back = r.skip ? ib('다시 넣기', null, function () { busy(back, true); D.run('setRowsSkip', [r.id], false, '').then(function () { toast('진도에 다시 넣었어요'); loadOverview(box); }).catch(function (e) { busy(back, false); toast(errMsg(e)); }); }) : null;
+            return h('tr', null, h('td', { style: 'width:96px;white-space:nowrap' }, r.skip ? h('span', { class: 'pg-tag' }, '뺀 차시') : r.date ? md(r.date) + ' ' + r.period + '교시' : '남음'),
+              h('td', null, r.content || '(내용 없음)'), h('td', { style: 'width:40%' }, rs), h('td', { style: 'width:110px' }, back));
+          }))));
+      }));
+    }));
+  }
+
+  /* ================= 주제어 ================= */
+  function kwCounts(o) {
+    var m = {};
+    o.keywords.forEach(function (k) { m[k.name] = { t1: 0, t2: 0, wait: 0 }; });
+    o.rows.forEach(function (r) {
+      if (r.skip) return;
+      keywordsOf(r).forEach(function (k) {
+        if (!m[k]) m[k] = { t1: 0, t2: 0, wait: 0, extra: true };
+        if (!r.date) m[k].wait++; else if (r.term === 1) m[k].t1++; else m[k].t2++;
+      });
+    });
+    return m;
+  }
+  function keywordView(box, o) {
+    var counts = kwCounts(o);
+    var groups = [];
+    o.keywords.forEach(function (k) { if (groups.indexOf(k.group) < 0) groups.push(k.group); });
+    if (groups.indexOf(P.kwGroup) < 0) P.kwGroup = groups[0] || '범교과';
+    var list = o.keywords.filter(function (k) { return k.group === P.kwGroup; });
+    if (!P.kw || !o.keywords.some(function (k) { return k.name === P.kw; })) P.kw = list.length ? list[0].name : null;
+    var detail = col();
+    function summaryTable() {
+      return h('table', { class: 'pg-list' }, h('thead', null, h('tr', null, h('th', null, '주제어'), h('th', { class: 'num' }, '목표'), h('th', { class: 'num' }, '1학기'), h('th', { class: 'num' }, '2학기'), h('th', { class: 'num' }, '합계'))),
+        h('tbody', null, list.map(function (k) {
+          var c = counts[k.name] || { t1: 0, t2: 0, wait: 0 }, sum = c.t1 + c.t2, under = k.target && sum < k.target;
+          return h('tr', { class: 'pick' + (k.name === P.kw ? ' on' : ''), tabindex: '0', role: 'button', 'aria-pressed': k.name === P.kw ? 'true' : 'false',
+            onclick: function () { P.kw = k.name; box.innerHTML = ''; box.appendChild(keywordView(box, o)); },
+            onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); } } },
+            h('td', null, k.name, c.wait ? h('span', { class: 'muted' }, ' (날짜 없는 ' + c.wait + ')') : null), h('td', { class: 'num' }, k.target ? String(k.target) : '-'),
+            h('td', { class: 'num' }, String(c.t1)), h('td', { class: 'num' }, String(c.t2)), h('td', { class: 'num' + (under ? ' under' : '') }, String(sum) + (under ? ' (' + (sum - k.target) + ')' : '')));
+        })));
+    }
+    if (P.kw) {
+      var k = o.keywords.filter(function (x) { return x.name === P.kw; })[0];
+      var tagged = o.rows.filter(function (r) { return keywordsOf(r).indexOf(P.kw) >= 0; });
+      var search = h('input', { type: 'text', placeholder: '찾을 낱말 (쉼표로 여러 개)', value: k.words || k.name, 'aria-label': '관련 진도 찾을 낱말', style: 'flex:1;min-width:180px' });
+      var found = col();
+      var pick = {};
+      function find() {
+        found.innerHTML = ''; pick = {};
+        var words = search.value.split(',').map(function (w) { return w.trim(); }).filter(String);
+        if (!words.length) return;
+        var hits = o.rows.filter(function (r) {
+          if (r.term !== P.term || keywordsOf(r).indexOf(P.kw) >= 0) return false;
+          var t = (r.unit + ' ' + r.content + ' ' + r.standards);
+          return words.some(function (w) { return t.indexOf(w) >= 0; });
+        }).slice(0, 80);
+        if (!hits.length) return found.appendChild(h('p', { class: 'muted' }, P.term + '학기 진도에서 찾지 못했어요. 다른 낱말로 찾아보세요.'));
+        var addBtn = ib('고른 차시에 붙이기', 'tag', function () {
+          var ids = Object.keys(pick).filter(function (i) { return pick[i]; });
+          if (!ids.length) return toast('붙일 차시를 골라 주세요');
+          busy(addBtn, true);
+          D.run('setRowsKeyword', ids, P.kw, true).then(function (r) { toast(r.changed + '차시에 붙였어요'); loadOverview(box); }).catch(function (e) { busy(addBtn, false); toast(errMsg(e)); });
+        }, 'btn mini');
+        D.add(found, [h('p', { class: 'muted' }, P.term + '학기 진도에서 ' + hits.length + '차시를 찾았어요. 맞는 것만 골라 붙여 주세요.'),
+          h('div', { class: 'table-wrap' }, h('table', { class: 'pg-list' }, h('tbody', null, hits.map(function (r) {
+            var c = h('input', { type: 'checkbox', 'aria-label': r.content, onchange: function () { pick[r.id] = c.checked; } });
+            return h('tr', null, h('td', { style: 'width:36px' }, c), h('td', { style: 'white-space:nowrap' }, streamOf(r.subject)), h('td', { style: 'white-space:nowrap' }, r.date ? md(r.date) : '남음'), h('td', null, r.unit), h('td', null, r.content));
+          })))), addBtn]);
+      }
+      D.add(detail, [h('h2', null, '"' + P.kw + '" 차시 ' + tagged.length + '개'),
+        tagged.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'pg-list' }, h('tbody', null, tagged.map(function (r) {
+          var rm = ib('떼기', null, function () { busy(rm, true); D.run('setRowsKeyword', [r.id], P.kw, false).then(function () { toast('뗐어요'); loadOverview(box); }).catch(function (e) { busy(rm, false); toast(errMsg(e)); }); });
+          return h('tr', null, h('td', { style: 'white-space:nowrap' }, r.term + '학기'), h('td', { style: 'white-space:nowrap' }, r.date ? md(r.date) + ' ' + r.period + '교시' : '남음'), h('td', { style: 'white-space:nowrap' }, streamOf(r.subject)), h('td', null, r.content || r.unit), h('td', { style: 'width:72px' }, rm));
+        })))) : h('p', { class: 'muted' }, '아직 이 주제어를 붙인 차시가 없어요.'),
+        h('div', { class: 'pg-unit' }, h('h3', null, '관련 진도 찾기'), h('p', { class: 'muted' }, '낱말이 들어간 차시를 찾아 줘요. 찾은 차시 중에서 맞는 것만 골라 붙여요.'),
+          h('div', { class: 'pg-bar' }, search, ib('찾기', 'search', find, 'btn mini')), found)]);
+    }
+    function print() {
+      openPrint(h('div', null, h('h1', null, D.S.boot.classLabel + ' 주제어별 편성 현황'),
+        o.keywords.map(function (k) {
+          var c = counts[k.name] || { t1: 0, t2: 0 };
+          var rs = o.rows.filter(function (r) { return !r.skip && keywordsOf(r).indexOf(k.name) >= 0; });
+          return h('div', { style: 'margin:8px 0;break-inside:avoid' }, h('b', null, '[' + k.group + '] ' + k.name + ' — ' + (c.t1 + c.t2) + '시간' + (k.target ? ' (목표 ' + k.target + ')' : '')),
+            rs.length ? h('table', null, h('tbody', null, rs.map(function (r) { return h('tr', null, h('td', { style: 'width:14%' }, r.date ? md(r.date) + ' ' + r.period + '교시' : '남음'), h('td', { style: 'width:10%' }, streamOf(r.subject)), h('td', { style: 'width:26%' }, r.unit), h('td', null, r.content)); }))) : null);
+        })), false);
+    }
+    return h('div', { class: 'pg-two' },
+      card('주제어별 시간', null,
+        h('div', { class: 'pg-bar' }, seg(groups.map(function (g) { return { v: g, t: g === '안전' ? '7대 안전' : g }; }), P.kwGroup, function (g) { P.kwGroup = g; P.kw = null; box.innerHTML = ''; box.appendChild(keywordView(box, o)); }, '주제어 묶음'),
+          h('span', { class: 'grow' }), ib('목록·목표 고치기', null, function () { D.openPanel('주제어 목록과 목표 시간', keywordEditor(function () { loadOverview(box); })); }), ib('인쇄', 'printer', print)),
+        h('p', { class: 'muted' }, '날짜가 붙은 차시만 세어요. 합계가 목표보다 적으면 주황색으로 보여요. 줄을 누르면 오른쪽에서 차시를 보고 붙여요.'),
+        h('div', { class: 'table-wrap' }, summaryTable())),
+      card(null, null, P.kw ? detail : h('p', { class: 'muted' }, '왼쪽에서 주제어를 골라 주세요.')));
+  }
+
+  /** 주제어 목록 고치기 (설정 카드와 같은 것) */
+  function keywordEditor(onSaved) {
+    var box = col(D.loading());
+    function draw(list) {
+      box.innerHTML = '';
+      var rows = list.map(function (k) { return { name: k.name, group: k.group, target: k.target, words: k.words }; });
+      var tb = h('tbody');
+      function paint() {
+        tb.innerHTML = '';
+        rows.forEach(function (k, i) {
+          var n = h('input', { type: 'text', value: k.name, maxlength: '40', 'aria-label': '주제어 이름' }); n.oninput = function () { k.name = n.value; };
+          var g = sel(['범교과', '안전', '기타'], k.group, '묶음'); g.onchange = function () { k.group = g.value; };
+          var t = h('input', { type: 'number', min: '0', max: '999', value: String(k.target || 0), 'aria-label': '목표 시간', style: 'width:80px' }); t.oninput = function () { k.target = Number(t.value) || 0; };
+          var w = h('input', { type: 'text', value: k.words, maxlength: '200', placeholder: '찾을 낱말, 쉼표로', 'aria-label': '찾을 낱말' }); w.oninput = function () { k.words = w.value; };
+          tb.appendChild(h('tr', null, h('td', null, n), h('td', null, g), h('td', null, t), h('td', null, w),
+            h('td', null, h('button', { type: 'button', class: 'btn ghost mini', 'aria-label': '빼기', onclick: function () { rows.splice(i, 1); paint(); } }, icon('close', 16)))));
+        });
+      }
+      paint();
+      var save = h('button', { type: 'button', class: 'btn', onclick: function () {
+        busy(save, true);
+        D.run('saveProgressKeywords', rows, false).then(function (r) { busy(save, false); toast('주제어 목록을 저장했어요'); draw(r); if (onSaved) onSaved(r); }).catch(function (e) { busy(save, false); toast(errMsg(e)); });
+      } }, '저장');
+      var reset = ib('기본 목록으로', null, function () {
+        if (!window.confirm('기본 주제어 목록(범교과 11개 + 7대 안전)으로 되돌릴까요?')) return;
+        D.run('saveProgressKeywords', null, true).then(function (r) { toast('기본 목록으로 바꿨어요'); draw(r); if (onSaved) onSaved(r); }).catch(function (e) { toast(errMsg(e)); });
+      });
+      D.add(box, [h('p', { class: 'muted' }, '범교과 학습 주제와 7대 안전교육 영역을 기본으로 넣어 두었어요. 목표 시간(연간)은 학교 교육과정에 맞게 고쳐 주세요. 7대 안전 기본값은 초등 연간 51시간 기준이에요.'),
+        h('div', { class: 'table-wrap' }, h('table', { class: 'pg-list', style: 'min-width:560px' }, h('thead', null, h('tr', null, h('th', null, '주제어'), h('th', null, '묶음'), h('th', null, '목표'), h('th', null, '관련 진도 찾을 낱말'), h('th', null, ''))), tb)),
+        h('div', { class: 'pg-bar' }, ib('주제어 더하기', 'plus', function () { rows.push({ name: '', group: '범교과', target: 0, words: '' }); paint(); }), h('span', { class: 'grow' }), reset, save)]);
+    }
+    D.run('getProgressOverview', 1).then(function (o) { draw(o.keywords); }).catch(function (e) { box.innerHTML = ''; box.appendChild(D.errorBox(e)); });
+    return box;
+  }
+
+  /* ================= 주제 통합 ================= */
+  function themeView(box, o) {
+    var themes = o.themes || [];
+    if (!P.theme || !themes.some(function (t) { return t.name === P.theme; })) P.theme = themes.length ? themes[0].name : null;
+    var fresh = h('input', { type: 'text', maxlength: '40', placeholder: '새 대주제 (예: 우리 고장의 모습)', 'aria-label': '새 대주제', style: 'flex:1;min-width:200px' });
+    var addBtn = ib('대주제 만들기', 'plus', function () {
+      var name = fresh.value.trim();
+      if (!name) return toast('대주제 이름을 적어 주세요');
+      busy(addBtn, true);
+      D.run('saveProgressThemes', themes.concat([{ name: name, note: '' }])).then(function () { P.theme = name; toast('대주제를 만들었어요'); loadOverview(box); }).catch(function (e) { busy(addBtn, false); toast(errMsg(e)); });
+    }, 'btn mini');
+    var chips = h('div', { class: 'pg-subjects' }, themes.map(function (t) {
+      var n = o.rows.filter(function (r) { return r.groupTheme === t.name; }).length;
+      return h('button', { type: 'button', class: 'chip' + (t.name === P.theme ? ' on' : ''), 'aria-pressed': t.name === P.theme ? 'true' : 'false', onclick: function () { P.theme = t.name; box.innerHTML = ''; box.appendChild(themeView(box, o)); } }, t.name, h('small', null, n));
+    }));
+    var top = card('주제 통합', null, h('p', { class: 'muted' }, '여러 과목의 차시를 하나의 대주제로 묶어 날짜순으로 함께 봐요. 진도표에서 줄을 고른 뒤 "대주제" 단추로 넣거나, 아래 "차시 더하기"로 넣어요.'),
+      themes.length ? chips : null, h('div', { class: 'pg-bar' }, fresh, addBtn));
+    if (!P.theme) return col(top);
+    var t = themes.filter(function (x) { return x.name === P.theme; })[0];
+    var rows = o.rows.filter(function (r) { return r.groupTheme === P.theme; });
+    var bySubj = {};
+    rows.forEach(function (r) { var s = streamOf(r.subject); bySubj[s] = (bySubj[s] || 0) + 1; });
+    var note = h('input', { type: 'text', maxlength: '200', value: t.note || '', placeholder: '대주제 설명 (예: 사회 2단원 + 국어 5단원 + 미술 고장 그리기)', 'aria-label': '대주제 설명', style: 'width:100%' });
+    note.addEventListener('change', function () {
+      D.run('saveProgressThemes', themes.map(function (x) { return x.name === t.name ? { name: x.name, note: note.value } : x; })).then(function () { toast('저장했어요'); }).catch(function (e) { toast(errMsg(e)); });
+    });
+    var delBtn = ib('대주제 지우기', 'trash', function () {
+      if (!window.confirm('"' + t.name + '" 대주제를 지울까요? 차시는 그대로 남고 묶음만 풀려요.')) return;
+      busy(delBtn, true);
+      D.run('setRowsTheme', rows.map(function (r) { return r.id; }), '').then(function () { return D.run('saveProgressThemes', themes.filter(function (x) { return x.name !== t.name; })); })
+        .then(function () { P.theme = null; toast('대주제를 지웠어요'); loadOverview(box); }).catch(function (e) { busy(delBtn, false); toast(errMsg(e)); });
+    });
+    function addPanel() {
+      var subs = []; o.rows.forEach(function (r) { var s = streamOf(r.subject); if (subs.indexOf(s) < 0) subs.push(s); });
+      if (!subs.length) return toast('진도표에 진도를 먼저 넣어 주세요');
+      var ss = sel(subs, subs[0], '과목'), list = col(), pick = {};
+      function paint() {
+        list.innerHTML = ''; pick = {};
+        var cand = o.rows.filter(function (r) { return streamOf(r.subject) === ss.value && r.term === P.term && r.groupTheme !== t.name; });
+        if (!cand.length) return list.appendChild(h('p', { class: 'muted' }, '넣을 수 있는 차시가 없어요.'));
+        list.appendChild(h('div', { class: 'pg-scroll', style: 'max-height:50vh' }, h('table', { class: 'pg-list' }, h('tbody', null, cand.map(function (r) {
+          var c = h('input', { type: 'checkbox', 'aria-label': r.content, onchange: function () { pick[r.id] = c.checked; } });
+          return h('tr', null, h('td', { style: 'width:36px' }, c), h('td', { style: 'white-space:nowrap' }, r.date ? md(r.date) + ' ' + r.period + '교시' : '남음'), h('td', null, r.unit), h('td', null, r.content, r.groupTheme ? h('span', { class: 'pg-tag' }, r.groupTheme) : null));
+        })))));
+      }
+      ss.onchange = paint; paint();
+      var go = h('button', { type: 'button', class: 'btn', onclick: function () {
+        var ids = Object.keys(pick).filter(function (i) { return pick[i]; });
+        if (!ids.length) return toast('넣을 차시를 골라 주세요');
+        busy(go, true);
+        D.run('setRowsTheme', ids, t.name).then(function (r) { panel.close(); toast(r.changed + '차시를 넣었어요'); loadOverview(box); }).catch(function (e) { busy(go, false); toast(errMsg(e)); });
+      } }, '"' + t.name + '"에 넣기');
+      var panel = D.openPanel('차시 더하기 · ' + t.name + ' (' + P.term + '학기)', col(field('과목', ss), list, go));
+    }
+    function print() {
+      openPrint(h('div', null, h('h1', null, D.S.boot.classLabel + ' 주제 통합: ' + t.name), t.note ? h('div', { class: 'sub' }, t.note) : null,
+        h('div', { class: 'sub' }, rows.length + '차시 · ' + Object.keys(bySubj).map(function (s) { return s + ' ' + bySubj[s]; }).join(', ')),
+        h('table', null, h('colgroup', null, h('col', { style: 'width:16%' }), h('col', { style: 'width:10%' }), h('col', { style: 'width:28%' }), h('col', null)),
+          h('thead', null, h('tr', null, ['날짜·교시', '과목', '단원', '학습 내용'].map(function (x) { return h('th', null, x); }))),
+          h('tbody', null, rows.map(function (r) { return h('tr', null, h('td', null, r.date ? md(r.date) + ' ' + r.period + '교시' : '남음'), h('td', null, streamOf(r.subject)), h('td', null, r.unit), h('td', null, r.content)); })))), false);
+    }
+    var listCard = card('"' + t.name + '" · ' + rows.length + '차시', null, note,
+      h('div', { class: 'pg-bar' }, Object.keys(bySubj).map(function (s) { return h('span', { class: 'pg-tag' }, s + ' ' + bySubj[s]); }), h('span', { class: 'grow' }),
+        ib('차시 더하기', 'plus', addPanel, 'btn mini'), rows.length ? ib('인쇄', 'printer', print) : null, delBtn),
+      rows.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'pg-list' }, h('thead', null, h('tr', null, h('th', null, '날짜·교시'), h('th', null, '과목'), h('th', null, '단원'), h('th', null, '학습 내용'), h('th', null, ''))),
+        h('tbody', null, rows.map(function (r) {
+          var rm = ib('빼기', null, function () { busy(rm, true); D.run('setRowsTheme', [r.id], '').then(function () { toast('뺐어요'); loadOverview(box); }).catch(function (e) { busy(rm, false); toast(errMsg(e)); }); });
+          return h('tr', null, h('td', { style: 'white-space:nowrap' }, r.date ? md(r.date) + ' ' + r.period + '교시' : r.term + '학기 남음'), h('td', { style: 'white-space:nowrap' }, streamOf(r.subject)), h('td', null, r.unit), h('td', null, r.content), h('td', { style: 'width:72px' }, rm));
+        })))) : h('p', { class: 'muted' }, '아직 묶은 차시가 없어요. "차시 더하기"를 눌러 과목별로 골라 넣어요.'));
+    return col(top, listCard);
+  }
+
+  function loadOverview(box) {
+    box.innerHTML = ''; box.appendChild(D.loading());
+    D.run('getProgressOverview', 0).then(function (o) {
+      box.innerHTML = '';
+      var v = P.view === 'recon' ? reconView(box, o) : P.view === 'keyword' ? keywordView(box, o) : themeView(box, o);
+      box.appendChild(v);
+    }).catch(function (e) { box.innerHTML = ''; box.appendChild(D.errorBox(e)); });
+  }
+
+  /* ---------- 진도표 탭 ---------- */
+  D.tv.progress = function () {
+    if (!P.term) P.term = defaultTerm();
+    var root = col();
+    var body = h('div', { style: 'display:flex;flex-direction:column;gap:16px' });
+    function paint() {
+      root.innerHTML = '';
+      root.appendChild(h('div', { class: 'pg-bar' },
+        seg([{ v: 1, t: '1학기' }, { v: 2, t: '2학기' }], P.term, function (t) { P.term = t; P.sel = {}; paint(); }, '학기'),
+        seg([{ v: 'table', t: '진도표' }, { v: 'recon', t: '재구성 현황' }, { v: 'keyword', t: '주제어' }, { v: 'theme', t: '주제 통합' }], P.view, function (x) { P.view = x; paint(); }, '보기')));
+      body.innerHTML = '';
+      root.appendChild(body);
+      if (P.view === 'table') tableView(body); else loadOverview(body);
+    }
+    paint();
+    return root;
+  };
+
+  /* ---------- 설정 → 기능별 설정 ---------- */
+  D.settingsCards.push({ mod: 'progress', render: function () { return card('진도표 주제어 (범교과·안전)', null, keywordEditor()); } });
+
+  /* ================= 주간학습안내 ================= */
+  var WK = { ws: null };
+  var OPT_NAMES = [['unit', '단원'], ['pages', '쪽수'], ['morning', '아침활동'], ['bell', '일과 시간'], ['notice', '알림'], ['materials', '준비물'], ['homework', '숙제'], ['schoolNotice', '학교·학년 알림']];
+
+  function bellOf(w, p) { var b = (w.bell || []).filter(function (x) { return x.period === p; })[0]; return b && b.start ? b.start + (b.end ? '~' + b.end : '') : ''; }
+  function subjLabel(c) { return c.area ? c.subject + '(' + c.area.replace('활동', '') + ')' : c.subject; }
+
+  /** 주간학습안내 표 (교사·학생·학부모·인쇄가 같이 써요). edit(cell, day) 가 있으면 칸을 누를 수 있어요. */
+  function weekGrid(w, opt, edit, morningEdit) {
+    opt = opt || w.options || {};
+    var todayIso = w.today || today();
+    var thead = h('tr', null, h('th', { class: 'p' }, '교시'), w.days.map(function (d) {
+      return h('th', { class: d.date === todayIso ? 'today' : '' }, d.dayName, h('small', null, mdLong(d.date)));
+    }));
+    var rows = [];
+    if (opt.morning !== false) {
+      rows.push(h('tr', null, h('th', { class: 'p' }, '아침', opt.bell !== false && bellOf(w, 0) ? h('small', null, bellOf(w, 0)) : null), w.days.map(function (d) {
+        if (morningEdit) {
+          var i = h('input', { type: 'text', class: 'wk-morning', value: d.morning || '', maxlength: '100', placeholder: d.off ? '' : '아침활동', 'aria-label': d.dayName + '요일 아침활동' });
+          i.addEventListener('change', function () { morningEdit(d, i.value); });
+          return h('td', { class: d.date === todayIso ? 'today' : '' }, i);
+        }
+        return h('td', { class: d.date === todayIso ? 'today' : '' }, h('div', { class: 'wk-cell', style: 'min-height:40px' }, h('span', { class: 'wk-text' }, d.morning || '')));
+      })));
+    }
+    for (var p = 1; p <= w.maxPeriod; p++) (function (p) {
+      var tr = h('tr', null, h('th', { class: 'p' }, p + '교시', opt.bell !== false && bellOf(w, p) ? h('small', null, bellOf(w, p)) : null));
+      w.days.forEach(function (d) {
+        if (d.off) {
+          if (p === 1) tr.appendChild(h('td', { class: 'off', rowspan: String(w.maxPeriod) }, d.offName));
+          return;
+        }
+        var c = d.periods[p - 1] || {};
+        var inner = [
+          c.subject ? h('span', { class: 'wk-subj' + (c.kind === 'event' ? ' event' : '') }, subjLabel(c)) : null,
+          opt.unit !== false && c.unit ? h('span', { class: 'wk-unit' }, c.unit) : null,
+          c.content ? h('span', { class: 'wk-text' }, c.content) : null,
+          c.text ? h('span', { class: 'wk-text', style: 'color:var(--apricot-text)' }, c.text) : null,
+          opt.pages !== false && c.pages ? h('span', { class: 'wk-pages' }, c.pages + '쪽') : null];
+        var cellNode = edit && (c.subject || c.text !== undefined)
+          ? h('button', { type: 'button', class: 'wk-cell', 'aria-label': d.dayName + '요일 ' + p + '교시 고치기', onclick: function () { edit(c, d); } }, inner)
+          : h('div', { class: 'wk-cell' }, inner);
+        tr.appendChild(h('td', { class: d.date === todayIso ? 'today' : '' }, cellNode));
+      });
+      rows.push(tr);
+    })(p);
+    return h('table', { class: 'wk-grid' }, h('thead', null, thead), h('tbody', null, rows));
+  }
+
+  function notesBlocks(w, opt) {
+    opt = opt || w.options || {};
+    var out = [];
+    if (opt.notice !== false && w.notice) out.push(h('div', { class: 'wk-box' }, h('b', null, '알림'), w.notice));
+    if (opt.materials !== false && w.materials) out.push(h('div', { class: 'wk-box' }, h('b', null, '준비물'), w.materials));
+    if (opt.homework !== false && w.homework) out.push(h('div', { class: 'wk-box' }, h('b', null, '숙제'), w.homework));
+    if (opt.schoolNotice !== false && w.schoolNotice) out.push(h('div', { class: 'wk-box' }, h('b', null, '학교·학년 알림'), w.schoolNotice));
+    return out.length ? h('div', { class: 'wk-notes' }, out) : null;
+  }
+
+  function printWeekly(w) {
+    var o = w.options || {};
+    var boxes = [];
+    if (o.notice !== false) boxes.push(['알림', w.notice]);
+    if (o.materials !== false) boxes.push(['준비물', w.materials]);
+    if (o.homework !== false) boxes.push(['숙제', w.homework]);
+    if (o.schoolNotice !== false && w.schoolNotice) boxes.push(['학교·학년 알림', w.schoolNotice]);
+    var thead = h('tr', null, h('th', { style: 'width:9%' }, '교시'), w.days.map(function (d) { return h('th', null, d.dayName + ' (' + md(d.date).replace(/\(.\)$/, '') + ')'); }));
+    var rows = [];
+    if (o.morning !== false) rows.push(h('tr', null, h('th', null, '아침활동'), w.days.map(function (d) { return h('td', null, d.morning || ''); })));
+    for (var p = 1; p <= w.maxPeriod; p++) (function (p) {
+      var tr = h('tr', null, h('th', null, p + '교시', o.bell !== false && bellOf(w, p) ? h('div', { class: 'wk-u' }, bellOf(w, p)) : null));
+      w.days.forEach(function (d) {
+        if (d.off) { if (p === 1) tr.appendChild(h('td', { rowspan: String(w.maxPeriod), style: 'text-align:center;vertical-align:middle' }, d.offName)); return; }
+        var c = d.periods[p - 1] || {};
+        tr.appendChild(h('td', null, c.subject ? h('div', { class: 'wk-s' }, subjLabel(c)) : null, o.unit !== false && c.unit ? h('div', { class: 'wk-u' }, c.unit) : null,
+          c.content ? h('div', null, c.content) : null, c.text ? h('div', null, c.text) : null, o.pages !== false && c.pages ? h('div', { class: 'wk-u' }, c.pages + '쪽') : null));
+      });
+      rows.push(tr);
+    })(p);
+    openPrint(h('div', null, h('h1', null, o.title || (D.S.boot.classLabel + ' 주간학습안내')), h('div', { class: 'sub' }, w.label),
+      h('table', null, h('thead', null, thead), h('tbody', null, rows)),
+      boxes.length ? h('div', { class: 'boxes', style: 'grid-template-columns:repeat(' + Math.min(3, boxes.length) + ',minmax(0,1fr))' }, boxes.map(function (b) { return h('div', null, h('b', null, b[0]), b[1] || ''); })) : null), true);
+  }
+
+  function optionsPanel(w, done) {
+    var o = w.options || {};
+    var cks = {};
+    var title = h('input', { type: 'text', maxlength: '40', value: o.title || '', placeholder: D.S.boot.classLabel + ' 주간학습안내', 'aria-label': '인쇄 제목' });
+    var go = h('button', { type: 'button', class: 'btn', onclick: function () {
+      var x = { title: title.value };
+      OPT_NAMES.forEach(function (n) { x[n[0]] = cks[n[0]].checked; });
+      busy(go, true);
+      D.run('saveWeeklyOptions', x).then(function (r) { panel.close(); toast('저장했어요'); done(r); }).catch(function (e) { busy(go, false); toast(errMsg(e)); });
+    } }, '저장');
+    var panel = D.openPanel('보이는 항목', col(h('p', { class: 'muted' }, '인쇄와 학생·학부모 화면에 넣을 항목을 골라요. 끈 항목은 학생·학부모에게 보내지 않아요.'),
+      h('div', { class: 'pg-bar' }, OPT_NAMES.map(function (n) { cks[n[0]] = h('input', { type: 'checkbox', checked: o[n[0]] !== false }); return h('label', { class: 'pg-check' }, cks[n[0]], n[1]); })),
+      field('인쇄 제목', title), go));
+  }
+
+  function cellPanel(w, c, d, redraw) {
+    var isProg = !!c.progressId;
+    var unit = h('input', { type: 'text', maxlength: '100', value: c.unit || '', 'aria-label': '단원' });
+    var content = h('input', { type: 'text', maxlength: '200', value: c.content || '', 'aria-label': '학습 내용' });
+    var pages = h('input', { type: 'text', maxlength: '30', value: c.pages || '', 'aria-label': '쪽수', style: 'width:120px' });
+    var text = h('input', { type: 'text', maxlength: '100', value: c.text || '', placeholder: c.kind === 'event' ? '예: 강당으로 모여요' : '예: 학급 행사 준비', 'aria-label': '알릴 말' });
+    var go = h('button', { type: 'button', class: 'btn', onclick: function () {
+      busy(go, true);
+      var pr = isProg ? D.run('saveWeeklyContent', c.progressId, { unit: unit.value, content: content.value, pages: pages.value }).then(function () { return D.run('getWeekly', w.weekStart); })
+        : D.run('saveWeeklyCell', w.weekStart, d.date, c.period, text.value);
+      pr.then(function (r) { panel.close(); toast(isProg ? '진도표에도 반영했어요' : '저장했어요'); redraw(r); }).catch(function (e) { busy(go, false); toast(errMsg(e)); });
+    } }, '저장');
+    var panel = D.openPanel(d.dayName + '요일 ' + c.period + '교시 · ' + (c.subject || '빈 시간'), col(
+      isProg ? h('p', { class: 'muted' }, '여기서 고치면 진도표의 같은 차시도 함께 바뀌어요. 과목을 바꾸려면 교육과정 → 시간표에서 바꿔 주세요.')
+        : h('p', { class: 'muted' }, c.kind === 'event' ? '행사 시간이에요. 학생·학부모에게 알릴 말을 짧게 적을 수 있어요.' : '진도가 없는 칸이에요. 알릴 말을 짧게 적을 수 있어요.'),
+      isProg ? col(field('단원', unit), field('학습 내용', content), field('쪽수', pages)) : field('알릴 말', text), go));
+  }
+
+  D.tv.weekly = function () {
+    var box = col(D.loading());
+    if (!WK.ws) WK.ws = thisWeek();
+    function load(ws) { WK.ws = ws || WK.ws; D.run('getWeekly', WK.ws).then(draw).catch(function (e) { box.innerHTML = ''; box.appendChild(D.errorBox(e)); }); }
+    function draw(w) {
+      WK.ws = w.weekStart;
+      box.innerHTML = '';
+      var jump = h('input', { type: 'date', value: w.weekStart, 'aria-label': '주 고르기', style: 'width:160px' });
+      jump.onchange = function () { if (jump.value) load(mondayOf(jump.value)); };
+      var pubBtn = h('button', { type: 'button', class: 'switch', 'aria-pressed': w.published ? 'true' : 'false', 'aria-label': '학생·학부모에게 보이기', onclick: function () {
+        busy(pubBtn, true);
+        D.run('setWeeklyPublished', w.weekStart, !w.published).then(function (r) { toast(r.published ? '학생·학부모에게 보여요' : '보이기를 껐어요'); draw(r); }).catch(function (e) { busy(pubBtn, false); toast(errMsg(e)); });
+      } }, h('span'));
+      var head = h('div', { class: 'wk-head' },
+        h('div', { class: 'wk-nav' },
+          h('button', { type: 'button', class: 'btn ghost mini', 'aria-label': '지난주', onclick: function () { load(w.prev); } }, icon('chevL', 18), '지난주'),
+          h('span', { class: 'label' }, w.label),
+          h('button', { type: 'button', class: 'btn ghost mini', 'aria-label': '다음 주', onclick: function () { load(w.next); } }, '다음 주', icon('chevR', 18)),
+          w.weekStart !== thisWeek() ? ib('이번 주', null, function () { load(thisWeek()); }) : null, jump),
+        h('div', { class: 'wk-pub' + (w.published ? ' on' : '') }, pubBtn, w.published ? '학생·학부모에게 보여요' : '학생·학부모에게 아직 안 보여요'));
+      function redraw(r) { draw(r); }
+      var morningEdit = function (d, val) {
+        var m = {}; m[d.day] = val;
+        D.run('saveWeeklyNotes', w.weekStart, { morning: m }).then(function () { d.morning = val; toast('아침활동을 저장했어요'); }).catch(function (e) { toast(errMsg(e)); });
+      };
+      var gridCard = card(null, null, head,
+        !w.hasSlots ? h('div', { class: 'hint' }, w.hasCourse ? '이 주에는 연간시간표가 없어요. 교육과정 → 시간표에서 "기초시간표 적용"을 누르면 과목과 진도가 저절로 채워져요.' : '시간표 기능이 준비되면 과목과 진도가 저절로 채워져요.') : null,
+        h('div', { class: 'pg-bar' }, h('p', { class: 'muted grow' }, '칸을 누르면 학습 내용을 고칠 수 있어요(진도표에도 반영). 과목·진도는 시간표와 진도표에서 저절로 채워져요.'),
+          ib('지난주 아침활동 가져오기', null, function () { D.run('copyMorningFromLastWeek', w.weekStart).then(function (r) { toast('가져왔어요'); draw(r); }).catch(function (e) { toast(errMsg(e)); }); }),
+          ib('보이는 항목', null, function () { optionsPanel(w, function (o) { w.options = o; draw(w); }); }),
+          ib('인쇄', 'printer', function () { printWeekly(w); }, 'btn mini')),
+        h('div', { class: 'table-wrap' }, weekGrid(w, w.options, function (c, d) { cellPanel(w, c, d, redraw); }, morningEdit)));
+      var t = {};
+      ['notice', 'materials', 'homework', 'schoolNotice'].forEach(function (k) { t[k] = h('textarea', { maxlength: k === 'materials' || k === 'homework' ? '500' : '1000', 'aria-label': k }); t[k].value = w[k] || ''; });
+      t.notice.placeholder = '예: 수요일은 학부모 공개수업이 있어요.'; t.materials.placeholder = '예: 월 리코더, 목 체육복'; t.homework.placeholder = '예: 수학 익힘 40~41쪽'; t.schoolNotice.placeholder = '학교나 학년에서 함께 알리는 말 (없으면 비워 두세요)';
+      var save = h('button', { type: 'button', class: 'btn', onclick: function () {
+        busy(save, true);
+        D.run('saveWeeklyNotes', w.weekStart, { notice: t.notice.value, materials: t.materials.value, homework: t.homework.value, schoolNotice: t.schoolNotice.value })
+          .then(function (r) { toast('저장했어요'); draw(r); }).catch(function (e) { busy(save, false); toast(errMsg(e)); });
+      } }, '저장');
+      var notesCard = card('알림 · 준비물 · 숙제', save, h('div', { class: 'wk-notes' }, field('알림', t.notice), field('준비물', t.materials), field('숙제', t.homework), field('학교·학년 알림', t.schoolNotice)));
+      D.add(box, [gridCard, notesCard]);
+    }
+    load();
+    return box;
+  };
+
+  D.settingsCards.push({ mod: 'weekly', render: function () {
+    var box = card('주간학습안내 보이는 항목', null, D.loading());
+    D.run('getWeekly', '').then(function (w) {
+      var o = w.options || {}, cks = {};
+      [].slice.call(box.querySelectorAll('.muted')).forEach(function (x) { x.remove(); });
+      var title = h('input', { type: 'text', maxlength: '40', value: o.title || '', placeholder: D.S.boot.classLabel + ' 주간학습안내', 'aria-label': '인쇄 제목' });
+      var go = h('button', { type: 'button', class: 'btn', onclick: function () {
+        var x = { title: title.value }; OPT_NAMES.forEach(function (n) { x[n[0]] = cks[n[0]].checked; });
+        busy(go, true);
+        D.run('saveWeeklyOptions', x).then(function () { busy(go, false); toast('저장했어요'); }).catch(function (e) { busy(go, false); toast(errMsg(e)); });
+      } }, '저장');
+      D.add(box, [h('p', { class: 'muted' }, '인쇄와 학생·학부모 화면에 넣을 항목이에요. 끈 항목은 학생·학부모에게 보내지 않아요.'),
+        h('div', { class: 'pg-bar' }, OPT_NAMES.map(function (n) { cks[n[0]] = h('input', { type: 'checkbox', checked: o[n[0]] !== false }); return h('label', { class: 'pg-check' }, cks[n[0]], n[1]); })),
+        field('인쇄 제목', title), go]);
+    }).catch(function (e) { box.appendChild(D.errorBox(e)); });
+    return box;
+  } });
+
+  /* ---------- 학생·학부모용 읽기 화면 ---------- */
+  function sampleWeek() {
+    var ws = thisWeek(), subj = [['국어', '수학', '사회', '과학', '체육', '창체'], ['국어', '수학', '영어', '음악', '미술', '도덕'], ['국어', '수학', '과학', '체육', '창체', ''], ['국어', '사회', '영어', '미술', '과학', '창체'], ['국어', '수학', '체육', '음악', '사회', '']];
+    var txt = { '국어': '인물의 마음을 짐작하며 읽기', '수학': '분수의 덧셈 알아보기', '사회': '우리 지역의 문화유산', '과학': '물의 상태 변화', '체육': '줄넘기 2단 뛰기', '창체': '학급 회의', '영어': 'What time is it?', '음악': '리코더 연주', '미술': '고장 풍경 그리기', '도덕': '서로 존중하는 마음' };
+    return { published: true, weekStart: ws, label: '이번 주 (예시)', today: today(), maxPeriod: 6, bell: [], options: {}, prev: addDays(ws, -7), next: addDays(ws, 7),
+      days: [0, 1, 2, 3, 4].map(function (i) {
+        return { date: addDays(ws, i), day: i + 1, dayName: '월화수목금'.charAt(i), off: false, morning: ['독서', '줄넘기', '받아쓰기', '독서', '운동장 걷기'][i],
+          periods: subj[i].map(function (s, p) { return { period: p + 1, subject: s, unit: '', content: s ? txt[s] : '', pages: '', text: '' }; }) };
+      }), notice: '수요일은 학부모 공개수업이 있어요.', materials: '월 리코더, 목 체육복', homework: '수학 익힘 40~41쪽', schoolNotice: '' };
+  }
+  /** 오늘(또는 이번 주 첫 수업일) 시간표 목록 */
+  function todayList(w) {
+    var d = w.days.filter(function (x) { return x.date === w.today; })[0];
+    if (!d) return null;
+    if (d.off) return h('p', { class: 'muted' }, '오늘은 ' + d.offName + '이에요.');
+    var list = d.periods.filter(function (c) { return c.subject || c.text; });
+    if (!list.length) return null;
+    return h('div', { class: 'wk-today' }, h('b', null, '오늘 (' + d.dayName + ')'), list.map(function (c) {
+      return h('div', { class: 'row2' }, h('span', { class: 'n' }, c.period + '교시'), h('div', null, h('div', { class: 's' }, subjLabel(c)), c.content || c.text ? h('div', { class: 'wk-text' }, c.content || c.text) : null));
+    }), d.morning ? h('p', { class: 'muted' }, '아침활동: ' + d.morning) : null);
+  }
+
+  /**
+   * 읽기 전용 주간학습안내 (학생 홈 카드, 학부모 탭에서 같이 써요)
+   * fetch(weekStart) → Promise(주간학습안내). preview 면 예시 자료.
+   */
+  D.weeklyReader = function (fetch, preview, compact) {
+    var box = col();
+    var showAll = !compact;
+    function draw(w) {
+      box.innerHTML = '';
+      if (!w || !w.published) {
+        D.add(box, [h('p', { class: 'muted' }, (w && w.label ? w.label + ': ' : '') + '선생님이 아직 이 주의 안내를 올리지 않았어요.'), nav(w)]);
+        return;
+      }
+      var t = todayList(w);
+      var toggle = compact ? h('button', { type: 'button', class: 'btn ghost', style: 'justify-content:center', 'aria-expanded': showAll ? 'true' : 'false', onclick: function () { showAll = !showAll; draw(w); } }, showAll ? '접기' : '이번 주 모두 보기') : null;
+      D.add(box, [compact && t ? t : null, compact && !t ? h('p', { class: 'muted' }, w.label) : null, notesBlocks(w),
+        showAll ? col(nav(w), h('div', { class: 'table-wrap' }, weekGrid(w, w.options))) : null, toggle]);
+    }
+    function nav(w) {
+      if (preview || !w) return null;
+      return h('div', { class: 'pg-bar' },
+        h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { load(w.prev); } }, icon('chevL', 18), '지난주'),
+        h('b', { class: 'grow', style: 'text-align:center' }, w.label),
+        h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { load(w.next); } }, '다음 주', icon('chevR', 18)));
+    }
+    function load(ws) {
+      if (preview) return draw(sampleWeek());
+      box.innerHTML = ''; box.appendChild(D.loading());
+      fetch(ws || '').then(draw).catch(function (e) { box.innerHTML = ''; box.appendChild(D.errorBox(e)); });
+    }
+    load('');
+    return box;
+  };
+
+  // 학생 홈: 이번 주 배울 것
+  D.studentHomeCards.push({ mod: 'weekly', render: function (ctx) {
+    var fetch = function (ws) { return D.run('studentWeekly', ctx.token, ws).catch(function (e) { if (/로그인/.test(errMsg(e))) ctx.lost(e); throw e; }); };
+    return card('이번 주 배울 것', null, D.weeklyReader(fetch, ctx.preview, true));
+  } });
 })(window.DH);
 </script>

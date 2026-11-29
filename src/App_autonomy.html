@@ -1,5 +1,1363 @@
+<style>
+  /* 학교자율시간 · 평가 기록 (App_autonomy.html) */
+  .au { display: flex; flex-direction: column; gap: 16px; }
+  .au-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+  .au-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .au-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .au-stats .stat small { display: block; color: var(--sub); font-size: 12px; }
+  .au-courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+  .au-course { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .au-course h3 { margin: 0; font-size: 17px; line-height: 1.35; }
+  .au-course .goal { font-size: 13px; color: var(--sub); margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .au-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .au-meta div { background: var(--bg); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--sub); }
+  .au-meta b { display: block; color: var(--ink); font-size: 15px; }
+  .au-meta div.warn-cell { background: var(--warn-soft); color: var(--warn); }
+  .au-meta div.warn-cell b { color: var(--warn); }
+  .au-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .au-pill.plan { background: var(--muted); color: #40445A; }
+  .au-pill.approval { background: var(--warn-soft); color: var(--warn); }
+  .au-pill.running { background: var(--main-soft); color: var(--main-dark); }
+  .au-pill.done { background: #E6F2EA; color: #1F5A35; }
+  .au-type { background: var(--apricot-soft); color: var(--apricot-text); }
+  .au-empty { border: 2px dashed #BCC0D2; border-radius: 14px; padding: 20px; background: #FAFAFC; display: flex; flex-direction: column; gap: 12px; }
+  .au-flow { counter-reset: au; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .au-flow li { counter-increment: au; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 10px 40px; position: relative; font-size: 13px; color: var(--sub); }
+  .au-flow li b { display: block; color: var(--ink); font-size: 14px; }
+  .au-flow li:before { content: counter(au); position: absolute; left: 10px; top: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--main); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .au-steps { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  .au-step { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px 0 6px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; font: inherit; font-size: 14px; }
+  .au-step i { font-style: normal; width: 26px; height: 26px; border-radius: 50%; background: var(--muted); color: #40445A; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+  .au-step.on { background: var(--main); border-color: var(--main); color: #fff; font-weight: 600; }
+  .au-step.on i { background: #fff; color: var(--main); }
+  .au-step.done i { background: var(--main-soft); color: var(--main-dark); }
+  .au-step:disabled { opacity: .45; cursor: default; }
+  .au-step:focus-visible, .au-opt:focus-visible, .au-lv button:focus-visible { outline: 3px solid var(--apricot); outline-offset: 2px; }
+  .au-nav { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; position: sticky; bottom: 0; background: rgba(245,245,248,.96); padding: 10px 0; z-index: 2; }
+  .au-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+  .au-opt { text-align: left; border: 2px solid var(--line); border-radius: 12px; background: #fff; padding: 14px; cursor: pointer; font: inherit; color: var(--ink); display: flex; flex-direction: column; gap: 6px; min-height: 44px; }
+  .au-opt b { font-size: 16px; }
+  .au-opt span { font-size: 13px; color: var(--sub); }
+  .au-opt.on { border-color: var(--main); background: var(--main-soft); }
+  .au-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--sub); min-width: 0; }
+  .au-field > span { font-weight: 600; color: #40445A; }
+  .au-field small { color: var(--sub); font-size: 12px; }
+  .au-field input, .au-field select, .au-field textarea { width: 100%; color: var(--ink); font-size: 15px; }
+  .au-field textarea { min-height: 88px; }
+  .au-field input[type=number] { max-width: 180px; }
+  .au-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .au-area { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #FCFCFE; }
+  .au-area .au-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .au-k { color: #1E3A66 !important; } .au-s { color: #2B3280 !important; } .au-v { color: #7A3410 !important; }
+  .au-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; padding: 3px 8px; border-radius: 6px; background: var(--main-soft); color: var(--main-dark); white-space: nowrap; }
+  .au-std { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .au-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .au-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .au-table th { text-align: left; color: var(--sub); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; background: #fff; }
+  .au-table td { padding: 6px; border-bottom: 1px solid var(--muted); vertical-align: top; }
+  .au-table td.num { text-align: right; white-space: nowrap; }
+  .au-table input[type=text], .au-table input[type=number] { width: 100%; min-width: 0; }
+  .au-table tr.term-sep td { background: var(--apricot-soft); color: var(--apricot-text); font-weight: 600; font-size: 13px; }
+  .au-table tr.bad td { background: var(--warn-soft); }
+  .au-table tr.locked td { color: #9A9DB0; }
+  .au-lessons { min-width: 860px; }
+  .au-lessons td:first-child { width: 44px; text-align: center; font-weight: 700; color: var(--main-dark); padding-top: 16px; }
+  .au-codes { display: flex; flex-wrap: wrap; gap: 4px; }
+  .au-codes button { min-height: 44px; min-width: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid #CBCEDB; background: #fff; font-size: 12px; cursor: pointer; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .au-codes button.on { background: var(--main); border-color: var(--main); color: #fff; }
+  .au-ib { min-width: 44px; min-height: 44px; border-radius: 8px; border: 1px solid #CBCEDB; background: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); padding: 0; }
+  .au-ib:disabled { opacity: .35; cursor: default; }
+  .au-check { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .au-check li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; font-size: 14px; }
+  .au-check li.ok { background: #EEF6F0; color: #1F5A35; }
+  .au-check li.warn { background: var(--warn-soft); color: var(--warn); }
+  .au-check li.stop { background: #FBE9E7; color: #8F1D12; font-weight: 600; }
+  .au-check li b { flex: none; font-size: 12px; min-width: 64px; }
+  .au-tick { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 4px 0; font-size: 14px; cursor: pointer; }
+  .au-tick input { width: 22px; height: 22px; accent-color: var(--main); flex: none; }
+  .au-bar { height: 10px; border-radius: 5px; background: var(--muted); overflow: hidden; display: flex; }
+  .au-bar i { display: block; height: 100%; }
+  .au-bar i.a { background: var(--main); } .au-bar i.b { background: #9FA5E0; } .au-bar i.c { background: var(--apricot); }
+  .au-bytes { font-size: 12px; color: var(--sub); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .au-bytes.over { color: var(--warn); font-weight: 600; }
+  .au-seg { display: inline-flex; border: 1px solid #CBCEDB; border-radius: 10px; overflow: hidden; flex-wrap: wrap; }
+  .au-seg button { min-height: 44px; padding: 0 14px; border: 0; background: #fff; cursor: pointer; font: inherit; font-size: 14px; color: var(--ink); }
+  .au-seg button + button { border-left: 1px solid #CBCEDB; }
+  .au-seg button.on { background: var(--main); color: #fff; font-weight: 600; }
+  /* 평가 결과 입력 */
+  .au-grid { display: flex; flex-direction: column; }
+  .au-stu { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--muted); }
+  .au-stu:first-child { border-top: 0; }
+  .au-stu .who { font-weight: 600; font-size: 15px; }
+  .au-stu .who small { display: block; color: var(--sub); font-weight: 400; font-size: 12px; }
+  .au-stu .inputs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .au-stu .inputs input[type=text] { flex: 1 1 160px; }
+  .au-stu .inputs input[type=number] { width: 92px; }
+  .au-lv { display: inline-flex; gap: 4px; }
+  .au-lv button { min-height: 44px; min-width: 64px; padding: 0 10px; border-radius: 8px; border: 1.5px solid #CBCEDB; background: #fff; cursor: pointer; font: inherit; font-size: 14px; }
+  .au-lv button.on.high { background: var(--main); border-color: var(--main); color: #fff; }
+  .au-lv button.on.mid { background: #9FA5E0; border-color: #9FA5E0; color: #171D3F; }
+  .au-lv button.on.low { background: var(--apricot); border-color: var(--apricot); color: #2A1A00; }
+  .au-lvtag { font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .au-lvtag.high { background: var(--main-soft); color: var(--main-dark); } .au-lvtag.mid { background: #EEF0FA; color: #3B417A; } .au-lvtag.low { background: var(--apricot-soft); color: var(--apricot-text); }
+  .au-split { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .au-slist { display: flex; flex-direction: column; gap: 4px; max-height: 70vh; overflow-y: auto; }
+  .au-slist button { min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; font: inherit; font-size: 14px; text-align: left; }
+  .au-slist button.on { border-color: var(--main); background: var(--main-soft); font-weight: 600; }
+  .au-slist button .dot { width: 10px; height: 10px; border-radius: 50%; background: #CBCEDB; flex: none; }
+  .au-slist button .dot.ok { background: var(--main); }
+  .au-ev { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .au-phr { display: flex; flex-wrap: wrap; gap: 6px; }
+  .au-phr button { min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1px dashed var(--main-line); background: #fff; color: var(--main-dark); cursor: pointer; font: inherit; font-size: 13px; text-align: left; max-width: 100%; }
+  .au-phr button:hover { background: var(--main-soft); }
+  .au-mat { min-width: 520px; }
+  .au-mat td, .au-mat th { text-align: center; }
+  .au-mat td:first-child, .au-mat th:first-child { text-align: left; }
+  .au-mat tfoot td { font-weight: 700; background: var(--bg); }
+  .au-low { color: var(--warn); font-weight: 600; }
+  @media (max-width: 760px) {
+    .au-split { grid-template-columns: 1fr; }
+    .au-slist { flex-direction: row; overflow-x: auto; max-height: none; }
+    .au-slist button { flex: none; }
+    .au-stu { grid-template-columns: 1fr; }
+    .au-area .au-3 { grid-template-columns: 1fr; }
+    .au-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .au-seg { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+    .au-seg button { flex: none; }
+    .au-stats .stat b { font-size: 18px; }
+  }
+  /* 인쇄 (A4) */
+  .au-doc { font-family: 'IBM Plex Sans KR', 'Malgun Gothic', sans-serif; color: #000; max-width: 190mm; margin: 0 auto; font-size: 10.5pt; line-height: 1.5; }
+  .au-doc h1 { text-align: center; font-size: 17pt; margin: 0 0 4mm; }
+  .au-doc h2 { font-size: 12pt; margin: 6mm 0 2mm; border-left: 4px solid #3A43A6; padding-left: 6px; }
+  .au-doc .sub { text-align: center; color: #444; margin: 0 0 6mm; }
+  .au-doc table { width: 100%; border-collapse: collapse; margin: 2mm 0; page-break-inside: auto; }
+  .au-doc th, .au-doc td { border: 1px solid #555; padding: 4px 6px; vertical-align: top; text-align: left; font-size: 9.5pt; }
+  .au-doc th { background: #EEF0FA; font-weight: 600; white-space: nowrap; }
+  .au-doc tr { page-break-inside: avoid; }
+  .au-doc p { margin: 1mm 0; white-space: pre-wrap; }
+  .au-doc .sign { margin-top: 12mm; text-align: right; line-height: 2.2; }
+  .au-doc .note { font-size: 9pt; color: #555; border: 1px dashed #999; padding: 4px 8px; margin-bottom: 4mm; }
+  @media print {
+    @page { size: A4 portrait; margin: 14mm 12mm; }
+    .au-doc { max-width: none; }
+    .au-doc h2 { page-break-after: avoid; }
+  }
+</style>
 <script>
+/* 담임 도우미 - 학교자율시간(설계 마법사)과 평가 기록 화면 */
 (function (D) {
   'use strict';
+  var h = D.h, card = D.card, col = D.col, toast = D.toast, errMsg = D.errMsg, run = D.run;
+  D.ICON.compass = D.ICON.compass || '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>';
+  D.ICON.printer = D.ICON.printer || '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>';
+  D.ICON.trash = D.ICON.trash || '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>';
+  D.ICON.download = D.ICON.download || '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>';
+  D.ICON.copy = D.ICON.copy || '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>';
+  D.ICON.up = D.ICON.up || '<path d="M12 19V5M6 11l6-6 6 6"/>';
+  D.ICON.down = D.ICON.down || '<path d="M12 5v14M6 13l6 6 6-6"/>';
+  D.ICON.wand = D.ICON.wand || '<path d="M4 20L16 8M14 4v3M19 9h3M18 4l-2 2M12 2v1"/>';
+  D.ICON.alert = D.ICON.alert || '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>';
+  D.ICON.edit = D.ICON.edit || '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>';
+  var icon = D.icon;
+
+  /* ---------- 작은 도우미 ---------- */
+  function nm(n) { return D.nm(n); }
+  function pad2(n) { return ('0' + n).slice(-2); }
+  function num(v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); }
+  function field(label, input, hint) { return h('label', { class: 'au-field' }, h('span', null, label), input, hint ? h('small', null, hint) : null); }
+  function txt(v, ph, on, attrs) {
+    var a = { type: 'text', value: v || '', placeholder: ph || '', 'aria-label': (attrs && attrs.label) || ph || '', oninput: function () { on(el.value); } };
+    if (attrs && attrs.max) a.maxlength = attrs.max;
+    var el = h('input', a); return el;
+  }
+  function area(v, ph, on, rows) {
+    var el = h('textarea', { placeholder: ph || '', 'aria-label': ph || '', rows: rows || 3, oninput: function () { on(el.value); } });
+    el.value = v || ''; return el;
+  }
+  function numIn(v, on, min, max, label) {
+    var el = h('input', { type: 'number', value: String(v === undefined || v === null ? '' : v), min: min || 0, max: max || 999, inputmode: 'numeric', 'aria-label': label || '', oninput: function () { on(el.value); } });
+    return el;
+  }
+  function ib(ic, label, fn, disabled) { return h('button', { type: 'button', class: 'au-ib', title: label, 'aria-label': label, disabled: disabled ? true : null, onclick: fn }, icon(ic, 18)); }
+  function btn(label, fn, cls, ic) { return h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), onclick: fn }, ic ? icon(ic, 18) : null, label); }
+  function seg(opts, cur, on) {
+    var box = h('div', { class: 'au-seg', role: 'group' });
+    opts.forEach(function (o) {
+      box.appendChild(h('button', { type: 'button', class: String(o[0]) === String(cur) ? 'on' : '', 'aria-pressed': String(o[0]) === String(cur) ? 'true' : 'false', onclick: function () { on(o[0]); } }, o[1]));
+    });
+    return box;
+  }
+  function csvCell(v) { v = v === null || v === undefined ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function downloadCsv(rows, name) {
+    var text = rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    try {
+      var blob = new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' });
+      var a = h('a', { href: URL.createObjectURL(blob), download: name.replace(/[\\\/:*?"<>|]/g, ''), style: 'display:none' });
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} a.remove(); }, 1000);
+    } catch (e) { toast('내려받기를 할 수 없어요'); }
+  }
+  /** NEIS 바이트: 한글 등 3바이트, 영문·숫자·띄어쓰기·줄바꿈 1바이트 */
+  function neisBytes(s) { var n = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) n += s.charCodeAt(i) > 127 ? 3 : 1; return n; }
+  function bytesLine(s, ref) {
+    ref = ref || 1500;
+    var b = neisBytes(s), over = b > ref;
+    return h('div', { class: 'au-bytes' + (over ? ' over' : '') }, h('span', null, String(s || '').length + '자'), h('span', null, 'NEIS ' + b + '바이트'),
+      h('span', null, over ? '참고 기준(' + ref + '바이트)을 넘어요. 학교 내규를 확인해 주세요.' : '참고 ' + ref + '바이트'));
+  }
+  function copyText(s) {
+    function fallback() {
+      var t = h('textarea', { style: 'position:fixed;left:-9999px' }); t.value = s; document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); toast('복사했어요. NEIS 칸에 붙여 넣으세요.'); } catch (e) { toast('복사하지 못했어요. 글을 직접 골라 복사해 주세요.'); }
+      t.remove();
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(function () { toast('복사했어요. NEIS 칸에 붙여 넣으세요.'); }, fallback);
+      else fallback();
+    } catch (e) { fallback(); }
+  }
+  function fail(box) { return function (e) { box.innerHTML = ''; box.appendChild(D.errorBox(e)); }; }
+  function today() { return (D.S.boot && D.S.boot.today) || ''; }
+
+  /* ========================================================================
+   * 1. 학교자율시간
+   * ====================================================================== */
+  var TYPES = {
+    subject: { name: '새 과목 개설', tip: '교과(군) 안에 새 과목을 만들어요. 성취기준을 새로 개발하고 교육감 승인을 받아요 (보통 개설 전 학년도 8월 말까지 신청, 시도마다 달라요).' },
+    activity: { name: '활동 운영', tip: '교과·창체와 연계한 활동이에요. 성취기준은 개발하거나 교과 성취기준을 재구조화해요. 교육지원청 컨설팅 → 학교운영위원회 심의 → 학교장 결재.' },
+    imported: { name: '다른 시도 승인 과목 가져오기', tip: '다른 시도 교육감이 이미 승인한 과목은 따로 승인 없이 편성할 수 있어요. 승인한 시도·학교와 과목 자료를 적어 두세요.' }
+  };
+  var STATUS = { plan: '계획 중', approval: '승인 필요', running: '운영 중', done: '완료' };
+  var NO_CUT = ['체육', '음악', '미술'];
+  var STEP_NAMES = ['유형', '기본 정보', '목적·필요성', '내용 체계', '성취기준', '차시 계획', '평가 계획', '시수 확보', '운영 배치', '점검·출력'];
+  var METHODS = ['관찰', '서술', '구술', '실기', '산출물', '포트폴리오', '자기평가', '동료평가', '프로젝트'];
+  var CHECKS = [
+    ['k1', '학생·학부모·교원의 요구를 조사했어요 (설문, 협의 등)'],
+    ['k2', '학년(군) 협의회에서 함께 검토했어요'],
+    ['k3', '줄인 교과의 성취기준을 모두 배울 수 있는지 확인했어요'],
+    ['k4', '체육·예술(음악/미술) 교과(군)는 줄이지 않았어요'],
+    ['k5', '교육지원청 컨설팅을 받았어요 (활동)'],
+    ['k6', '학교운영위원회 심의를 거쳤어요'],
+    ['k7', '과목: 교육감 승인을 받았거나, 다른 시도 승인 과목이에요'],
+    ['k8', '평가 계획을 학업성적관리위원회에서 검토했어요'],
+    ['k9', '자료·교재의 저작권과 출처를 확인했어요'],
+    ['k10', '학교 교육과정 운영 계획서와 나이스 편제에 반영했어요']
+  ];
+  var RULES = [
+    '3~6학년 중 한 학기 이상 편성해요. 학교장이 학년·학기를 정해요.',
+    '연간 34주 기준으로 학기마다 1주 수업 시간 이상을 교과·창체에서 확보해요 (3·4학년 약 29시간, 5·6학년 32시간).',
+    '관련 교과(군)·창체 기준 시수의 20% 범위에서 줄여요. 체육·예술(음악/미술)은 기준보다 줄일 수 없어요.',
+    '학기 단위로 운영해요. 한 과목을 두 학기에 나누어 쪼개 운영하지 않아요.',
+    '과목은 교육감 승인(새 성취기준 개발), 활동은 학교운영위원회 심의. 다른 시도 승인 과목은 승인 없이 편성해요.',
+    '성취기준 코드: 학년 + 교과 첫 글자 + 약칭 + 영역 번호 - 번호 (예: [4사생태01-01]). 두 범주(지식·이해, 과정·기능, 가치·태도) 이상을 묶어 쓰면 좋아요.',
+    '평가 결과는 학기말 종합의견(교과학습발달상황)에 적어요. 평가 방식은 시도 학업성적관리 지침을 따라요.'
+  ];
+
+  D.tv.autonomy = function () {
+    var box = h('div', { class: 'au' });
+    auHome(box);
+    return box;
+  };
+
+  function auHome(box) {
+    box.innerHTML = ''; box.appendChild(D.loading());
+    run('getAutonomy').then(function (r) { box.innerHTML = ''; D.add(box, drawHome(box, r)); }).catch(fail(box));
+  }
+
+  function rulesCard(open) {
+    return h('details', { class: 'card', open: open ? true : null },
+      h('summary', null, '학교자율시간 규칙 한눈에 보기 (2022 개정 교육과정)'),
+      h('ul', { style: 'margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:14px' }, RULES.map(function (r) { return h('li', null, r); })),
+      h('p', { class: 'muted' }, '시도마다 최소 차시·신청 기한·서식이 달라요. 꼭 우리 교육청의 그해 "초등학교 교육과정 편성·운영 지침"과 공문을 확인해 주세요. 최소 시수는 설정 → 기능별 설정에서 바꿀 수 있어요.'),
+      h('p', { class: 'muted', style: 'font-size:12px' }, '참고: 경기도교육청 학교자율시간 안내 자료(2024), 경북매일 2025.9.10 기사(경북 3·4학년 29차시·5·6학년 32차시).'));
+  }
+
+  function drawHome(box, r) {
+    var min = r.settings.min[r.grade];
+    var g34 = r.grade >= 3;
+    function termStat(t) {
+      var v = r.termTotals[t], short = v > 0 && min && v < min;
+      return h('div', { class: 'stat' + (short ? ' warn' : '') }, h('small', null, t + '학기 학교자율시간'), h('b', null, v + '시간'),
+        h('small', null, v ? (min ? (short ? '기준 ' + min + '시간보다 ' + (min - v) + '시간 적어요' : '기준 ' + min + '시간 이상') : '') : '운영 안 함'));
+    }
+    var head = card('학교자율시간', null,
+      h('p', { class: 'muted' }, r.grade + '학년 · 학교와 지역 여건, 학생 관심에 맞춰 새 과목이나 활동을 만들어 운영하는 시간이에요. 설계 마법사가 유형 → 목적 → 내용 체계 → 성취기준 → 차시 → 평가 → 시수 확보 → 시간표 배치 → 계획서 출력까지 차례로 도와줘요.'),
+      !g34 ? h('div', { class: 'warn' }, '학교자율시간은 3~6학년에서 운영해요. 다른 학년 계획을 미리 만들어 볼 수는 있어요.') : null,
+      h('div', { class: 'au-stats' }, termStat(1), termStat(2),
+        h('div', { class: 'stat' }, h('small', null, '최소 시수 기준 (학기마다)'), h('b', null, (min || '-') + '시간'), h('small', null, presetName(r.settings)))),
+      h('div', { class: 'au-actions' },
+        btn('새로 설계하기', function () { openWizard(box, null, r); }, '', 'plus'),
+        btn('예시 불러오기: 우리 고장 생태 탐구', function (e) {
+          var b = e.currentTarget; D.busy(b, true);
+          run('loadAutonomySample').then(function (c) { toast('예시를 불러왔어요. 우리 반에 맞게 고쳐 쓰세요.'); openWizard(box, c.course.id, r, c, 2); })
+            .catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+        }, 'ghost', 'compass')));
+    var list;
+    if (!r.courses.length) {
+      list = h('div', { class: 'au-empty' },
+        h('h2', null, '아직 만든 과목·활동이 없어요'),
+        h('p', { class: 'muted' }, '처음이라면 "예시 불러오기"로 완성된 예시(4학년 2학기 29차시 활동)를 열어 보고, 이름과 내용을 바꿔 쓰면 가장 빨라요.'),
+        h('ol', { class: 'au-flow' }, STEP_NAMES.map(function (s, i) { return h('li', null, h('b', null, s), stepTip(i + 1)); })));
+    } else {
+      list = h('div', { class: 'au-courses' }, r.courses.map(function (c) { return courseCard(box, r, c); }));
+    }
+    return [head, list, rulesCard(!r.courses.length)];
+  }
+  function presetName(st) { var p = (st.presets || []).filter(function (x) { return x.id === st.preset; })[0]; return p ? p.name : ''; }
+  function stepTip(n) {
+    return ['과목 개설, 활동 운영, 다른 시도 과목 가져오기 중에서 골라요', '이름·학년·학기·시수·운영 방식', '학생·지역·학교 실태와 목표', '핵심 아이디어와 지식·이해 / 과정·기능 / 가치·태도',
+      '코드가 저절로 붙어요', '차시마다 주제·활동·성취기준·평가', '평가 요소와 기준(상/중/하), NEIS 예시 문장', '어느 교과·창체에서 몇 시간 줄일지 (20% 점검)',
+      '연간시간표에 미리 보고 넣기', '규칙 점검, 계획서·신청서 인쇄, 표 내려받기'][n - 1];
+  }
+
+  function courseCard(box, r, c) {
+    var total = c.hours1 + c.hours2;
+    var terms = [c.hours1 ? '1학기 ' + c.hours1 : '', c.hours2 ? '2학기 ' + c.hours2 : ''].filter(String).join(' · ') || '시수 없음';
+    var statusSel = h('select', { 'aria-label': c.name + ' 상태', onchange: function () {
+      run('setAutonomyStatus', c.id, statusSel.value).then(function () { toast('상태를 "' + STATUS[statusSel.value] + '"(으)로 바꿨어요'); auHome(box); }).catch(function (e) { toast(errMsg(e)); });
+    } }, Object.keys(STATUS).map(function (k) { return h('option', { value: k }, STATUS[k]); }));
+    statusSel.value = c.status;
+    function cell(label, v, bad) { return h('div', { class: bad ? 'warn-cell' : '' }, h('b', null, v), label); }
+    return h('article', { class: 'au-course' },
+      h('div', { class: 'au-row', style: 'justify-content:space-between' }, h('span', { class: 'au-pill ' + c.status }, STATUS[c.status]), h('span', { class: 'au-pill au-type' }, TYPES[c.type].name)),
+      h('h3', null, c.name),
+      h('p', { class: 'muted', style: 'font-size:13px' }, c.grade + '학년 · ' + terms + '시간 · ' + (c.mode === 'intensive' ? '집중 주간' : '매주 ' + c.weekly + '시간') + (c.related ? ' · ' + c.related + ' 연계' : '')),
+      c.purposeGoal ? h('p', { class: 'goal' }, c.purposeGoal) : null,
+      h('div', { class: 'au-meta' },
+        cell('차시', c.lessons + '/' + total, c.lessons !== total),
+        cell('확보', c.secured + '/' + total, c.secured !== total),
+        cell('성취기준', String(c.standards), !c.standards),
+        cell('배치', r.canPlace ? c.placed + '/' + total : '-', r.canPlace && c.placed !== total)),
+      h('div', { class: 'au-actions' },
+        btn('설계 이어 하기', function () { openWizard(box, c.id, r); }, 'mini', 'edit'),
+        btn('점검·출력', function () { openWizard(box, c.id, r, null, 10); }, 'ghost mini', 'printer'),
+        statusSel,
+        ib('trash', c.name + ' 지우기', function (e) {
+          if (!confirm('"' + c.name + '"을(를) 지울까요?\n차시 계획과 시수 확보도 함께 지워져요.' + (c.placed ? '\n연간시간표에 넣은 칸은 원래 과목으로 되돌려요.' : ''))) return;
+          var b = e.currentTarget; D.busy(b, true);
+          run('deleteAutonomyCourse', c.id).then(function () { toast('지웠어요'); auHome(box); }).catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+        })));
+  }
+
+  /* ---------- 설계 마법사 ---------- */
+  function blankCourse(info) {
+    var min = info.settings.min[info.grade] || 29;
+    return { id: '', type: 'activity', name: '', grade: info.grade >= 3 ? info.grade : 4, hours1: 0, hours2: min, mode: 'weekly', weekly: 2, related: '', abbr: '',
+      purpose: {}, contents: { ideas: [''], areas: [{ name: '', knowledge: '', skills: '', values: '' }] }, standards: [], evalPlan: [], approval: {}, checklist: {}, note: '', status: '' };
+  }
+
+  function openWizard(box, id, info, loaded, step) {
+    var W = { info: info, step: step || 1, dirty: {}, c: null, lessons: [], sources: [], check: [], base: info.base, subjects: info.subjects, settings: info.settings, canPlace: info.canPlace, others: {} };
+    function load(res) {
+      var c = res.course;
+      c.contents = c.contents || { ideas: [], areas: [] };
+      if (!c.contents.ideas || !c.contents.ideas.length) c.contents.ideas = [''];
+      if (!c.contents.areas || !c.contents.areas.length) c.contents.areas = [{ name: '', knowledge: '', skills: '', values: '' }];
+      W.c = c;
+      W.lessons = res.lessons.map(function (l) { return { topic: l.topic, activity: l.activity, standards: l.standards, evaluate: l.evaluate, date: l.date, period: l.period }; });
+      W.sources = res.sources.map(function (s) { return { subject: s.subject, term: s.term, hours: s.hours, note: s.note }; });
+      W.check = res.check || []; W.base = res.base; W.subjects = res.subjects; W.settings = res.settings; W.canPlace = res.canPlace; W.others = res.sourcesAll || {};
+      W.dirty = {};
+    }
+    W.load = load;
+    W.box = box;
+    W.back = function () { auHome(box); };
+    if (loaded) { load(loaded); drawWizard(W); return; }
+    if (!id) { W.c = blankCourse(info); drawWizard(W); return; }
+    box.innerHTML = ''; box.appendChild(D.loading());
+    run('getAutonomyCourse', id).then(function (res) { load(res); drawWizard(W); }).catch(fail(box));
+  }
+
+  function mark(W, what) { W.dirty[what] = true; }
+
+  /** 지금 단계에서 바꾼 것을 저장해요 */
+  function saveNow(W) {
+    var p = Promise.resolve(null);
+    if (W.dirty.course) {
+      if (!W.c.name) return Promise.reject(new Error('2단계에서 과목·활동 이름을 먼저 써 주세요.'));
+      p = run('saveAutonomyCourse', W.c).then(function (res) {
+        var keepL = W.dirty.lessons ? W.lessons : null, keepS = W.dirty.sources ? W.sources : null;
+        W.load(res);
+        if (keepL) { W.lessons = keepL; W.dirty.lessons = true; }
+        if (keepS) { W.sources = keepS; W.dirty.sources = true; }
+        return res;
+      });
+    }
+    return p.then(function () {
+      if (W.dirty.lessons && W.c.id) return run('saveAutonomyLessons', W.c.id, W.lessons).then(function (res) { var keepS = W.dirty.sources ? W.sources : null; W.load(res); if (keepS) { W.sources = keepS; W.dirty.sources = true; } });
+    }).then(function () {
+      if (W.dirty.sources && W.c.id) return run('saveAutonomySources', W.c.id, W.sources).then(function (res) { W.load(res); });
+    });
+  }
+
+  function goStep(W, n, btnEl) {
+    if (n > 2 && !W.c.id && !W.c.name) { toast('먼저 2단계에서 이름을 써 주세요.'); n = 2; }
+    var need = W.dirty.course || W.dirty.lessons || W.dirty.sources || (!W.c.id && n > 2);
+    if (!W.c.id && n > 2) W.dirty.course = true;
+    if (!need) { W.step = n; drawWizard(W); return; }
+    if (btnEl) D.busy(btnEl, true);
+    saveNow(W).then(function () { W.step = n; toast('저장했어요'); drawWizard(W); })
+      .catch(function (e) { if (btnEl) D.busy(btnEl, false); toast(errMsg(e)); });
+  }
+
+  function drawWizard(W) {
+    var box = W.box;
+    box.innerHTML = '';
+    var c = W.c;
+    var steps = h('nav', { class: 'au-steps', 'aria-label': '설계 단계' }, STEP_NAMES.map(function (s, i) {
+      var n = i + 1;
+      return h('button', { type: 'button', class: 'au-step' + (n === W.step ? ' on' : '') + (n < W.step ? ' done' : ''), 'aria-current': n === W.step ? 'step' : null,
+        disabled: (!c.id && n > 2) ? true : null, onclick: function (e) { goStep(W, n, e.currentTarget); } }, h('i', null, String(n)), s);
+    }));
+    var top = h('div', { class: 'au-head' },
+      h('div', null, h('h2', null, c.name || '새 과목·활동 설계'), h('p', { class: 'muted' }, W.step + '/10 단계 · ' + STEP_NAMES[W.step - 1] + ' — ' + stepTip(W.step))),
+      h('div', { class: 'au-actions' },
+        btn('목록으로', function (e) {
+          if (W.dirty.course || W.dirty.lessons || W.dirty.sources) {
+            if (!W.c.name) { W.back(); return; }
+            D.busy(e.currentTarget, true);
+            saveNow(W).then(function () { toast('저장했어요'); W.back(); }).catch(function (er) { D.busy(e.currentTarget, false); toast(errMsg(er)); });
+          } else W.back();
+        }, 'ghost mini', 'chevL')));
+    var body;
+    try { body = STEP_FN[W.step](W); } catch (e) { body = D.errorBox(e); }
+    var prev = W.step > 1 ? btn('이전', function (e) { goStep(W, W.step - 1, e.currentTarget); }, 'ghost', 'chevL') : h('span');
+    var save = btn('저장', function (e) {
+      var b = e.currentTarget;
+      if (!W.c.id) W.dirty.course = true;
+      D.busy(b, true);
+      saveNow(W).then(function () { toast('저장했어요'); drawWizard(W); }).catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+    }, 'ghost');
+    var next = W.step < 10 ? btn('다음: ' + STEP_NAMES[W.step], function (e) { goStep(W, W.step + 1, e.currentTarget); }, '', 'chevR') : btn('목록으로', function () { W.back(); }, '');
+    D.add(box, [top, steps, body, h('div', { class: 'au-nav' }, prev, h('div', { class: 'au-actions' }, save, next))]);
+  }
+
+  var STEP_FN = {};
+
+  /* 1. 유형 */
+  STEP_FN[1] = function (W) {
+    var c = W.c;
+    var opts = h('div', { class: 'au-opts', role: 'radiogroup', 'aria-label': '유형' });
+    Object.keys(TYPES).forEach(function (k) {
+      opts.appendChild(h('button', { type: 'button', role: 'radio', 'aria-checked': c.type === k ? 'true' : 'false', class: 'au-opt' + (c.type === k ? ' on' : ''), onclick: function () {
+        c.type = k; mark(W, 'course'); if (!c.id) c.status = k === 'subject' ? 'approval' : 'plan'; drawWizard(W);
+      } }, h('b', null, TYPES[k].name), h('span', null, TYPES[k].tip)));
+    });
+    var extra = null;
+    if (c.type === 'imported') {
+      c.approval = c.approval || {};
+      extra = card('가져온 과목 정보', null, h('div', { class: 'au-2' },
+        field('승인한 시도·학교 (출처)', txt(c.approval.source, '예: 전북특별자치도교육청 ○○초', function (v) { c.approval.source = v; mark(W, 'course'); })),
+        field('승인 번호·날짜 (알면)', txt(c.approval.approvedNo, '예: 2025-123호', function (v) { c.approval.approvedNo = v; mark(W, 'course'); }))),
+        h('p', { class: 'muted' }, '받은 과목의 목적·성취기준·평가 계획을 다음 단계에 붙여 넣으세요. 우리 학교 여건에 맞춘 차시 계획과 시수 확보는 우리가 정해요.'));
+    }
+    return col(card('어떤 방법으로 운영할까요?', null, opts,
+      h('div', { class: 'hint' }, '잘 모르겠다면 "활동 운영"으로 시작하세요. 승인 절차가 가볍고, 교과 성취기준을 재구조화해 쓸 수 있어요.')), extra);
+  };
+
+  /* 2. 기본 정보 */
+  STEP_FN[2] = function (W) {
+    var c = W.c, min = W.settings.min[c.grade] || 0;
+    var subs = (W.subjects || []).filter(function (s) { return s !== '창체'; });
+    var grade = h('select', { 'aria-label': '학년', onchange: function () { c.grade = Number(grade.value); mark(W, 'course'); drawWizard(W); } }, [3, 4, 5, 6].map(function (g) { return h('option', { value: g }, g + '학년'); }));
+    grade.value = String(c.grade);
+    var rel = h('select', { 'aria-label': '편성 교과(군)', onchange: function () { c.related = rel.value; mark(W, 'course'); codePrev(); } }, h('option', { value: '' }, '고르기'), subs.concat(['창체']).map(function (s) { return h('option', { value: s }, s); }));
+    rel.value = c.related || '';
+    var codeBox = h('span', { class: 'au-code' });
+    function codePrev() { codeBox.textContent = '[' + c.grade + (c.related || '○').charAt(0) + (c.abbr || '약칭') + '01-01]'; }
+    codePrev();
+    var termSel = c.hours1 && c.hours2 ? 'both' : c.hours1 ? '1' : '2';
+    function setTerm(t) {
+      var h1 = c.hours1 || c.hours2 || min, h2 = c.hours2 || c.hours1 || min;
+      if (t === '1') { c.hours1 = h1; c.hours2 = 0; } else if (t === '2') { c.hours2 = h2; c.hours1 = 0; } else { c.hours1 = h1; c.hours2 = h2; }
+      mark(W, 'course'); drawWizard(W);
+    }
+    function hourInput(t) {
+      var v = c['hours' + t];
+      return field(t + '학기 시수', numIn(v, function (x) { c['hours' + t] = Math.max(0, Math.min(68, Math.round(num(x)))); mark(W, 'course'); }, 0, 68, t + '학기 시수'),
+        min ? '기준: 학기마다 ' + min + '시간 이상' : '');
+    }
+    return col(
+      card('이름과 대상', null,
+        h('div', { class: 'au-2' },
+          field('과목·활동 이름', txt(c.name, '예: 우리 고장 생태 탐구', function (v) { c.name = v; mark(W, 'course'); }, { max: 30 }), '나이스와 연간시간표에 이 이름으로 들어가요 (30자까지)'),
+          field('대상 학년', grade),
+          field('편성 교과(군)', rel, c.type === 'activity' ? '활동이 가장 많이 연계되는 교과(군). 성취기준 코드의 첫 글자가 돼요.' : '과목이 들어갈 교과(군)'),
+          field('성취기준 코드 약칭 (2~3글자)', txt(c.abbr, '예: 생태', function (v) { c.abbr = v.replace(/[\s\[\]\-0-9]/g, '').slice(0, 6); mark(W, 'course'); codePrev(); }, { max: 6 }), null)),
+        h('div', { class: 'au-row' }, h('span', { class: 'muted' }, '성취기준 코드 모양:'), codeBox)),
+      card('학기와 시수', null,
+        h('div', { class: 'au-row' }, seg([['1', '1학기'], ['2', '2학기'], ['both', '두 학기 모두 (학기마다 따로)']], termSel, setTerm)),
+        h('div', { class: 'au-2' }, c.hours1 ? hourInput(1) : null, c.hours2 ? hourInput(2) : null),
+        h('div', { class: 'au-row' }, h('span', { class: 'muted' }, '운영 방식'),
+          seg([['weekly', '매주 n시간'], ['intensive', '집중 주간']], c.mode, function (v) { c.mode = v; mark(W, 'course'); drawWizard(W); }),
+          c.mode === 'weekly' ? field('매주', numIn(c.weekly, function (x) { c.weekly = Math.max(1, Math.min(10, Math.round(num(x, 2)))); mark(W, 'course'); }, 1, 10, '매주 시간 수')) : null),
+        h('p', { class: 'muted' }, c.mode === 'weekly' ? '매주 ' + c.weekly + '시간이면 ' + (c.hours1 + c.hours2 || 0) + '시간에 약 ' + Math.ceil(Math.max(c.hours1, c.hours2) / (c.weekly || 1)) + '주가 걸려요 (한 학기는 보통 17~18주).' : '집중 주간: 정한 기간에 몰아서 운영해요 (예: 생태 탐구 주간 5일 × 6시간).'),
+        min ? h('div', { class: 'hint' }, '설정한 기준: 학기마다 ' + min + '시간 이상 (' + presetName(W.settings) + '). 우리 교육청 지침과 다르면 설정 → 기능별 설정에서 바꿔 주세요.') : null));
+  };
+
+  /* 3. 목적·필요성 */
+  STEP_FN[3] = function (W) {
+    var p = W.c.purpose = W.c.purpose || {};
+    function f(k, label, ph) { return field(label, area(p[k], ph, function (v) { p[k] = v; mark(W, 'course'); }, 4)); }
+    return card('왜 이 과목·활동이 필요한가요?', null,
+      h('p', { class: 'muted' }, '계획서의 "개설 목적·필요성"이 돼요. 짧아도 괜찮아요. 근거(설문 결과, 지역 자원)를 한 줄씩 넣으면 승인·심의 때 좋아요.'),
+      f('student', '학생 실태와 요구', '예: 사전 설문에서 "우리 동네 생물을 3가지 이상 말할 수 있다" 30%'),
+      f('local', '지역 여건과 자원', '예: 학교 가까이 하천과 마을 숲, 생태 해설사 협력 가능'),
+      f('school', '학교 교육 목표·중점과의 관계', '예: 학교 비전 "자연과 함께 자라는 어린이", 생태 전환 교육'),
+      f('goal', '과목·활동 목표 (한두 문장)', '예: 우리 고장의 생태 환경을 탐구하여 생물과 사람이 함께 살아가는 방법을 찾고 실천한다.'));
+  };
+
+  /* 4. 내용 체계 */
+  STEP_FN[4] = function (W) {
+    var ct = W.c.contents;
+    var ideas = h('div', { class: 'au-grid', style: 'gap:8px' });
+    function drawIdeas() {
+      ideas.innerHTML = '';
+      ct.ideas.forEach(function (v, i) {
+        ideas.appendChild(h('div', { class: 'au-row', style: 'flex-wrap:nowrap' },
+          h('div', { style: 'flex:1' }, txt(v, '예: 우리 고장의 자연환경에는 다양한 생물이 서로 관계를 맺으며 살아간다.', function (x) { ct.ideas[i] = x; mark(W, 'course'); }, { label: '핵심 아이디어 ' + (i + 1), max: 300 })),
+          ib('trash', '핵심 아이디어 ' + (i + 1) + ' 지우기', function () { ct.ideas.splice(i, 1); if (!ct.ideas.length) ct.ideas.push(''); mark(W, 'course'); drawIdeas(); })));
+      });
+      if (ct.ideas.length < 6) ideas.appendChild(h('div', null, btn('핵심 아이디어 더하기', function () { ct.ideas.push(''); drawIdeas(); }, 'ghost mini', 'plus')));
+    }
+    drawIdeas();
+    var areas = h('div', { class: 'au-grid', style: 'gap:10px' });
+    function drawAreas() {
+      areas.innerHTML = '';
+      ct.areas.forEach(function (a, i) {
+        function f(k, label, cls, ph) { var el = area(a[k], ph, function (v) { a[k] = v; mark(W, 'course'); }, 3); return h('label', { class: 'au-field' }, h('span', { class: cls }, label), el); }
+        areas.appendChild(h('div', { class: 'au-area' },
+          h('div', { class: 'au-row', style: 'flex-wrap:nowrap' }, h('b', { style: 'flex:none' }, (i + 1) + '영역'),
+            h('div', { style: 'flex:1' }, txt(a.name, '영역 이름 (예: 생태 만나기)', function (v) { a.name = v; mark(W, 'course'); }, { max: 30 })),
+            ib('trash', (i + 1) + '영역 지우기', function () { if (!confirm((i + 1) + '영역을 지울까요?')) return; ct.areas.splice(i, 1); if (!ct.areas.length) ct.areas.push({ name: '', knowledge: '', skills: '', values: '' }); mark(W, 'course'); drawAreas(); })),
+          h('div', { class: 'au-3' },
+            f('knowledge', '지식·이해', 'au-k', '무엇을 알게 되나요? 예: 고장 하천의 생물'),
+            f('skills', '과정·기능', 'au-s', '무엇을 할 수 있게 되나요? 예: 관찰하기, 생태 지도 그리기'),
+            f('values', '가치·태도', 'au-v', '어떤 마음을 기르나요? 예: 생명 존중'))));
+      });
+      if (ct.areas.length < 6) areas.appendChild(h('div', null, btn('영역 더하기', function () { ct.areas.push({ name: '', knowledge: '', skills: '', values: '' }); drawAreas(); }, 'ghost mini', 'plus')));
+    }
+    drawAreas();
+    return col(
+      card('핵심 아이디어', null, h('p', { class: 'muted' }, '이 과목·활동을 배우고 나서 오래 남았으면 하는 큰 생각이에요. 1~3개면 충분해요.'), ideas),
+      card('영역과 내용 요소', null, h('p', { class: 'muted' }, '2022 개정 교육과정 내용 체계처럼 영역마다 지식·이해, 과정·기능, 가치·태도를 적어요. 휴대폰에서는 아래로 이어져요.'), areas));
+  };
+
+  /* 5. 성취기준 */
+  function recode(c) {
+    var cnt = {};
+    (c.standards || []).forEach(function (s) {
+      s.area = Math.max(1, Math.min(9, num(s.area, 1)));
+      cnt[s.area] = (cnt[s.area] || 0) + 1;
+      if (s.auto !== false) s.code = '[' + c.grade + String(c.related || '').charAt(0) + (c.abbr || '') + pad2(s.area) + '-' + pad2(cnt[s.area]) + ']';
+    });
+    return (c.standards || []).map(function (s) { return s.code; });
+  }
+  STEP_FN[5] = function (W) {
+    var c = W.c;
+    c.standards = c.standards || [];
+    var listBox = h('div', { class: 'au-grid', style: 'gap:10px' });
+    var areaNames = (c.contents.areas || []).map(function (a, i) { return (i + 1) + '. ' + (a.name || '영역 ' + (i + 1)); });
+    if (!areaNames.length) areaNames = ['1. 영역 1'];
+    function draw() {
+      recode(c);
+      listBox.innerHTML = '';
+      if (!c.standards.length) listBox.appendChild(h('p', { class: 'muted' }, '아직 성취기준이 없어요. 아래 "성취기준 더하기"를 눌러 주세요.'));
+      c.standards.forEach(function (s, i) {
+        var sel = h('select', { 'aria-label': '영역', onchange: function () { s.area = Number(sel.value); mark(W, 'course'); draw(); } }, areaNames.map(function (n, j) { return h('option', { value: j + 1 }, n); }));
+        sel.value = String(s.area || 1);
+        var codeEl = s.auto === false ? txt(s.code, '[4사생태01-01]', function (v) { s.code = v; mark(W, 'course'); }, { max: 30, label: '코드' }) : h('span', { class: 'au-code' }, s.code);
+        listBox.appendChild(h('div', { class: 'au-std' },
+          h('div', { class: 'au-row' }, codeEl, sel,
+            h('label', { class: 'au-tick', style: 'min-height:44px' }, h('input', { type: 'checkbox', checked: s.auto === false, onchange: function (e) { s.auto = !e.target.checked; mark(W, 'course'); draw(); } }), '코드 직접 쓰기'),
+            h('span', { style: 'flex:1' }),
+            ib('up', '위로', function () { if (i) { c.standards.splice(i - 1, 0, c.standards.splice(i, 1)[0]); mark(W, 'course'); draw(); } }, i === 0),
+            ib('trash', '지우기', function () { c.standards.splice(i, 1); mark(W, 'course'); draw(); })),
+          area(s.text, '예: 우리 고장의 하천과 숲을 관찰하여 사는 생물을 조사하고 생태 지도로 나타낸다.', function (v) { s.text = v; mark(W, 'course'); }, 2),
+          c.type !== 'subject' ? field('재구조화한 교과 성취기준 (있으면)', txt(s.origin, '예: [4사01-01] 우리 마을 또는 고장의 모습을 ...', function (v) { s.origin = v; mark(W, 'course'); }, { max: 300 })) : null));
+      });
+    }
+    draw();
+    return col(card('성취기준', null,
+      h('p', { class: 'muted' }, '코드는 학년 + 교과 첫 글자 + 약칭 + 영역 번호 - 번호로 저절로 붙어요. 영역을 바꾸면 번호가 다시 매겨져요.'),
+      h('div', { class: 'hint' }, c.type === 'subject' ? '과목은 성취기준을 새로 개발해요. 지식·이해, 과정·기능, 가치·태도 중 두 가지 이상을 묶어 "~하여 ~한다" 모양으로 쓰면 좋아요.' :
+        '활동은 성취기준을 새로 만들거나 교과 성취기준을 재구조화해요. 재구조화는 학습 요소를 더하거나 고치는 것만 돼요 (덜어내기·나누기·잇기는 안 돼요).'),
+      listBox,
+      h('div', null, btn('성취기준 더하기', function () { c.standards.push({ area: c.standards.length ? c.standards[c.standards.length - 1].area : 1, text: '', origin: '', auto: true }); mark(W, 'course'); draw(); }, 'ghost', 'plus'))));
+  };
+
+  /* 6. 차시 계획 */
+  STEP_FN[6] = function (W) {
+    var c = W.c, total = c.hours1 + c.hours2;
+    var codes = recode(c);
+    var wrap = h('div', { class: 'table-wrap' });
+    var info = h('div', { class: 'au-row' });
+    function draw() {
+      info.innerHTML = '';
+      var n = W.lessons.length, ev = W.lessons.filter(function (l) { return l.evaluate; }).length;
+      D.add(info, [h('span', { class: n === total ? 'tag class' : 'tag due' }, n + '차시 / 시수 ' + total + '시간'), h('span', { class: 'tag school' }, '평가 차시 ' + ev)]);
+      var tb = h('tbody');
+      W.lessons.forEach(function (l, i) {
+        if (c.hours1 && c.hours2 && i === c.hours1) tb.appendChild(h('tr', { class: 'term-sep' }, h('td', { colspan: 6 }, '여기부터 2학기')));
+        if (i === 0 && (c.hours1 || c.hours2)) tb.appendChild(h('tr', { class: 'term-sep' }, h('td', { colspan: 6 }, (c.hours1 ? '1학기' : '2학기') + (c.hours1 && c.hours2 ? ' (' + c.hours1 + '차시)' : ''))));
+        var cs = String(l.standards || '').split(/[,\s]+/).filter(String);
+        var codeBox = h('div', { class: 'au-codes' }, codes.map(function (cd) {
+          var on = cs.indexOf(cd) >= 0;
+          return h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': on ? 'true' : 'false', title: cd, onclick: function (e) {
+            var list = String(l.standards || '').split(/[,\s]+/).filter(String), k = list.indexOf(cd);
+            if (k >= 0) list.splice(k, 1); else list.push(cd);
+            l.standards = list.join(','); mark(W, 'lessons');
+            e.currentTarget.classList.toggle('on'); e.currentTarget.setAttribute('aria-pressed', k >= 0 ? 'false' : 'true');
+          } }, cd.replace(/^\[.*?(\d\d-\d\d)\]$/, '$1'));
+        }));
+        tb.appendChild(h('tr', null,
+          h('td', null, String(i + 1), l.date ? h('div', { class: 'muted', style: 'font-size:11px;font-weight:400' }, D.shortDate ? D.shortDate(l.date) : l.date, l.period ? ' ' + l.period + '교시' : '') : null),
+          h('td', null, txt(l.topic, '주제', function (v) { l.topic = v; mark(W, 'lessons'); }, { max: 200, label: (i + 1) + '차시 주제' })),
+          h('td', null, txt(l.activity, '활동', function (v) { l.activity = v; mark(W, 'lessons'); }, { max: 500, label: (i + 1) + '차시 활동' })),
+          h('td', null, codes.length ? codeBox : h('span', { class: 'muted' }, '5단계에서 성취기준을 먼저')),
+          h('td', null, h('label', { class: 'au-tick', title: '평가 차시' }, h('input', { type: 'checkbox', checked: !!l.evaluate, 'aria-label': (i + 1) + '차시 평가', onchange: function (e) { l.evaluate = e.target.checked; mark(W, 'lessons'); draw(); } }), '평가')),
+          h('td', { style: 'white-space:nowrap' },
+            ib('up', '위로', function () { move(i, -1); }, i === 0), ib('down', '아래로', function () { move(i, 1); }, i === W.lessons.length - 1),
+            ib('plus', '아래에 한 줄 넣기', function () { W.lessons.splice(i + 1, 0, { topic: '', activity: '', standards: '', evaluate: false }); mark(W, 'lessons'); draw(); }),
+            ib('trash', '지우기', function () { W.lessons.splice(i, 1); mark(W, 'lessons'); draw(); }))));
+      });
+      wrap.innerHTML = '';
+      wrap.appendChild(W.lessons.length ? h('table', { class: 'au-table au-lessons' },
+        h('thead', null, h('tr', null, ['차시', '주제', '활동', '관련 성취기준', '평가', '순서'].map(function (x) { return h('th', null, x); }))), tb)
+        : h('div', { class: 'au-empty' }, h('p', { class: 'muted' }, '차시가 없어요. "' + total + '차시 빈 줄 만들기"를 누르면 표가 생겨요. 한 줄 = 1시간이에요.')));
+    }
+    function move(i, d) { var j = i + d; if (j < 0 || j >= W.lessons.length) return; var x = W.lessons.splice(i, 1)[0]; W.lessons.splice(j, 0, x); mark(W, 'lessons'); draw(); }
+    draw();
+    var paste = area('', '엑셀이나 한글 표에서 "주제 [탭] 활동" 줄을 복사해 붙여 넣어도 돼요. 한 줄 = 한 차시', function () {}, 3);
+    return col(card('차시별 계획', h('span', { class: 'muted' }, '표가 넓으면 옆으로 밀어 보세요'),
+      info,
+      h('div', { class: 'au-actions' },
+        btn(total + '차시 빈 줄 만들기', function () {
+          if (W.lessons.length >= total) { toast('이미 ' + W.lessons.length + '차시가 있어요'); return; }
+          while (W.lessons.length < total) W.lessons.push({ topic: '', activity: '', standards: '', evaluate: false });
+          mark(W, 'lessons'); draw();
+        }, 'ghost mini', 'plus'),
+        btn('한 줄 더하기', function () { if (W.lessons.length >= 80) return toast('80차시까지 넣을 수 있어요'); W.lessons.push({ topic: '', activity: '', standards: '', evaluate: false }); mark(W, 'lessons'); draw(); }, 'ghost mini', 'plus'),
+        W.lessons.length > total ? btn('남는 줄 지우기', function () { W.lessons = W.lessons.slice(0, total); mark(W, 'lessons'); draw(); }, 'ghost mini', 'trash') : null),
+      wrap),
+      h('details', { class: 'card' }, h('summary', null, '붙여 넣어서 한꺼번에 채우기'), paste,
+        h('div', null, btn('붙여 넣은 내용으로 채우기', function () {
+          var lines = paste.value.split(/\n/).map(function (s) { return s.replace(/\r/g, ''); }).filter(function (s) { return s.trim(); });
+          if (!lines.length) return toast('붙여 넣은 내용이 없어요');
+          W.lessons = lines.slice(0, 80).map(function (s) { var p = s.split('\t'); return { topic: (p[0] || '').trim(), activity: (p[1] || '').trim(), standards: (p[2] || '').trim(), evaluate: /평가|o|O|○/.test(p[3] || '') }; });
+          mark(W, 'lessons'); paste.value = ''; draw(); toast(W.lessons.length + '차시를 채웠어요');
+        }, 'ghost mini'))));
+  };
+
+  /* 7. 평가 계획 */
+  function neisFrom(e) {
+    var base = String(e.high || '').replace(/\s+$/, '');
+    if (!base) return '';
+    base = base.replace(/(한다|함|하였다|했다)\.?$/, '함').replace(/(있다|있음)\.?$/, '있음').replace(/다\.?$/, '음');
+    if (!/[.]$/.test(base)) base += '.';
+    return (e.element ? e.element + ' 활동에서 ' : '') + base;
+  }
+  STEP_FN[7] = function (W) {
+    var c = W.c;
+    c.evalPlan = c.evalPlan || [];
+    var codes = recode(c);
+    var listBox = h('div', { class: 'au-grid', style: 'gap:12px' });
+    function draw() {
+      listBox.innerHTML = '';
+      if (!c.evalPlan.length) listBox.appendChild(h('p', { class: 'muted' }, '평가 계획이 없어요. 성취기준마다 하나씩 만들면 좋아요.'));
+      c.evalPlan.forEach(function (e, i) {
+        var std = h('select', { 'aria-label': '관련 성취기준', onchange: function () { e.standard = std.value; mark(W, 'course'); } }, h('option', { value: '' }, '성취기준 고르기'), codes.map(function (cd) { return h('option', { value: cd }, cd); }));
+        std.value = e.standard || '';
+        var methods = String(e.method || '').split(/[,·\s]+/).filter(String);
+        var mChips = h('div', { class: 'chips' }, METHODS.map(function (m) {
+          var on = methods.indexOf(m) >= 0;
+          return h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: function () {
+            var k = methods.indexOf(m); if (k >= 0) methods.splice(k, 1); else methods.push(m);
+            e.method = methods.join(', '); mark(W, 'course'); draw();
+          } }, m);
+        }));
+        var neisTa = area(e.neis, 'NEIS 학기말 종합의견 예시 문장 (잘함 수준)', function (v) { e.neis = v; mark(W, 'course'); bl.innerHTML = ''; bl.appendChild(bytesLine(v)); }, 2);
+        var bl = h('div', null, bytesLine(e.neis));
+        listBox.appendChild(h('div', { class: 'au-std' },
+          h('div', { class: 'au-row' }, h('b', null, '평가 ' + (i + 1)), h('span', { style: 'flex:1' }), ib('trash', '평가 ' + (i + 1) + ' 지우기', function () { c.evalPlan.splice(i, 1); mark(W, 'course'); draw(); })),
+          h('div', { class: 'au-2' },
+            field('평가 요소', txt(e.element, '예: 생태 지도 만들기', function (v) { e.element = v; mark(W, 'course'); }, { max: 200 })),
+            field('관련 성취기준', std),
+            field('평가 시기', txt(e.timing, '예: 9월 3주', function (v) { e.timing = v; mark(W, 'course'); }, { max: 40 }))),
+          field('평가 방법 (여러 개 고르기)', mChips),
+          h('div', { class: 'au-2' },
+            field('잘함 (상)', area(e.high, '예: 여러 장소의 생물을 정확히 조사하여 특징이 잘 드러나게 생태 지도로 나타냄', function (v) { e.high = v; mark(W, 'course'); }, 2)),
+            field('보통 (중)', area(e.mid, '예: 생물을 조사하여 생태 지도로 나타냄', function (v) { e.mid = v; mark(W, 'course'); }, 2)),
+            field('노력 요함 (하)', area(e.low, '예: 도움을 받아 몇 가지 생물을 조사함', function (v) { e.low = v; mark(W, 'course'); }, 2))),
+          field('NEIS 기재 예시 문장', neisTa), bl,
+          h('div', null, btn('잘함 기준으로 예시 문장 만들기', function () { var s = neisFrom(e); if (!s) return toast('잘함 기준을 먼저 써 주세요'); e.neis = s; mark(W, 'course'); draw(); }, 'ghost mini', 'wand'))));
+      });
+    }
+    draw();
+    return col(card('평가 계획', null,
+      h('p', { class: 'muted' }, '과목은 편성한 교과(군)에 준해 평가하고, 활동은 시도 지침에 따라요. 어느 쪽이든 결과는 학기말 종합의견에 적어요. "평가 기록" 기능에서 이 계획을 그대로 가져다 학생별 결과를 입력할 수 있어요.'),
+      listBox,
+      h('div', null, btn('평가 더하기', function () { if (c.evalPlan.length >= 12) return toast('12개까지 넣을 수 있어요'); c.evalPlan.push({ element: '', standard: codes[c.evalPlan.length] || '', method: '관찰', timing: '', high: '', mid: '', low: '', neis: '' }); mark(W, 'course'); draw(); }, 'ghost', 'plus'))));
+  };
+
+  /* 8. 시수 확보 */
+  STEP_FN[8] = function (W) {
+    var c = W.c, terms = [];
+    if (c.hours1) terms.push(1);
+    if (c.hours2) terms.push(2);
+    var subs = W.subjects || [];
+    var base = (W.base && W.base.map) || {};
+    var wrap = h('div', { class: 'table-wrap' }), sum = h('div', { class: 'au-stats' });
+    function val(sub, t) { var s = W.sources.filter(function (x) { return x.subject === sub && Number(x.term) === t; })[0]; return s ? num(s.hours) : 0; }
+    function setVal(sub, t, v) {
+      v = Math.max(0, Math.min(68, Math.round(num(v))));
+      var s = W.sources.filter(function (x) { return x.subject === sub && Number(x.term) === t; })[0];
+      if (!s) { s = { subject: sub, term: t, hours: 0, note: '' }; W.sources.push(s); }
+      s.hours = v; mark(W, 'sources');
+    }
+    function noteOf(sub) { var s = W.sources.filter(function (x) { return x.subject === sub; })[0]; return s ? s.note : ''; }
+    function setNote(sub, v) { W.sources.forEach(function (x) { if (x.subject === sub) x.note = v; }); mark(W, 'sources'); }
+    function draw() {
+      sum.innerHTML = '';
+      terms.forEach(function (t) {
+        var need = c['hours' + t], got = 0;
+        subs.forEach(function (s) { got += val(s, t); });
+        sum.appendChild(h('div', { class: 'stat' + (got !== need ? ' warn' : '') }, h('small', null, t + '학기 확보'), h('b', null, got + ' / ' + need + '시간'),
+          h('small', null, got === need ? '딱 맞아요' : got < need ? (need - got) + '시간 더 줄여야 해요' : (got - need) + '시간 많아요')));
+      });
+      var tb = h('tbody');
+      subs.forEach(function (sub) {
+        var b = base[sub] || 0, other = num(W.others[sub]), mine = 0;
+        terms.forEach(function (t) { mine += val(sub, t); });
+        var cutAll = mine + other, lim = Math.floor(b * 0.2), locked = NO_CUT.indexOf(sub) >= 0;
+        var bad = !locked && cutAll > lim;
+        var status = locked ? '줄일 수 없음 (체육·예술)' : bad ? '20% 넘음 (한도 ' + lim + ')' : cutAll ? '한도 ' + lim + '시간 중 ' + cutAll : '한도 ' + lim + '시간';
+        tb.appendChild(h('tr', { class: (bad ? 'bad' : '') + (locked ? ' locked' : '') },
+          h('td', null, h('b', null, sub), sub === c.related ? h('span', { class: 'tag class', style: 'margin-left:4px' }, '편성 교과') : null),
+          h('td', { class: 'num' }, String(b)),
+          h('td', { class: 'num' }, other ? String(other) : '-'),
+          terms.map(function (t) {
+            return h('td', { style: 'width:96px' }, locked ? h('span', { class: 'muted' }, '-') :
+              numIn(val(sub, t) || '', function (v) { setVal(sub, t, v); draw2(); }, 0, 68, sub + ' ' + t + '학기 줄일 시간'));
+          }),
+          h('td', { class: 'num' }, String(b - cutAll)),
+          h('td', { style: 'font-size:13px' + (bad ? ';color:var(--warn);font-weight:600' : '') }, status),
+          h('td', null, locked || !mine ? null : txt(noteOf(sub), '까닭 (예: 겹치는 단원 통합)', function (v) { setNote(sub, v); }, { max: 200 }))));
+      });
+      wrap.innerHTML = '';
+      wrap.appendChild(h('table', { class: 'au-table', style: 'min-width:760px' },
+        h('thead', null, h('tr', null, h('th', null, '교과·창체'), h('th', null, '기준'), h('th', null, '다른 과목·활동이 줄임'),
+          terms.map(function (t) { return h('th', null, t + '학기 줄일 시간'); }), h('th', null, '줄인 뒤'), h('th', null, '20% 점검'), h('th', null, '까닭'))), tb));
+    }
+    var draw2Timer = null;
+    function draw2() { clearTimeout(draw2Timer); draw2Timer = setTimeout(function () { var a = document.activeElement, lbl = a && a.getAttribute && a.getAttribute('aria-label'); draw(); if (lbl) { var el = wrap.querySelector('[aria-label="' + lbl + '"]'); if (el) { el.focus(); try { var v = el.value; el.value = ''; el.value = v; } catch (e) {} } } }, 500); }
+    function auto() {
+      terms.forEach(function (t) {
+        var need = c['hours' + t];
+        subs.forEach(function (s) { setVal(s, t, 0); });
+        var order = [c.related, '창체'].concat(subs.slice().sort(function (a, b) { return (base[b] || 0) - (base[a] || 0); }))
+          .filter(function (s, i, arr) { return s && subs.indexOf(s) >= 0 && NO_CUT.indexOf(s) < 0 && s !== '도덕' && arr.indexOf(s) === i; });
+        var left = need, guard = 0;
+        while (left > 0 && guard++ < 200) {
+          var moved = false;
+          for (var i = 0; i < order.length && left > 0; i++) {
+            var s = order[i], lim = Math.floor((base[s] || 0) * 0.2) - num(W.others[s]);
+            var used = 0; terms.forEach(function (tt) { used += val(s, tt); });
+            if (used >= lim) continue;
+            var step = Math.min(left, Math.max(1, Math.min(4, lim - used)));
+            setVal(s, t, val(s, t) + step); left -= step; moved = true;
+          }
+          if (!moved) break;
+        }
+        if (left > 0) toast(t + '학기: 20% 한도 안에서 ' + left + '시간을 더 찾지 못했어요');
+      });
+      draw();
+    }
+    draw();
+    return col(card('어느 교과·창체에서 시간을 가져올까요?', null,
+      h('p', { class: 'muted' }, '학교자율시간은 교과·창체 수업 시간에서 확보해요. 교과(군)·창체 기준 시수의 20% 안에서 줄이고, 체육·음악·미술은 줄일 수 없어요. 줄인 교과의 성취기준을 다 배울 수 있는지 "까닭"에 적어 두세요.'),
+      h('p', { class: 'muted', style: 'font-size:12px' }, '기준 시수: ' + (W.base && W.base.source === 'course' ? '교육과정 → 시수 편제의 우리 반 값' : '2022 개정 교육과정 학년군 기준 시수 ÷ 2 (기본값)') + ' · 20% 한도는 다른 과목·활동이 줄인 시간까지 합쳐서 봐요.'),
+      sum,
+      h('div', { class: 'au-actions' }, btn('편성 교과·창체부터 저절로 나누기', auto, 'ghost mini', 'wand')),
+      wrap));
+  };
+
+  /* 9. 운영 배치 */
+  STEP_FN[9] = function (W) {
+    var c = W.c;
+    if (!W.canPlace) {
+      return card('연간시간표에 넣기', null,
+        h('div', { class: 'hint' }, '연간시간표 기능(교육과정 → 시간표)이 아직 준비되지 않았거나 꺼져 있어요. 연간시간표를 만들면 여기서 학교자율시간 차시를 줄인 교과 칸에 한 번에 넣을 수 있어요.'),
+        h('p', { class: 'muted' }, '지금은 다음 단계에서 계획서를 출력하고, 시간표에는 직접 적어 주세요. 학교자율시간 시수는 시수 편제 표에 저절로 더해져요.'));
+    }
+    var terms = []; if (c.hours1) terms.push(1); if (c.hours2) terms.push(2);
+    var st = { term: terms[0] || 2, mode: c.mode, perWeek: c.weekly || 2, from: '', to: '', days: [] };
+    var out = h('div', { class: 'au-grid', style: 'gap:10px' });
+    var placed = c.placement || {};
+    function cnt(t) { return (placed['t' + t] || []).length; }
+    var fromI = h('input', { type: 'date', 'aria-label': '시작 날짜', onchange: function () { st.from = fromI.value; } });
+    var toI = h('input', { type: 'date', 'aria-label': '끝 날짜', onchange: function () { st.to = toI.value; } });
+    var form = h('div', { class: 'au-grid', style: 'gap:10px' });
+    function drawForm() {
+      form.innerHTML = '';
+      var dayChips = h('div', { class: 'chips' }, ['월', '화', '수', '목', '금'].map(function (d, i) {
+        var on = st.days.indexOf(i + 1) >= 0;
+        return h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: function () { var k = st.days.indexOf(i + 1); if (k >= 0) st.days.splice(k, 1); else st.days.push(i + 1); drawForm(); } }, d);
+      }));
+      D.add(form, [
+        h('div', { class: 'au-row' }, h('span', { class: 'muted' }, '학기'), seg(terms.map(function (t) { return [t, t + '학기 (' + c['hours' + t] + '시간, 넣음 ' + cnt(t) + ')']; }), st.term, function (v) { st.term = Number(v); drawForm(); })),
+        h('div', { class: 'au-row' }, h('span', { class: 'muted' }, '방식'), seg([['weekly', '매주 나눠서'], ['intensive', '집중 (기간에 몰아서)']], st.mode, function (v) { st.mode = v; drawForm(); }),
+          st.mode === 'weekly' ? field('한 주에', numIn(st.perWeek, function (v) { st.perWeek = Math.max(1, Math.min(10, Math.round(num(v, 2)))); }, 1, 10, '한 주에 넣을 시간')) : null),
+        h('div', { class: 'au-2' }, field('시작 날짜 (비우면 학기 처음)', fromI), field('끝 날짜 (비우면 학기 끝)', toI)),
+        field('요일 (안 고르면 모든 요일)', dayChips)]);
+    }
+    drawForm();
+    function preview(e) {
+      var b = e.currentTarget; D.busy(b, true);
+      run('previewAutonomyPlacement', c.id, st).then(function (p) {
+        D.busy(b, false);
+        out.innerHTML = '';
+        var used = Object.keys(p.used).map(function (k) { return k + ' ' + p.used[k] + '/' + p.budget[k]; }).join(', ');
+        D.add(out, [
+          h('div', { class: p.shortage ? 'warn' : 'hint' }, p.term + '학기 ' + p.from + ' ~ ' + p.to + ' · ' + p.got + '/' + p.need + '시간을 찾았어요. 바뀌는 교과: ' + (used || '없음') +
+            (p.shortage ? ' · ' + p.shortage + '시간이 모자라요. 기간을 늘리거나 한 주 시간을 늘려 보세요.' : '')),
+          h('div', { class: 'table-wrap' }, h('table', { class: 'au-table', style: 'min-width:520px' },
+            h('thead', null, h('tr', null, ['차시', '날짜', '교시', '원래 과목', '주제'].map(function (x) { return h('th', null, x); }))),
+            h('tbody', null, p.list.map(function (s) { return h('tr', null, h('td', null, String(s.seq)), h('td', null, D.dateLabel ? D.dateLabel(s.date) : s.date), h('td', null, s.period + '교시'), h('td', null, s.from), h('td', null, s.topic || '')); })))),
+          p.list.length ? h('div', { class: 'au-actions' }, btn('이대로 연간시간표에 넣기', function (ev) {
+            var bb = ev.currentTarget; D.busy(bb, true);
+            run('applyAutonomyPlacement', c.id, st).then(function (res) { W.load(res); toast(res.applied.got + '시간을 연간시간표에 넣었어요'); drawWizard(W); })
+              .catch(function (er) { D.busy(bb, false); toast(errMsg(er)); });
+          }, '', 'check')) : null]);
+      }).catch(function (er) { D.busy(b, false); out.innerHTML = ''; out.appendChild(D.errorBox(er)); });
+    }
+    var placedList = [];
+    terms.forEach(function (t) { (placed['t' + t] || []).forEach(function (s, i) { placedList.push({ t: t, i: i + 1, s: s }); }); });
+    return col(card('연간시간표에 넣기', null,
+      h('p', { class: 'muted' }, '8단계에서 줄이기로 한 교과 칸만 날짜 순서대로 학교자율시간으로 바꿔요. 먼저 미리 보고, 괜찮으면 넣어요. 되돌리면 원래 과목으로 돌아가요.'),
+      W.sources.length ? null : h('div', { class: 'warn' }, '8단계 "시수 확보"를 먼저 해 주세요.'),
+      form,
+      h('div', { class: 'au-actions' }, btn('미리 보기', preview, 'ghost', 'calendar')), out),
+      placedList.length ? card('지금 넣어 둔 칸 (' + placedList.length + '시간)', null,
+        h('div', { class: 'chips' }, placedList.slice(0, 80).map(function (x) { return h('span', { class: 'tag class' }, x.t + '학기 ' + x.i + '차시 · ' + x.s.date.slice(5).replace('-', '/') + ' ' + x.s.period + '교시 (' + x.s.from + ')'); })),
+        h('div', { class: 'au-actions' }, terms.map(function (t) {
+          return cnt(t) ? btn(t + '학기 되돌리기', function (e) {
+            if (!confirm(t + '학기에 넣은 칸을 원래 과목으로 되돌릴까요?')) return;
+            var b = e.currentTarget; D.busy(b, true);
+            run('clearAutonomyPlacement', c.id, t).then(function (res) { W.load(res); toast('원래 과목으로 되돌렸어요'); drawWizard(W); }).catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+          }, 'ghost mini') : null;
+        }))) : null);
+  };
+
+  /* 10. 점검·출력 */
+  STEP_FN[10] = function (W) {
+    var c = W.c;
+    var LV = { ok: '좋아요', warn: '확인', stop: '고쳐야 해요' };
+    var chk = W.check || [];
+    var stops = chk.filter(function (x) { return x.level === 'stop'; }).length, warns = chk.filter(function (x) { return x.level === 'warn'; }).length;
+    var ap = c.approval = c.approval || {};
+    function apf(k, label, type, ph) {
+      var el = type === 'date' ? h('input', { type: 'date', value: ap[k] || '', 'aria-label': label, onchange: function () { ap[k] = el.value; mark(W, 'course'); } })
+        : txt(ap[k], ph || '', function (v) { ap[k] = v; mark(W, 'course'); }, { max: 60, label: label });
+      return field(label, el);
+    }
+    c.checklist = c.checklist || {};
+    var ticks = h('div', null, CHECKS.map(function (k) {
+      return h('label', { class: 'au-tick' }, h('input', { type: 'checkbox', checked: !!c.checklist[k[0]], onchange: function (e) {
+        c.checklist[k[0]] = e.target.checked;
+        run('saveAutonomyChecklist', c.id, c.checklist).catch(function (er) { toast(errMsg(er)); });
+      } }), k[1]);
+    }));
+    var statusSeg = seg(Object.keys(STATUS).map(function (k) { return [k, STATUS[k]]; }), c.status, function (v) { c.status = v; mark(W, 'course'); drawWizard(W); });
+    var evalBtn = D.mod('evaluation') && (c.evalPlan || []).length ? btn('평가 계획을 "평가 기록"으로 보내기', function (e) {
+      var b = e.currentTarget; D.busy(b, true);
+      run('importAutonomyEval', c.id, c.hours2 && !c.hours1 ? 2 : 1).then(function (r) { D.busy(b, false); toast(r.imported ? r.imported + '개를 평가 기록에 넣었어요' : '이미 모두 들어가 있어요'); })
+        .catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+    }, 'ghost', 'records') : null;
+    return col(
+      card('규칙 점검', h('span', { class: 'muted' }, stops ? '고칠 것 ' + stops + ' · 확인 ' + warns : warns ? '확인할 것 ' + warns : '모두 좋아요'),
+        h('ul', { class: 'au-check' }, chk.map(function (x) { return h('li', { class: x.level }, h('b', null, LV[x.level] + ' · ' + x.area), h('span', null, x.text)); })),
+        h('p', { class: 'muted', style: 'font-size:12px' }, '앱이 계산한 점검이에요. 최종 판단은 우리 교육청 지침과 학교 협의로 해 주세요.')),
+      card('승인·심의 기록', null,
+        h('div', { class: 'au-2' },
+          apf('school', '학교 이름', 'text', '예: ○○초등학교'), apf('writer', '작성자', 'text', '예: 4학년 1반 담임'),
+          apf('consultDate', '교육지원청 컨설팅', 'date'), apf('committeeDate', '학교운영위원회 심의', 'date'),
+          c.type === 'subject' ? apf('requestDate', '승인 신청일', 'date') : null, c.type !== 'activity' ? apf('approvedDate', '승인일', 'date') : null,
+          c.type !== 'activity' ? apf('approvedNo', '승인 번호 (문서 번호)', 'text', '예: 유초등교육과-1234') : null,
+          c.type === 'imported' ? apf('source', '승인한 시도·학교', 'text') : null),
+        h('div', { class: 'au-row' }, h('span', { class: 'muted' }, '상태'), statusSeg)),
+      card('학교 자체 검토 체크리스트', null, ticks),
+      card('출력과 내려받기', null,
+        h('p', { class: 'muted' }, '인쇄 창에서 "PDF로 저장"을 고르면 파일로 남길 수 있어요. 교육청 서식이 따로 있으면 내용을 그 서식에 옮겨 적어 주세요.'),
+        h('div', { class: 'au-actions' },
+          btn('운영 계획서 인쇄', function () { saveThen(W, function () { printPlan(W, 'plan'); }); }, '', 'printer'),
+          btn(c.type === 'activity' ? '운영위원회 심의 자료 인쇄' : '과목 개설 승인 신청서 인쇄', function () { saveThen(W, function () { printPlan(W, 'apply'); }); }, 'ghost', 'printer'),
+          btn('차시 계획 표 (CSV)', function () { lessonCsv(W); }, 'ghost', 'download'),
+          evalBtn)));
+  };
+
+  function saveThen(W, fn) {
+    if (!(W.dirty.course || W.dirty.lessons || W.dirty.sources)) return fn();
+    saveNow(W).then(fn).catch(function (e) { toast(errMsg(e)); });
+  }
+
+  function lessonCsv(W) {
+    var c = W.c;
+    var rows = [['차시', '학기', '주제', '활동', '관련 성취기준', '평가', '날짜', '교시']];
+    W.lessons.forEach(function (l, i) { rows.push([i + 1, i < c.hours1 ? 1 : 2, l.topic, l.activity, l.standards, l.evaluate ? '○' : '', l.date || '', l.period || '']); });
+    rows.push([]);
+    rows.push(['성취기준 코드', '영역', '성취기준', '재구조화한 교과 성취기준']);
+    (c.standards || []).forEach(function (s) { rows.push([s.code, s.area, s.text, s.origin || '']); });
+    downloadCsv(rows, '학교자율시간-' + c.name + '.csv');
+  }
+
+  /** 계획서 / 승인 신청서 (A4) */
+  function printPlan(W, kind) {
+    var c = W.c, ap = c.approval || {}, p = c.purpose || {}, ct = c.contents || {};
+    var total = c.hours1 + c.hours2;
+    var pr = document.getElementById('print');
+    if (!pr) return toast('인쇄 칸을 찾지 못했어요');
+    pr.innerHTML = '';
+    function tr(label, v) { return h('tr', null, h('th', { style: 'width:28%' }, label), h('td', null, v || '')); }
+    function terms() { return [c.hours1 ? '1학기 ' + c.hours1 + '시간' : '', c.hours2 ? '2학기 ' + c.hours2 + '시간' : ''].filter(String).join(', '); }
+    var srcRows = W.sources.filter(function (s) { return s.hours; });
+    var contentTable = h('table', null, h('thead', null, h('tr', null, h('th', null, '영역'), h('th', null, '지식·이해'), h('th', null, '과정·기능'), h('th', null, '가치·태도'))),
+      h('tbody', null, (ct.areas || []).map(function (a, i) { return h('tr', null, h('td', null, (i + 1) + '. ' + (a.name || '')), h('td', null, a.knowledge), h('td', null, a.skills), h('td', null, a.values)); })));
+    var showOrigin = (c.standards || []).some(function (s) { return s.origin; });
+    var stdTable = h('table', null, h('thead', null, h('tr', null, h('th', null, '코드'), h('th', null, '성취기준'), showOrigin ? h('th', null, '재구조화한 교과 성취기준') : null)),
+      h('tbody', null, (c.standards || []).map(function (s) { return h('tr', null, h('td', { style: 'white-space:nowrap' }, s.code), h('td', null, s.text), showOrigin ? h('td', null, s.origin || '') : null); })));
+    var evalTable = h('table', null, h('thead', null, h('tr', null, ['평가 요소', '성취기준', '방법', '시기', '잘함', '보통', '노력 요함'].map(function (x) { return h('th', null, x); }))),
+      h('tbody', null, (c.evalPlan || []).map(function (e) { return h('tr', null, [e.element, e.standard, e.method, e.timing, e.high, e.mid, e.low].map(function (x) { return h('td', null, x || ''); })); })));
+    var srcTable = h('table', null, h('thead', null, h('tr', null, ['학기', '줄인 교과·창체', '시간', '까닭'].map(function (x) { return h('th', null, x); }))),
+      h('tbody', null, srcRows.map(function (s) { return h('tr', null, h('td', null, s.term + '학기'), h('td', null, s.subject), h('td', null, s.hours + '시간'), h('td', null, s.note || '')); })));
+    var doc = h('div', { class: 'au-doc' });
+    if (kind === 'apply' && c.type !== 'activity') {
+      D.add(doc, [
+        h('div', { class: 'note' }, '이 문서는 담임 도우미가 만든 초안이에요. 교육청이 정한 신청 서식이 있으면 그 서식에 옮겨 적어 제출해 주세요.'),
+        h('h1', null, '학교자율시간 과목 ' + (c.type === 'imported' ? '편성 보고서 (타 시도 승인 과목)' : '개설 승인 신청서')),
+        h('table', null, h('tbody', null,
+          tr('학교명', ap.school), tr('과목명', c.name), tr('편성 교과(군)', c.related), tr('대상 학년 · 학기', c.grade + '학년 · ' + terms()),
+          tr('총 시수', total + '시간 (' + (c.mode === 'intensive' ? '집중 운영' : '매주 ' + c.weekly + '시간') + ')'),
+          c.type === 'imported' ? tr('승인 시도·학교 / 승인 번호', (ap.source || '') + (ap.approvedNo ? ' / ' + ap.approvedNo : '')) : null,
+          tr('개설 목적·필요성', h('p', null, [p.student, p.local, p.school].filter(String).join('\n'))),
+          tr('과목 목표', h('p', null, p.goal || '')),
+          tr('핵심 아이디어', h('p', null, (ct.ideas || []).filter(String).map(function (x) { return '• ' + x; }).join('\n'))),
+          tr('평가 방법', (c.evalPlan || []).map(function (e) { return e.element + '(' + e.method + ')'; }).join(', ')),
+          tr('교재', '별도 교재 없음 (교사 제작 자료 활용)'))),
+        h('h2', null, '내용 체계'), contentTable, h('h2', null, '성취기준'), stdTable,
+        h('p', { style: 'margin-top:8mm' }, '위와 같이 학교자율시간 과목 ' + (c.type === 'imported' ? '편성을 보고' : '개설 승인을 신청') + '합니다.'),
+        h('div', { class: 'sign' }, (ap.requestDate || '20  .   .   .'), h('br'), (ap.school || '○○초등학교') + '장  (인)', h('br'), '○○교육감 귀하')]);
+    } else {
+      D.add(doc, [
+        h('h1', null, c.name),
+        h('p', { class: 'sub' }, '학교자율시간 ' + (c.type === 'activity' ? '활동' : '과목') + ' 운영 계획' + (ap.school ? ' · ' + ap.school : '') + (ap.writer ? ' · ' + ap.writer : '')),
+        h('h2', null, '1. 개요'),
+        h('table', null, h('tbody', null, tr('유형', TYPES[c.type].name), tr('대상 학년 · 학기', c.grade + '학년 · ' + terms()), tr('운영 방식', c.mode === 'intensive' ? '집중 운영' : '매주 ' + c.weekly + '시간'),
+          tr('편성 교과(군)', c.related), tr('승인·심의', [ap.consultDate ? '컨설팅 ' + ap.consultDate : '', ap.committeeDate ? '학교운영위원회 심의 ' + ap.committeeDate : '', ap.approvedDate ? '승인 ' + ap.approvedDate + (ap.approvedNo ? ' (' + ap.approvedNo + ')' : '') : ''].filter(String).join(' · ')))),
+        h('h2', null, '2. 목적과 필요성'),
+        h('table', null, h('tbody', null, tr('학생 실태와 요구', h('p', null, p.student)), tr('지역 여건과 자원', h('p', null, p.local)), tr('학교 교육 목표와의 관계', h('p', null, p.school)), tr('목표', h('p', null, p.goal)))),
+        h('h2', null, '3. 내용 체계'), h('p', null, (ct.ideas || []).filter(String).map(function (x) { return '핵심 아이디어: ' + x; }).join('\n')), contentTable,
+        h('h2', null, '4. 성취기준'), stdTable,
+        h('h2', null, '5. 시수 확보'), srcRows.length ? srcTable : h('p', null, '(아직 정하지 않음)'),
+        h('h2', null, '6. 차시별 계획'),
+        h('table', null, h('thead', null, h('tr', null, ['차시', '주제', '활동', '성취기준', '평가', '날짜'].map(function (x) { return h('th', null, x); }))),
+          h('tbody', null, W.lessons.map(function (l, i) { return h('tr', null, h('td', null, String(i + 1)), h('td', null, l.topic), h('td', null, l.activity), h('td', { style: 'font-size:8.5pt' }, l.standards), h('td', null, l.evaluate ? '○' : ''), h('td', { style: 'white-space:nowrap' }, l.date ? l.date.slice(5).replace('-', '/') + (l.period ? ' ' + l.period + '교시' : '') : '')); }))),
+        h('h2', null, '7. 평가 계획'), evalTable,
+        (c.evalPlan || []).some(function (e) { return e.neis; }) ? h('div', null, h('h2', null, '8. 학기말 종합의견 기재 예시'), h('table', null, h('tbody', null, (c.evalPlan || []).filter(function (e) { return e.neis; }).map(function (e) { return tr(e.element, e.neis); })))) : null]);
+    }
+    pr.appendChild(h('div', { class: 'print-bar' },
+      h('button', { type: 'button', class: 'btn', onclick: function () { try { window.print(); } catch (e) { toast('인쇄 창을 열 수 없어요. Ctrl+P 를 눌러 주세요.'); } } }, icon('printer', 18), '인쇄하기'),
+      h('button', { type: 'button', class: 'btn ghost', onclick: function () { document.body.classList.remove('print-mode'); pr.innerHTML = ''; } }, '닫기'),
+      h('span', { class: 'muted', style: 'align-self:center' }, 'A4 세로 · 인쇄 창에서 "PDF로 저장"도 돼요')));
+    pr.appendChild(doc);
+    document.body.classList.add('print-mode');
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+
+  /* ---------- 설정 카드: 교육청 최소 시수 ---------- */
+  D.settingsCards.push({ mod: 'autonomy', render: function () {
+    var box = h('div', null, D.loading());
+    var c = card('학교자율시간 최소 시수', null, h('p', { class: 'muted' }, '학기마다 확보해야 하는 학교자율시간이에요. 시도 교육청 지침마다 달라서 직접 고를 수 있어요.'), box);
+    run('getAutonomy').then(function (r) {
+      box.innerHTML = '';
+      var st = r.settings, min = {};
+      [3, 4, 5, 6].forEach(function (g) { min[g] = st.min[g]; });
+      var sel = h('select', { 'aria-label': '기준', onchange: function () { draw(); } }, st.presets.map(function (p) { return h('option', { value: p.id }, p.name); }));
+      sel.value = st.preset;
+      var nums = h('div', { class: 'au-2' });
+      var note = txt(st.note, '예: 2026 전남 초등 교육과정 편성·운영 지침 p.00', function () {}, { max: 200, label: '근거 메모' });
+      function draw() {
+        nums.innerHTML = '';
+        var custom = sel.value === 'custom';
+        [3, 4, 5, 6].forEach(function (g) {
+          var el = numIn(min[g], function (v) { min[g] = v; }, 0, 200, g + '학년 최소 시수');
+          if (!custom) el.disabled = true;
+          nums.appendChild(field(g + '학년 (학기마다)', el));
+        });
+      }
+      draw();
+      var save = btn('저장', function (e) {
+        var b = e.currentTarget; D.busy(b, true);
+        run('setAutonomySettings', sel.value, min, note.value).then(function (s) {
+          D.busy(b, false); [3, 4, 5, 6].forEach(function (g) { min[g] = s.min[g]; }); draw(); toast('최소 시수를 저장했어요');
+        }).catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+      });
+      D.add(box, [field('기준', sel), nums, field('근거 메모 (지침 이름·쪽)', note), h('div', null, save),
+        h('p', { class: 'muted', style: 'font-size:12px' }, '기본값 = 연간 기준 시수 ÷ 34 (3·4학년 986÷34 ≈ 29, 5·6학년 1088÷34 = 32). "직접 입력"을 고르면 숫자를 바꿀 수 있어요.')]);
+    }).catch(fail(box));
+    return c;
+  } });
+
+  /* ========================================================================
+   * 2. 평가 기록
+   * ====================================================================== */
+  var EV = { term: null, view: 'plans', subject: '', planId: '', cSubject: '', cKey: '' };
+  var LEVELS = [['high', '잘함'], ['mid', '보통'], ['low', '노력 요함']];
+  var LVNAME = { high: '잘함', mid: '보통', low: '노력 요함' };
+
+  D.tv.evaluation = function () {
+    var box = h('div', { class: 'au' });
+    evHome(box);
+    return box;
+  };
+
+  function evHome(box) {
+    box.innerHTML = ''; box.appendChild(D.loading());
+    run('getEvaluation', EV.term || '').then(function (r) { EV.term = r.term; EV.data = r; evDraw(box); }).catch(fail(box));
+  }
+
+  function evDraw(box) {
+    var r = EV.data;
+    box.innerHTML = '';
+    var top = card('평가 기록', h('span', { class: 'muted' }, '선생님만 봐요'),
+      h('p', { class: 'muted' }, '평가 계획을 세우고, 학생마다 잘함·보통·노력 요함을 눌러 기록해요. 모은 결과와 관찰 기록으로 학기말 의견을 쓰고 NEIS에 붙여 넣어요. 결과와 의견은 비공개 기록에만 저장돼요.'),
+      h('div', { class: 'au-row' },
+        seg([[1, '1학기'], [2, '2학기']], r.term, function (t) { EV.term = Number(t); evHome(box); }),
+        seg([['plans', '평가 계획'], ['input', '결과 입력'], ['unit', '단원평가 점수'], ['comment', '학기말 의견']], EV.view, function (v) { EV.view = v; evDraw(box); })));
+    var body;
+    try { body = EV.view === 'input' ? evInput(box) : EV.view === 'unit' ? evUnit(box) : EV.view === 'comment' ? evComment(box) : evPlans(box); } catch (e) { body = D.errorBox(e); }
+    D.add(box, [top, body]);
+  }
+
+  function subjOf(r) {
+    var have = {};
+    r.plans.forEach(function (p) { if (p.term === r.term) have[p.subject] = (have[p.subject] || 0) + 1; });
+    return have;
+  }
+
+  /* 평가 계획 */
+  function evPlans(box) {
+    var r = EV.data;
+    var have = subjOf(r);
+    var subs = r.subjects;
+    if (!EV.subject) EV.subject = Object.keys(have)[0] || '';
+    var chips = h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip' + (!EV.subject ? ' on' : ''), onclick: function () { EV.subject = ''; evDraw(box); } }, '모든 과목'),
+      subs.map(function (s) { return h('button', { type: 'button', class: 'chip' + (EV.subject === s ? ' on' : ''), onclick: function () { EV.subject = s; evDraw(box); } }, s + (have[s] ? ' ' + have[s] : '')); }));
+    var plans = r.plans.filter(function (p) { return p.term === r.term && (!EV.subject || p.subject === EV.subject); });
+    var list = plans.length ? plans.map(function (p) {
+      var done = p.stats.high + p.stats.mid + p.stats.low, tot = r.studentCount || 1;
+      return h('div', { class: 'au-ev' },
+        h('div', { class: 'au-row' }, h('span', { class: 'tag ' + (p.kind === 'unit' ? 'school' : 'class') }, p.kind === 'unit' ? '단원평가' : '수행평가'), h('b', null, p.subject), p.autonomyId ? h('span', { class: 'tag due' }, '학교자율시간') : null,
+          h('span', { class: 'muted' }, [p.unit, p.timing].filter(String).join(' · '))),
+        h('div', { style: 'font-weight:600' }, p.element || p.unit),
+        p.standard ? h('div', { class: 'muted', style: 'font-size:13px' }, p.standard) : null,
+        h('div', { class: 'muted', style: 'font-size:13px' }, '방법: ' + (p.method || '-')),
+        h('div', { class: 'au-bar', title: '잘함 ' + p.stats.high + ', 보통 ' + p.stats.mid + ', 노력 요함 ' + p.stats.low },
+          h('i', { class: 'a', style: 'width:' + (p.stats.high / tot * 100) + '%' }), h('i', { class: 'b', style: 'width:' + (p.stats.mid / tot * 100) + '%' }), h('i', { class: 'c', style: 'width:' + (p.stats.low / tot * 100) + '%' })),
+        h('div', { class: 'au-row' }, h('span', { class: 'muted' }, '입력 ' + done + '/' + r.studentCount + (p.stats.avg !== '' ? ' · 평균 ' + p.stats.avg + '점' : '')), h('span', { style: 'flex:1' }),
+          btn('결과 입력', function () { EV.planId = p.id; EV.view = 'input'; evDraw(box); }, 'mini'),
+          ib('edit', '고치기', function () { planForm(box, p); }),
+          ib('trash', '지우기', function (e) {
+            if (!confirm('"' + (p.element || p.unit) + '" 평가 계획과 입력한 결과를 모두 지울까요?')) return;
+            var b = e.currentTarget; D.busy(b, true);
+            run('deleteEvalPlan', p.id).then(function (x) { EV.data = x; toast('지웠어요'); evDraw(box); }).catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+          })));
+    }) : h('div', { class: 'au-empty' }, h('p', { class: 'muted' }, (EV.subject ? EV.subject + ' ' : '') + r.term + '학기 평가 계획이 없어요. 아래 "평가 계획 더하기"를 눌러 주세요. 예: 국어 · 2단원 · 인물의 마음을 짐작하며 이야기 읽기 · 관찰·서술'));
+    var auto = r.autonomy && r.autonomy.length ? card('학교자율시간 평가 가져오기', null,
+      h('p', { class: 'muted' }, '학교자율시간 설계 마법사 7단계에서 만든 평가 계획을 그대로 가져와요.'),
+      h('div', { class: 'au-actions' }, r.autonomy.map(function (a) {
+        return btn(a.name + ' (' + a.evals + '개)', function (e) {
+          if (!a.evals) return toast('그 과목·활동에는 평가 계획이 없어요');
+          var b = e.currentTarget; D.busy(b, true);
+          run('importAutonomyEval', a.id, r.term).then(function (x) { EV.data = x; EV.subject = a.name; toast(x.imported ? x.imported + '개를 가져왔어요' : '이미 모두 들어가 있어요'); evDraw(box); })
+            .catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+        }, 'ghost mini');
+      }))) : null;
+    return col(card(r.term + '학기 평가 계획', btn('평가 계획 더하기', function () { planForm(box, null); }, 'mini', 'plus'), chips, h('div', { class: 'au-grid', style: 'gap:10px' }, list)), auto);
+  }
+
+  function planForm(box, p) {
+    var r = EV.data;
+    var d = p ? JSON.parse(JSON.stringify(p)) : { subject: EV.subject || r.subjects[0], term: r.term, unit: '', standard: '', element: '', method: '관찰', timing: '', high: '', mid: '', low: '', kind: 'perf', maxScore: 100 };
+    var body = h('div', { class: 'au-grid', style: 'gap:12px' });
+    var panel;
+    function draw() {
+      body.innerHTML = '';
+      var subj = h('select', { 'aria-label': '과목', onchange: function () { d.subject = subj.value; } }, r.subjects.map(function (s) { return h('option', { value: s }, s); }));
+      subj.value = d.subject;
+      var methods = String(d.method || '').split(/[,·\s]+/).filter(String);
+      var mChips = h('div', { class: 'chips' }, r.methods.map(function (m) {
+        var on = methods.indexOf(m) >= 0;
+        return h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: function () { var k = methods.indexOf(m); if (k >= 0) methods.splice(k, 1); else methods.push(m); d.method = methods.join(', '); draw(); } }, m);
+      }));
+      var save = btn(p ? '고친 내용 저장' : '평가 계획 저장', function (e) {
+        var b = e.currentTarget; D.busy(b, true);
+        run('saveEvalPlan', d).then(function (x) { EV.data = x; EV.subject = d.subject; toast('저장했어요'); panel.close(); evDraw(box); }).catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+      });
+      D.add(body, [
+        h('div', { class: 'au-row' }, seg([['perf', '수행평가'], ['unit', '단원평가 (점수)']], d.kind, function (v) { d.kind = v; draw(); })),
+        h('div', { class: 'au-2' }, field('과목', subj), field('학기', seg([[1, '1학기'], [2, '2학기']], d.term, function (v) { d.term = Number(v); draw(); })),
+          field('단원·영역', txt(d.unit, '예: 2. 인물의 마음을 짐작해요', function (v) { d.unit = v; }, { max: 100 })),
+          field('평가 시기', txt(d.timing, '예: 4월 3주', function (v) { d.timing = v; }, { max: 40 })),
+          d.kind === 'unit' ? field('만점', numIn(d.maxScore, function (v) { d.maxScore = Math.max(1, Math.round(num(v, 100))); }, 1, 1000, '만점')) : null),
+        field('성취기준', area(d.standard, '예: [4국05-04] 작품을 듣거나 읽고 인물의 마음을 짐작한다.', function (v) { d.standard = v; }, 2)),
+        field('평가 요소', txt(d.element, '예: 인물의 마음을 짐작하며 이야기 읽기', function (v) { d.element = v; }, { max: 200 })),
+        field('평가 방법', mChips),
+        h('div', { class: 'au-2' },
+          field('잘함', area(d.high, '예: 인물의 말과 행동을 근거로 마음을 자세히 짐작하여 설명함', function (v) { d.high = v; }, 3)),
+          field('보통', area(d.mid, '예: 인물의 마음을 짐작하여 말함', function (v) { d.mid = v; }, 3)),
+          field('노력 요함', area(d.low, '예: 도움을 받아 인물의 마음을 짐작함', function (v) { d.low = v; }, 3))),
+        h('div', { class: 'au-actions' }, save, btn('기준 예시 채우기', function () {
+          var el = d.element || '과제';
+          if (!d.high) d.high = el + '의 내용을 정확히 이해하고 근거를 들어 자세히 표현함';
+          if (!d.mid) d.mid = el + '의 내용을 이해하고 표현함';
+          if (!d.low) d.low = '도움을 받아 ' + el + '의 내용을 부분적으로 표현함';
+          draw();
+        }, 'ghost', 'wand'))]);
+    }
+    draw();
+    panel = D.openPanel(p ? '평가 계획 고치기' : '평가 계획 더하기', body);
+  }
+
+  /* 결과 입력 */
+  function evInput(box) {
+    var r = EV.data;
+    var plans = r.plans.filter(function (p) { return p.term === r.term; });
+    if (!plans.length) return h('div', { class: 'au-empty' }, h('p', { class: 'muted' }, '먼저 평가 계획을 만들어 주세요.'), h('div', null, btn('평가 계획으로 가기', function () { EV.view = 'plans'; evDraw(box); }, 'ghost mini')));
+    if (!plans.some(function (p) { return p.id === EV.planId; })) EV.planId = plans[0].id;
+    var sel = h('select', { 'aria-label': '평가 고르기', onchange: function () { EV.planId = sel.value; load(); } }, plans.map(function (p) { return h('option', { value: p.id }, p.subject + ' · ' + (p.element || p.unit) + (p.kind === 'unit' ? ' (단원평가)' : '')); }));
+    sel.value = EV.planId;
+    var area2 = h('div', null, D.loading());
+    var state = { rows: [], dirty: false };
+    function load() {
+      area2.innerHTML = ''; area2.appendChild(D.loading());
+      run('getEvalResults', EV.planId).then(function (x) { state.res = x; state.rows = x.rows.map(function (q) { return { key: q.key, number: q.number, name: q.name, level: q.level, score: q.score, note: q.note, had: !!(q.level || q.note || (q.score !== '' && q.score !== null)) }; }); state.dirty = false; draw(); }).catch(fail(area2));
+    }
+    var statBox = h('div', { class: 'au-stats' });
+    function stats() {
+      var s = { high: 0, mid: 0, low: 0, none: 0 }, sum = 0, n = 0;
+      state.rows.forEach(function (q) { if (q.level) s[q.level]++; else s.none++; if (q.score !== '' && q.score !== null && q.score !== undefined && isFinite(Number(q.score))) { sum += Number(q.score); n++; } });
+      statBox.innerHTML = '';
+      D.add(statBox, LEVELS.map(function (l) { return h('div', { class: 'stat' }, h('small', null, l[1]), h('b', null, String(s[l[0]]))); })
+        .concat([h('div', { class: 'stat' + (s.none ? ' warn' : '') }, h('small', null, '아직'), h('b', null, String(s.none)))])
+        .concat(state.res.plan.kind === 'unit' ? [h('div', { class: 'stat' }, h('small', null, '반 평균'), h('b', null, n ? (Math.round(sum / n * 10) / 10) + '점' : '-'))] : []));
+    }
+    function draw() {
+      var p = state.res.plan;
+      area2.innerHTML = '';
+      var grid = h('div', { class: 'au-grid' });
+      state.rows.forEach(function (q) {
+        var lv = h('div', { class: 'au-lv', role: 'group', 'aria-label': q.number + '번 수준' }, LEVELS.map(function (l) {
+          var on = q.level === l[0];
+          return h('button', { type: 'button', class: l[0] + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: function (e) {
+            q.level = q.level === l[0] ? '' : l[0]; state.dirty = true;
+            [].forEach.call(e.currentTarget.parentNode.children, function (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
+            if (q.level) { e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-pressed', 'true'); }
+            stats(); dirtyNote();
+          } }, l[1]);
+        }));
+        grid.appendChild(h('div', { class: 'au-stu' },
+          h('div', { class: 'who' }, q.number + '번 ' + nm(q.name)),
+          h('div', { class: 'inputs' }, lv,
+            p.kind === 'unit' ? numIn(q.score, function (v) { q.score = v === '' ? '' : Number(v); state.dirty = true; stats(); dirtyNote(); }, 0, p.maxScore, q.number + '번 점수') : null,
+            txt(q.note, '짧은 메모 (예: 근거를 잘 듦)', function (v) { q.note = v; state.dirty = true; dirtyNote(); }, { max: 200, label: q.number + '번 메모' }))));
+      });
+      var saveBtn = btn('저장', function (e) {
+        var b = e.currentTarget; D.busy(b, true);
+        run('saveEvalResults', EV.planId, state.rows.filter(function (q) { return q.had || q.level || q.note || (q.score !== '' && q.score !== null && q.score !== undefined); }).map(function (q) { q.had = true; return { key: q.key, level: q.level, score: q.score, note: q.note }; }))
+          .then(function (x) { D.busy(b, false); state.res = x; state.dirty = false; dirtyNote(); toast('저장했어요'); EV.dirtyPlan = true; }).catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+      });
+      stats();
+      D.add(area2, [
+        h('details', { class: 'au-ev' }, h('summary', null, '평가 기준 보기'),
+          p.standard ? h('p', { class: 'muted' }, p.standard) : null,
+          LEVELS.map(function (l) { return h('div', null, h('span', { class: 'au-lvtag ' + l[0] }, l[1]), ' ', p[l[0]] || '-'); })),
+        statBox,
+        h('div', { class: 'au-actions' }, saveBtn,
+          btn('빈 칸 모두 "보통"', function () { state.rows.forEach(function (q) { if (!q.level) q.level = 'mid'; }); state.dirty = true; draw(); dirtyNote(); }, 'ghost mini'),
+          dirtyEl),
+        grid,
+        h('div', { class: 'au-nav' }, h('span'), btn('저장', function () { saveBtn.click(); }))]);
+    }
+    var dirtyEl = h('span', { class: 'muted' });
+    function dirtyNote() { dirtyEl.textContent = state.dirty ? '저장하지 않은 내용이 있어요' : ''; }
+    load();
+    return card('결과 입력', null, h('p', { class: 'muted' }, '학생 줄의 잘함·보통·노력 요함을 누르고, 다 하면 저장을 눌러요. 다시 누르면 선택이 풀려요.'), field('평가', sel), area2);
+  }
+
+  /* 단원평가 점수 표 */
+  function evUnit(box) {
+    var r = EV.data;
+    var unitPlans = r.plans.filter(function (p) { return p.term === r.term && p.kind === 'unit'; });
+    if (!unitPlans.length) return h('div', { class: 'au-empty' }, h('p', { class: 'muted' }, r.term + '학기 단원평가가 없어요. 평가 계획에서 "단원평가 (점수)"로 만들면 점수와 반 평균을 볼 수 있어요.'),
+      h('div', null, btn('단원평가 만들기', function () { EV.view = 'plans'; evDraw(box); setTimeout(function () { planForm(box, { subject: EV.subject || r.subjects[0], term: r.term, kind: 'unit', maxScore: 100, method: '지필' }); }, 0); }, 'ghost mini', 'plus')));
+    var subs = []; unitPlans.forEach(function (p) { if (subs.indexOf(p.subject) < 0) subs.push(p.subject); });
+    if (subs.indexOf(EV.uSubject) < 0) EV.uSubject = subs[0];
+    var plans = unitPlans.filter(function (p) { return p.subject === EV.uSubject; });
+    var out = h('div', null, D.loading());
+    Promise.all(plans.map(function (p) { return run('getEvalResults', p.id); })).then(function (res) {
+      out.innerHTML = '';
+      var keys = res[0] ? res[0].rows : [];
+      var colSum = plans.map(function () { return { s: 0, n: 0 }; });
+      var tb = h('tbody', null, keys.map(function (stu, i) {
+        var s = 0, n = 0;
+        var cells = res.map(function (x, j) {
+          var q = x.rows[i], v = q && q.score !== '' && q.score !== null ? Number(q.score) : null;
+          if (v !== null && isFinite(v)) { s += v; n++; colSum[j].s += v; colSum[j].n++; }
+          var low = v !== null && v < plans[j].maxScore * 0.6;
+          return h('td', { class: low ? 'au-low' : '' }, v === null ? '-' : String(v));
+        });
+        return h('tr', null, h('td', null, stu.number + '번 ' + nm(stu.name)), cells, h('td', null, n ? String(Math.round(s / n * 10) / 10) : '-'));
+      }));
+      var csvRows = [['번호', '이름'].concat(plans.map(function (p) { return p.unit || p.element; })).concat(['평균'])];
+      keys.forEach(function (stu, i) {
+        var s = 0, n = 0, row = [stu.number, nm(stu.name)];
+        res.forEach(function (x) { var q = x.rows[i], v = q && q.score !== '' ? Number(q.score) : ''; row.push(v); if (v !== '' && isFinite(v)) { s += v; n++; } });
+        row.push(n ? Math.round(s / n * 10) / 10 : ''); csvRows.push(row);
+      });
+      D.add(out, [
+        h('div', { class: 'table-wrap' }, h('table', { class: 'au-table au-mat' },
+          h('thead', null, h('tr', null, h('th', null, '학생'), plans.map(function (p) { return h('th', null, (p.unit || p.element) + (p.maxScore !== 100 ? ' (/' + p.maxScore + ')' : '')); }), h('th', null, '평균'))),
+          tb,
+          h('tfoot', null, h('tr', null, h('td', null, '반 평균'), colSum.map(function (c) { return h('td', null, c.n ? String(Math.round(c.s / c.n * 10) / 10) : '-'); }), h('td', null, ''))))),
+        h('p', { class: 'muted', style: 'font-size:12px' }, '만점의 60% 아래 점수는 주의 색으로 보여요. 점수 입력은 "결과 입력"에서 해요.'),
+        h('div', null, btn('표로 내려받기 (CSV)', function () { downloadCsv(csvRows, '단원평가-' + EV.uSubject + '-' + r.term + '학기.csv'); }, 'ghost mini', 'download'))]);
+    }).catch(fail(out));
+    return card(r.term + '학기 단원평가 점수', null,
+      h('div', { class: 'chips' }, subs.map(function (s) { return h('button', { type: 'button', class: 'chip' + (s === EV.uSubject ? ' on' : ''), onclick: function () { EV.uSubject = s; evDraw(box); } }, s); })), out);
+  }
+
+  /* 학기말 의견 도우미 */
+  var PHRASES = {
+    high: ['배운 내용을 새로운 상황에 적용하여 문제를 해결하는 힘이 뛰어남.', '자신의 생각을 근거를 들어 논리적으로 표현함.', '탐구 과정에서 스스로 질문을 만들고 끝까지 답을 찾아내는 끈기가 돋보임.', '친구들에게 배운 내용을 쉽게 설명해 주며 함께 배우는 분위기를 만듦.'],
+    mid: ['배운 내용을 이해하고 주어진 과제를 성실하게 해결함.', '수업 활동에 꾸준히 참여하며 자신의 생각을 표현하려고 노력함.', '모둠 활동에서 맡은 역할을 책임감 있게 해냄.', '기본 개념을 바르게 이해하고 있으며 점차 자신감이 커지고 있음.'],
+    low: ['기본 내용을 익히기 위해 꾸준히 노력하고 있으며 차근차근 성장하는 모습을 보임.', '선생님과 친구의 도움을 받아 과제를 끝까지 해내려는 태도가 좋음.', '관심 있는 활동에서는 적극적으로 참여하며, 반복 연습을 통해 나아질 것으로 기대됨.', '배운 내용을 생활 속에서 다시 떠올려 보는 연습을 하면 더 크게 성장할 것임.']
+  };
+  function stripCode(s) { return String(s || '').replace(/^\s*\[[^\]]*\]\s*/, '').trim(); }
+  function toNeis(s) {
+    s = String(s || '').trim().replace(/[.。]+$/, '');
+    if (!s) return '';
+    s = s.replace(/할 수 있다$/, '할 수 있음').replace(/한다$/, '함').replace(/된다$/, '됨').replace(/있다$/, '있음').replace(/이다$/, '임').replace(/다$/, '음');
+    return s + '.';
+  }
+  /** 평가 계획 + 수준 → 문장 */
+  function sentenceFor(p, lv) {
+    var crit = p[lv];
+    var topic = p.element || stripCode(p.standard) || p.unit;
+    if (crit) {
+      var c = toNeis(crit);
+      return (topic && crit.indexOf(topic) < 0 ? topic.replace(/\s*(하기|활동)$/, '$1') + ' 활동에서 ' : '') + c;
+    }
+    if (lv === 'high') return '\'' + topic + '\'에 대한 이해가 깊고 이를 잘 활용함.';
+    if (lv === 'mid') return '\'' + topic + '\'의 내용을 이해하고 과제를 성실히 해결함.';
+    return '\'' + topic + '\'의 기본 내용을 익히고 있으며 꾸준한 연습으로 성장이 기대됨.';
+  }
+  function draftFor(stu, plans) {
+    var pm = {}; plans.forEach(function (p) { pm[p.id] = p; });
+    var parts = [], lvCount = { high: 0, mid: 0, low: 0 };
+    stu.results.forEach(function (q) { if (q.level && pm[q.planId]) { parts.push(sentenceFor(pm[q.planId], q.level)); lvCount[q.level]++; } });
+    if (!parts.length) return '';
+    var main = lvCount.high >= lvCount.mid && lvCount.high >= lvCount.low ? 'high' : lvCount.mid >= lvCount.low ? 'mid' : 'low';
+    var extra = PHRASES[main][(Number(stu.number) || 0) % PHRASES[main].length];
+    return parts.join(' ') + ' ' + extra;
+  }
+
+  function evComment(box) {
+    var r = EV.data;
+    var subs = r.subjects;
+    if (!EV.cSubject) EV.cSubject = Object.keys(subjOf(r))[0] || subs[0];
+    var subjSel = h('select', { 'aria-label': '과목', onchange: function () { EV.cSubject = subjSel.value; EV.cKey = ''; load(); } }, subs.map(function (s) { return h('option', { value: s }, s + (r.commentCounts[s] ? ' (' + r.commentCounts[s] + '명 씀)' : '')); }));
+    subjSel.value = EV.cSubject;
+    var out = h('div', null, D.loading());
+    var C = null;
+    function load() {
+      out.innerHTML = ''; out.appendChild(D.loading());
+      run('getCommentHelper', EV.cSubject, r.term).then(function (x) { C = x; C.edit = {}; draw(); }).catch(fail(out));
+    }
+    function cur() { return C.students.filter(function (s) { return s.key === EV.cKey; })[0] || C.students[0]; }
+    function draw() {
+      out.innerHTML = '';
+      if (!C.students.length) { out.appendChild(h('p', { class: 'muted' }, '학생 명단이 없어요. 설정 → 학생 관리에서 명단을 먼저 넣어 주세요.')); return; }
+      var s = cur(); EV.cKey = s.key;
+      var filled = C.students.filter(function (x) { return x.text.trim(); }).length;
+      var slist = h('div', { class: 'au-slist', role: 'list' }, C.students.map(function (x) {
+        return h('button', { type: 'button', class: x.key === s.key ? 'on' : '', 'aria-current': x.key === s.key ? 'true' : null, onclick: function () { if (!confirmLeave()) return; EV.cKey = x.key; draw(); } },
+          h('span', null, x.number + '번 ' + nm(x.name)), h('span', { class: 'dot' + (x.text.trim() ? ' ok' : ''), title: x.text.trim() ? '씀' : '아직' }));
+      }));
+      var ta = area(s.text, '여기에 의견을 써요. 아래 근거와 문장 조각을 눌러 넣을 수 있어요.', function (v) { s._dirty = true; s.text = v; bl.innerHTML = ''; bl.appendChild(bytesLine(v)); }, 7);
+      var bl = h('div', null, bytesLine(s.text));
+      function insert(t) {
+        var v = ta.value.trim();
+        ta.value = v ? v + ' ' + t : t;
+        s.text = ta.value; s._dirty = true; bl.innerHTML = ''; bl.appendChild(bytesLine(s.text));
+      }
+      var pm = {}; C.plans.forEach(function (p) { pm[p.id] = p; });
+      var evid = s.results.filter(function (q) { return pm[q.planId] && (q.level || q.score !== '' || q.note); });
+      var evBox = h('div', { class: 'au-ev' }, h('b', null, '평가 결과'),
+        evid.length ? evid.map(function (q) {
+          var p = pm[q.planId];
+          return h('div', null,
+            h('div', { class: 'au-row' }, q.level ? h('span', { class: 'au-lvtag ' + q.level }, LVNAME[q.level]) : null, h('span', null, p.element || p.unit),
+              q.score !== '' && q.score !== null ? h('span', { class: 'muted' }, q.score + '/' + p.maxScore + '점') : null, q.note ? h('span', { class: 'muted' }, '· ' + q.note) : null),
+            q.level ? h('div', { class: 'au-phr' }, h('button', { type: 'button', onclick: function () { insert(sentenceFor(p, q.level)); } }, '+ ' + sentenceFor(p, q.level))) : null);
+        }) : h('p', { class: 'muted' }, C.plans.length ? '아직 이 학생의 결과가 없어요.' : '이 과목 ' + r.term + '학기 평가 계획이 없어요.'));
+      var obsBox = r.records ? h('div', { class: 'au-ev' }, h('b', null, '관찰 누가기록 (학습·생기부 후보)'),
+        s.obs.length ? h('div', { class: 'au-phr' }, s.obs.map(function (o) { return h('button', { type: 'button', title: o.date, onclick: function () { insert(toNeis(o.text)); } }, (o.match ? '★ ' : '') + D.shortDate(o.date) + ' ' + o.text); }))
+          : h('p', { class: 'muted' }, '이 학생의 학습 관찰 기록이 없어요.')) : null;
+      var lvTab = EV.cLv || 'high';
+      var phr = h('div', { class: 'au-ev' }, h('div', { class: 'au-row' }, h('b', null, '문장 조각'), seg(LEVELS, lvTab, function (v) { EV.cLv = v; draw(); })),
+        h('div', { class: 'au-phr' }, PHRASES[lvTab].map(function (t) { return h('button', { type: 'button', onclick: function () { insert(t); } }, '+ ' + t); })));
+      var idx = C.students.indexOf(s);
+      function saveCur(then) {
+        var b = saveB; D.busy(b, true);
+        return run('saveTermComment', s.key, C.subject, C.term, ta.value).then(function (x) { D.busy(b, false); s.text = x.text; s._dirty = false; toast('저장했어요'); if (then) then(); else draw(); })
+          .catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+      }
+      var saveB = btn('저장', function () { saveCur(); });
+      D.add(out, [
+        h('div', { class: 'au-row' }, h('span', { class: 'tag ' + (filled === C.students.length ? 'class' : 'due') }, filled + '/' + C.students.length + '명 씀'),
+          btn('빈 의견 초안 한꺼번에 만들기', function (e) {
+            var list = C.students.filter(function (x) { return !x.text.trim(); }).map(function (x) { return { key: x.key, text: draftFor(x, C.plans) }; }).filter(function (x) { return x.text; });
+            if (!list.length) return toast('평가 결과가 있는 빈 의견이 없어요');
+            if (!confirm(list.length + '명의 빈 의견에 평가 결과로 만든 초안을 넣을까요? 꼭 읽고 고쳐 주세요.')) return;
+            var b = e.currentTarget; D.busy(b, true);
+            run('saveTermComments', C.subject, C.term, list).then(function () { toast(list.length + '명 초안을 넣었어요'); load(); }).catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
+          }, 'ghost mini', 'wand'),
+          btn('NEIS 붙여넣기용 CSV', function () {
+            var rows = [['번호', '이름', '과목', '학기', '의견', '바이트']];
+            C.students.forEach(function (x) { rows.push([x.number, nm(x.name), C.subject, C.term, x.text, neisBytes(x.text)]); });
+            downloadCsv(rows, '학기말의견-' + C.subject + '-' + C.term + '학기.csv');
+          }, 'ghost mini', 'download')),
+        h('div', { class: 'au-split' }, slist,
+          h('div', { class: 'au-grid', style: 'gap:10px' },
+            h('h3', { style: 'margin:0' }, s.number + '번 ' + nm(s.name) + ' · ' + C.subject),
+            evBox, obsBox, phr,
+            field('학기말 의견', ta), bl,
+            h('div', { class: 'au-actions' },
+              saveB,
+              btn('초안 만들기', function () { var t = draftFor(s, C.plans); if (!t) return toast('평가 결과가 없어서 초안을 만들 수 없어요'); if (ta.value.trim() && !confirm('지금 쓴 글을 초안으로 바꿀까요?')) return; ta.value = t; s.text = t; s._dirty = true; bl.innerHTML = ''; bl.appendChild(bytesLine(t)); }, 'ghost mini', 'wand'),
+              btn('복사', function () { copyText(ta.value); }, 'ghost mini', 'copy'),
+              idx > 0 ? btn('이전 학생', function () { goTo(idx - 1); }, 'ghost mini', 'chevL') : null,
+              idx < C.students.length - 1 ? btn('저장하고 다음 학생', function () { saveCur(function () { EV.cKey = C.students[idx + 1].key; draw(); }); }, 'mini', 'chevR') : null),
+            h('p', { class: 'muted', style: 'font-size:12px' }, '초등 교과학습발달상황은 2026 기재요령상 시스템 입력 범위 안에서 따로 정한 글자 수 제한이 없다고 안내돼요. 학교 내규가 있으면 따르세요. (참고: 중·고 세부능력 및 특기사항 500자 = 1,500바이트, 한글 1자 = 3바이트)'))) ]);
+      function goTo(i) { if (!confirmLeave()) return; EV.cKey = C.students[i].key; draw(); }
+      function confirmLeave() { return !s._dirty || confirm('저장하지 않은 글이 있어요. 그냥 넘어갈까요?'); }
+    }
+    load();
+    return card(r.term + '학기 교과 학기말 의견 도우미', null,
+      h('p', { class: 'muted' }, '평가 결과와 관찰 기록을 보며 문장을 고르고 다듬어요. 인공지능을 쓰지 않고, 선생님이 만든 평가 기준과 문장 조각으로만 만들어요. 학생의 실제 모습에 맞게 꼭 고쳐 주세요.'),
+      field('과목', subjSel), out);
+  }
 })(window.DH);
 </script>

@@ -1,5 +1,1158 @@
+<style>
+  /* ---------- 교육과정: 시수 편제·학사일정·시간표·종합 점검 ---------- */
+  .cc-wrap { display: flex; flex-direction: column; gap: 16px; }
+  .cc-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .cc-bar .grow { flex: 1; }
+  .cc-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--sub); align-items: center; }
+  .cc-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 5px; vertical-align: -2px; border: 1px solid rgba(0,0,0,.08); }
+  .cc-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .cc-tbl th { text-align: center; font-weight: 600; color: var(--sub); padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; background: #FAFAFC; }
+  .cc-tbl td { padding: 6px; border-bottom: 1px solid var(--muted); text-align: center; vertical-align: middle; white-space: nowrap; }
+  .cc-tbl td.l, .cc-tbl th.l { text-align: left; }
+  .cc-tbl tr.sum td { font-weight: 700; background: #FAFAFC; border-top: 1px solid var(--line); }
+  .cc-tbl tr.mine td:first-child { box-shadow: inset 4px 0 0 var(--apricot); }
+  .cc-tbl input[type=number] { width: 72px; min-height: 40px; padding: 4px 6px; text-align: center; border-radius: 8px; border: 1px solid #CBCEDB; font: inherit; }
+  .cc-tbl input.mine { background: var(--apricot-soft); border-color: #EDC39C; }
+  .cc-diff { font-weight: 600; }
+  .cc-diff.minus { color: var(--warn); }
+  .cc-diff.plus { color: var(--main-dark); }
+  .cc-bad { background: var(--warn-soft) !important; color: var(--warn); }
+  .cc-okchip, .cc-warnchip, .cc-src { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+  .cc-okchip { background: var(--main-soft); color: var(--main-dark); }
+  .cc-warnchip { background: var(--warn-soft); color: var(--warn); }
+  .cc-src.school { background: #EEF0F6; color: #40445A; }
+  .cc-src.class { background: var(--apricot-soft); color: var(--apricot-text); }
+  .cc-src.default { background: #F1F1F4; color: var(--sub); }
+  .cc-src.autonomy { background: #E6F4EA; color: #1F6B3A; }
+  .cc-split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  @media (max-width: 1100px) { .cc-split { grid-template-columns: minmax(0, 1fr); } }
+  /* 1년 달력 */
+  .cc-year { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px; }
+  @media (max-width: 1300px) { .cc-year { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .cc-month h3 { margin: 0 0 6px; font-size: 15px; color: var(--main-dark); text-align: center; }
+  .cc-mgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .cc-dow { font-size: 12px; text-align: center; color: var(--sub); font-weight: 600; }
+  .cc-dow.sun { color: #B42318; } .cc-dow.sat { color: #9A5B00; }
+  .cc-d { position: relative; min-height: 34px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; }
+  .cc-d:hover { border-color: var(--main); }
+  .cc-d:focus-visible { outline: 3px solid var(--apricot); outline-offset: 1px; }
+  .cc-d.blank { visibility: hidden; }
+  .cc-d.k-holiday, .cc-d.k-sun { background: #E5484D; border-color: #E5484D; color: #fff; }
+  .cc-d.k-sat { background: #F8B26A; border-color: #F8B26A; color: #3A2000; }
+  .cc-d.k-vacation { background: #C9CBD6; border-color: #C9CBD6; color: #2F3241; }
+  .cc-d.k-schoolHoliday { background: #F4A98A; border-color: #EA8F6C; color: #4A1A05; }
+  .cc-d.k-noClass { background: #D9D2EE; border-color: #C3B8E4; color: #3B2A73; }
+  .cc-d.mk-start { box-shadow: inset 0 0 0 3px #C2189B; }
+  .cc-d.mk-cer { background: #7ED957; border-color: #63C23C; color: #12340A; }
+  .cc-d.mk-closing { background: #22B8CF; border-color: #1A9FB4; color: #04262C; }
+  .cc-d .ev { position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); width: 6px; height: 6px; border-radius: 50%; background: var(--main); }
+  .cc-d.k-holiday .ev, .cc-d.k-sun .ev { background: #fff; }
+  .cc-d .sl { position: absolute; top: 1px; right: 3px; font-size: 9px; font-weight: 700; color: var(--warn); }
+  .cc-d.today { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .cc-d.hid { text-decoration: line-through; }
+  /* 한 달 보기 (휴대폰) */
+  .cc-one .cc-d { min-height: 64px; flex-direction: column; justify-content: flex-start; align-items: stretch; padding: 4px; text-align: left; }
+  .cc-one .cc-d .nm { font-size: 11px; font-weight: 400; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: keep-all; }
+  .cc-one .cc-d .ev { left: auto; right: 4px; transform: none; }
+  .cc-side { display: flex; flex-direction: column; gap: 12px; }
+  .cc-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
+  .cc-kv dt { color: var(--sub); }
+  .cc-kv dd { margin: 0; font-weight: 600; }
+  .cc-big { font-size: 26px; font-weight: 700; color: var(--main-dark); }
+  .cc-scroll { max-height: 240px; overflow-y: auto; }
+  .cc-line { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--muted); font-size: 14px; }
+  .cc-line:first-child { border-top: 0; }
+  .cc-line .when { flex: none; width: 76px; color: var(--sub); font-size: 13px; }
+  .cc-line .grow { flex: 1; min-width: 0; }
+  .cc-line.hid .grow { text-decoration: line-through; color: var(--sub); }
+  .cc-linkbtn { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; min-height: 32px; }
+  .cc-linkbtn:hover { color: var(--main); text-decoration: underline; }
+  /* 작은 창 */
+  .overlay.cc-ov { justify-content: center; align-items: center; padding: 16px; }
+  .cc-dlg { width: 560px; max-width: 100%; max-height: 92vh; overflow-y: auto; background: #fff; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 20px 60px rgba(23,29,63,.3); }
+  .cc-dlg.wide { width: 860px; }
+  .cc-dlg h2 { font-size: 18px; }
+  .cc-dlg .sec { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--muted); }
+  .cc-dlg .sec h3 { margin: 0; font-size: 15px; color: var(--main-dark); }
+  .cc-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cc-pick { min-height: 44px; min-width: 64px; padding: 0 12px; border-radius: 10px; border: 2px solid transparent; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .cc-pick.on { border-color: var(--ink); }
+  .cc-pick.clear { background: #fff; border: 1px dashed #9A9DB0; color: var(--sub); font-weight: 500; }
+  .cc-maprow { display: flex; gap: 6px; align-items: center; }
+  .cc-maprow select { flex: 1; }
+  .cc-maprow input { width: 80px; }
+  .cc-radio { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  /* 시간표 */
+  .cc-tt { border-collapse: separate; border-spacing: 4px; width: 100%; table-layout: fixed; }
+  .cc-tt th { font-size: 13px; color: var(--sub); font-weight: 600; padding: 4px; }
+  .cc-tt th.p { width: 64px; text-align: center; white-space: nowrap; }
+  .cc-tt th.p small { display: block; font-weight: 400; font-size: 11px; color: #8A8EA0; }
+  .cc-cell { width: 100%; min-height: 52px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 4px 2px; position: relative; color: var(--ink); }
+  .cc-cell:hover { border-color: var(--main); }
+  .cc-cell:focus-visible { outline: 3px solid var(--apricot); outline-offset: 1px; }
+  .cc-cell b { font-size: 15px; font-weight: 600; line-height: 1.2; word-break: keep-all; }
+  .cc-cell small { font-size: 11px; color: var(--sub); line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cc-cell.empty { border-style: dashed; color: #9A9DB0; }
+  .cc-cell.off { background: repeating-linear-gradient(135deg, #F5F5F8, #F5F5F8 6px, #ECEDF2 6px, #ECEDF2 12px); }
+  .cc-cell.sp { box-shadow: inset 0 0 0 2px #5B3A8E; }
+  .cc-cell .lk { position: absolute; top: 3px; right: 4px; color: #5B3A8E; display: inline-flex; }
+  .cc-cell.k-changed { background: #F1EAC8; border-color: #D8CB8A; }
+  .cc-cell.k-event { background: #D7EEF6; border-color: #9FD0E3; }
+  .cc-cell.k-short { background: #fff; border-color: #BCC0D2; }
+  .cc-cell.k-added { background: #FDF3E7; border-color: #EDC39C; }
+  .cc-cell.k-autonomy { background: #E6F4EA; border-color: #A9D5B5; }
+  .cc-cell .memo { position: absolute; top: 3px; left: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--apricot); }
+  .cc-dayoff { border-radius: 10px; background: #EEEFF4; color: var(--sub); font-size: 13px; text-align: center; vertical-align: middle; padding: 8px 4px; word-break: keep-all; }
+  .cc-dayoff.k-holiday { background: #FBE4E2; color: #A11B12; }
+  .cc-dayoff.k-schoolHoliday { background: #FCE3D6; color: #8A3A07; }
+  .cc-dayoff.k-noClass { background: #ECE7F8; color: #3B2A73; }
+  .cc-tt th.today { color: var(--main); }
+  .cc-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .cc-issue { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--muted); }
+  .cc-issue:first-child { border-top: 0; }
+  .cc-issue .ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
+  .cc-issue.warn .ic { background: var(--warn-soft); color: var(--warn); }
+  .cc-issue.info .ic { background: var(--main-soft); color: var(--main-dark); }
+  .cc-issue.ok .ic { background: #E6F4EA; color: #1F6B3A; }
+  .cc-issue .grow { flex: 1; min-width: 0; }
+  .cc-issue b { display: block; }
+  .cc-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: #fff; }
+  .cc-seg button { min-height: 44px; padding: 0 16px; border: 0; background: transparent; font: inherit; cursor: pointer; color: var(--ink); }
+  .cc-seg button.on { background: var(--main-dark); color: #fff; font-weight: 600; }
+  .cc-admin { border-left: 4px solid #5B3A8E; }
+  .cc-admin h2::before { content: '학교 담당'; display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 999px; background: #ECE7F8; color: #3B2A73; font-size: 12px; vertical-align: 2px; }
+  .cc-dirty { padding: 8px 12px; border-radius: 8px; background: var(--apricot-soft); color: var(--apricot-text); font-size: 14px; }
+  @media (max-width: 760px) {
+    .cc-tt { border-spacing: 2px; }
+    .cc-tt th.p { width: 46px; font-size: 12px; padding: 2px; }
+    .cc-cell { min-height: 48px; }
+    .cc-cell b { font-size: 13px; }
+    .cc-dlg { padding: 16px; }
+    .cc-tbl input[type=number] { width: 58px; }
+  }
+  /* 인쇄 */
+  .cc-print h1 { font-size: 18px; margin: 0 0 8px; }
+  .cc-print table { border-collapse: collapse; width: 100%; font-size: 11px; }
+  .cc-print th, .cc-print td { border: 1px solid #888; padding: 3px 4px; text-align: center; }
+  .cc-print .wk { break-inside: avoid; margin-bottom: 8px; }
+  .cc-print .wk h2 { font-size: 12px; margin: 6px 0 2px; }
+  .cc-print .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .cc-print td.chg { background: #F1EAC8; } .cc-print td.evt { background: #D7EEF6; } .cc-print td.off { background: #eee; color: #555; }
+</style>
 <script>
+/* 담임 도우미 - 교육과정 화면: 시수 편제, 학사일정·행사, 시간표, 종합 점검 (DH 에 기능을 꽂아요) */
 (function (D) {
   'use strict';
+  var h = D.h, card = D.card, toast = D.toast, errMsg = D.errMsg, run = D.run, icon = D.icon;
+  D.ICON.printer = D.ICON.printer || '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>';
+  D.ICON.download = D.ICON.download || '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>';
+  D.ICON.wand = D.ICON.wand || '<path d="M4 20L16 8"/><path d="M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.7 1.3L21 13l-1.3.7L19 15l-.7-1.3L17 13l1.3-.7z"/>';
+  D.ICON.lock = D.ICON.lock || '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>';
+  D.ICON.alert = D.ICON.alert || '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>';
+  D.ICON.info = D.ICON.info || '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>';
+  D.ICON.copy = D.ICON.copy || '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>';
+
+  var DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  var KIND_NAME = { term1Start: '1학기 시작(개학)', entrance: '입학식', summerStart: '여름방학 시작', summerEnd: '여름방학 마지막 날', term2Start: '2학기 시작(개학)',
+    winterStart: '겨울방학 시작', winterEnd: '겨울방학 마지막 날', graduation: '졸업식', closing: '종업식', springStart: '봄방학 시작', springEnd: '봄방학 마지막 날',
+    schoolHoliday: '재량휴업일', publicHoliday: '공휴일', noClass: '수업 없는 날' };
+  var POINT_ORDER = ['term1Start', 'entrance', 'summerStart', 'summerEnd', 'term2Start', 'winterStart', 'winterEnd', 'graduation', 'closing', 'springStart', 'springEnd'];
+  var RANGE_KINDS = ['schoolHoliday', 'publicHoliday', 'noClass'];
+  var DAY_KIND = { 'class': '수업일', weekend: '주말', holiday: '공휴일', schoolHoliday: '재량휴업일', noClass: '수업 없는 날', vacation: '방학', outside: '학년도 밖' };
+  var EV_KIND = { event: '행사', 'short': '단축 수업', 'long': '연장 수업', '': '일정만' };
+  var SLOT_KIND = { base: '기초시간표대로', changed: '바꾼 시간', event: '행사 시간', 'short': '단축 수업일', added: '더한 시간', autonomy: '학교자율시간' };
+  var SRC = { school: '학교', 'class': '우리 반', 'default': '기본값', autonomy: '학교자율시간' };
+  var SUBJ_COLOR = {
+    '국어': ['#E8EDFB', '#2B3280'], '수학': ['#FDEBDA', '#7A3410'], '사회': ['#E3F2E7', '#1F6B3A'], '도덕': ['#F1E8FA', '#5B3A8E'],
+    '과학': ['#DDF1F6', '#0F5B6E'], '실과': ['#EEF3DC', '#4A5B12'], '체육': ['#FDE2E1', '#A11B12'], '음악': ['#FFF2BF', '#6B5200'],
+    '미술': ['#FCE6F1', '#8A1F5C'], '영어': ['#E1EAFE', '#1E3A8A'], '창체': ['#EDEEF3', '#40445A'],
+    '바른 생활': ['#E3F2E7', '#1F6B3A'], '슬기로운 생활': ['#DDF1F6', '#0F5B6E'], '즐거운 생활': ['#FFF2BF', '#6B5200']
+  };
+  function subjColor(s) { return SUBJ_COLOR[s] || ['#FDF3E7', '#8A3A07']; }
+  function subjStyle(s) { var c = subjColor(s); return 'background:' + c[0] + ';color:' + c[1]; }
+
+  /* ---------- 작은 도구 ---------- */
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function pd(iso) { return new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))); }
+  function fmt(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function addD(iso, n) { var d = pd(iso); d.setDate(d.getDate() + n); return fmt(d); }
+  function dowOf(iso) { return pd(iso).getDay(); }
+  function md(iso) { return iso ? Number(iso.slice(5, 7)) + '.' + Number(iso.slice(8, 10)) : ''; }
+  function mdw(iso) { return iso ? Number(iso.slice(5, 7)) + '월 ' + Number(iso.slice(8, 10)) + '일 (' + DOW[dowOf(iso)] + ')' : ''; }
+  function phone() { return (window.innerWidth || 1200) < 760; }
+  function num(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+  function signed(n) { return n > 0 ? '+' + n : String(n); }
+  function diffCell(n) { return h('td', null, h('span', { class: 'cc-diff ' + (n < 0 ? 'minus' : n > 0 ? 'plus' : '') }, n ? signed(n) : '0')); }
+  function wrapTable(t) { return h('div', { class: 'table-wrap' }, t); }
+  function btn(label, onclick, cls, ic) { return h('button', { type: 'button', class: 'btn ' + (cls || ''), onclick: onclick }, ic ? icon(ic, 18) : null, label); }
+  function srcChip(s) { return h('span', { class: 'cc-src ' + s }, SRC[s] || s); }
+  function act(b, fn, args, done) {
+    D.busy(b, true);
+    return run.apply(null, [fn].concat(args || [])).then(function (r) { D.busy(b, false); if (done) done(r); return r; })
+      .catch(function (e) { D.busy(b, false); toast(errMsg(e)); return null; });
+  }
+  /** 가운데 작은 창 (Esc·바깥 누르면 닫혀요) */
+  function dialog(title, body, wide) {
+    var close = function () { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    var box = h('div', { class: 'cc-dlg' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' }, h('h2', null, title),
+        h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { close(); } }, icon('close', 18), '닫기')), body);
+    var ov = h('div', { class: 'overlay cc-ov', onclick: function (e) { if (e.target === ov) close(); } }, box);
+    document.body.appendChild(ov);
+    try { var f = box.querySelector('input, select, button.cc-pick'); if (f && !phone()) f.focus(); } catch (e) {}
+    return { close: close, box: box };
+  }
+  /** 인쇄: #print 에 넣고 인쇄 모드로 */
+  function printNode(title, node, landscape) {
+    var pr = document.getElementById('print');
+    pr.innerHTML = '';
+    pr.appendChild(h('style', null, '@page { size: A4 ' + (landscape ? 'landscape' : 'portrait') + '; margin: 10mm; }'));
+    pr.appendChild(h('div', { class: 'print-bar' },
+      btn('인쇄하기', function () { try { window.print(); } catch (e) { toast('인쇄 창을 열 수 없어요. Ctrl+P 를 눌러 주세요.'); } }, '', 'printer'),
+      btn('닫기', function () { document.body.classList.remove('print-mode'); }, 'ghost'),
+      h('span', { class: 'muted', style: 'align-self:center' }, title + (landscape ? ' · A4 가로' : ' · A4 세로'))));
+    pr.appendChild(h('div', { class: 'cc-print' }, node));
+    document.body.classList.add('print-mode');
+  }
+  /** 엑셀에서 여는 CSV 내려받기 (= + - @ 로 시작하는 칸은 글자로) */
+  function downloadCsv(name, rows) {
+    var safe = function (v) {
+      var s = String(v === null || v === undefined ? '' : v);
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      if (/[",\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    };
+    var text = '﻿' + rows.map(function (r) { return r.map(safe).join(','); }).join('\r\n');
+    try {
+      var blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+      var a = h('a', { href: URL.createObjectURL(blob), download: name });
+      document.body.appendChild(a); a.click(); a.parentNode.removeChild(a);
+      toast('내려받기를 시작했어요');
+    } catch (e) { toast('이 기기에서는 내려받을 수 없어요.'); }
+  }
+  function adminNote(head) {
+    if (head.admin) return null;
+    return h('p', { class: 'hint' }, head.commonConnected
+      ? '학교 학사일정·기준 시수는 교육과정 담당 선생님이 정해요. 여기서는 우리 반 것만 바꿀 수 있어요. (바꾼 것은 살구색으로 보여요)'
+      : '학교 공통 자료가 아직 연결되지 않아 기본값(2022 개정 교육과정 기준 시수, 2026 공휴일)으로 보여 줘요. 우리 반에 맞게 바꿔 쓰면 돼요.');
+  }
+
+  /* ======================= 시수 편제 ======================= */
+  D.tv.plan = function () {
+    var box = h('div', { class: 'cc-wrap' });
+    D.loadInto(box, 'getCoursePlan', [], function (p) { return drawPlan(p, box); });
+    return box;
+  };
+
+  function drawPlan(p, box) {
+    var redraw = function (r) { box.innerHTML = ''; D.add(box, drawPlan(r, box)); };
+    var inputs = {};
+    var editable = p.rows.filter(function (r) { return r.source !== 'autonomy'; });
+    function numInput(v, mine, label) { return h('input', { type: 'number', min: '0', max: '999', step: '1', value: String(v), class: mine ? 'mine' : '', 'aria-label': label }); }
+    var tbody = h('tbody');
+    var totalCells = {};
+    function recalc() {
+      var t = { planned: 0, t1: 0, t2: 0 };
+      p.rows.forEach(function (r) {
+        var x = inputs[r.subject];
+        var pl = x ? num(x.p.value) : r.planned, a = x ? num(x.t1.value) : r.term1, b = x ? num(x.t2.value) : r.term2;
+        t.planned += pl; t.t1 += a; t.t2 += b;
+        if (x) {
+          x.diff.innerHTML = ''; D.add(x.diff, h('span', { class: 'cc-diff ' + (r.used.total - pl < 0 ? 'minus' : r.used.total - pl > 0 ? 'plus' : '') }, signed(r.used.total - pl)));
+          x.p.className = pl !== r.base ? 'mine' : '';
+          var bad = a + b !== pl;
+          x.t1.className = bad ? 'cc-bad' : ''; x.t2.className = bad ? 'cc-bad' : '';
+        }
+      });
+      totalCells.p.textContent = t.planned; totalCells.t1.textContent = t.t1; totalCells.t2.textContent = t.t2;
+      totalCells.chk.innerHTML = '';
+      D.add(totalCells.chk, t.planned >= p.nationalTotal ? h('span', { class: 'cc-okchip' }, '학년 기준 ' + p.nationalTotal + ' 이상') : h('span', { class: 'cc-warnchip' }, '학년 기준 ' + p.nationalTotal + '보다 ' + (p.nationalTotal - t.planned) + ' 적어요'));
+    }
+    var usedT = 0;
+    p.rows.forEach(function (r) {
+      usedT += r.used.total;
+      var tr;
+      if (r.source === 'autonomy') {
+        tr = h('tr', null, h('td', { class: 'l' }, r.subject, ' ', srcChip('autonomy')), h('td', null, '-'), h('td', null, r.base), h('td', null, r.planned),
+          h('td', null, r.term1), h('td', null, r.term2), h('td', null, r.used.total), diffCell(r.used.total - r.planned));
+      } else {
+        var x = inputs[r.subject] = { p: numInput(r.planned, r.source === 'class', r.subject + ' 편성 시수'), t1: numInput(r.term1, false, r.subject + ' 1학기'), t2: numInput(r.term2, false, r.subject + ' 2학기'), diff: h('td') };
+        x.p.addEventListener('input', function () { var v = num(x.p.value); x.t1.value = Math.ceil(v / 2); x.t2.value = v - Math.ceil(v / 2); recalc(); });
+        x.t1.addEventListener('input', function () { x.t2.value = Math.max(0, num(x.p.value) - num(x.t1.value)); recalc(); });
+        x.t2.addEventListener('input', recalc);
+        tr = h('tr', { class: r.source === 'class' ? 'mine' : '' }, h('td', { class: 'l' }, h('span', { class: 'cc-dot', style: 'background:' + subjColor(r.subject)[0] + ';border:1px solid ' + subjColor(r.subject)[1] }), r.subject, r.taken ? h('small', { class: 'muted' }, ' (자율시간으로 -' + r.taken + ')') : null),
+          h('td', null, r.national), h('td', null, r.base), h('td', null, x.p), h('td', null, x.t1), h('td', null, x.t2), h('td', null, r.used.total), x.diff);
+      }
+      tbody.appendChild(tr);
+    });
+    totalCells = { p: h('td'), t1: h('td'), t2: h('td'), chk: h('div', { style: 'margin-top:4px' }) };
+    var nat = 0, sch = 0;
+    p.rows.forEach(function (r) { nat += r.national; sch += r.base; });
+    tbody.appendChild(h('tr', { class: 'sum' }, h('td', { class: 'l' }, '합계'), h('td', null, nat), h('td', null, sch), totalCells.p, totalCells.t1, totalCells.t2, h('td', null, usedT), h('td')));
+    var table = h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, '과목'), h('th', null, '국가 기준'), h('th', null, '학교 기준'),
+      h('th', null, '우리 반 편성'), h('th', null, '1학기'), h('th', null, '2학기'), h('th', null, '시간표에 들어간 시수'), h('th', null, '차이'))), tbody);
+
+    // 창체 영역
+    var areaInputs = {};
+    var areaBody = h('tbody');
+    var areaSumCell = h('td');
+    function areaRecalc() {
+      var s = 0;
+      p.areas.forEach(function (a) { s += num(areaInputs[a.subject].p.value); });
+      var ch = inputs['창체'] ? num(inputs['창체'].p.value) : 0;
+      areaSumCell.innerHTML = '';
+      D.add(areaSumCell, String(s), ' ', s === ch ? h('span', { class: 'cc-okchip' }, '창체 ' + ch + '와 같아요') : h('span', { class: 'cc-warnchip' }, '창체 ' + ch + '와 ' + signed(s - ch) + ' 달라요'));
+    }
+    p.areas.forEach(function (a) {
+      var x = areaInputs[a.subject] = { p: numInput(a.planned, a.source === 'class', a.area + ' 시수'), t1: numInput(a.term1, false, a.area + ' 1학기'), t2: numInput(a.term2, false, a.area + ' 2학기') };
+      x.p.addEventListener('input', function () { var v = num(x.p.value); x.t1.value = Math.ceil(v / 2); x.t2.value = v - Math.ceil(v / 2); areaRecalc(); });
+      x.t1.addEventListener('input', function () { x.t2.value = Math.max(0, num(x.p.value) - num(x.t1.value)); });
+      areaBody.appendChild(h('tr', { class: a.source === 'class' ? 'mine' : '' }, h('td', { class: 'l' }, a.area), h('td', null, a.base), h('td', null, x.p), h('td', null, x.t1), h('td', null, x.t2)));
+    });
+    areaBody.appendChild(h('tr', { class: 'sum' }, h('td', { class: 'l' }, '영역 합'), h('td'), h('td', { colspan: '3', class: 'l' }, areaSumCell)));
+    if (inputs['창체']) inputs['창체'].p.addEventListener('input', areaRecalc);
+
+    function collect() {
+      var out = [];
+      editable.forEach(function (r) { var x = inputs[r.subject]; out.push({ subject: r.subject, planned: x.p.value, term1: x.t1.value, term2: x.t2.value }); });
+      p.areas.forEach(function (a) { var x = areaInputs[a.subject]; out.push({ subject: a.subject, planned: x.p.value, term1: x.t1.value, term2: x.t2.value }); });
+      return out;
+    }
+    var save = btn('우리 반 시수 저장', function () { act(save, 'saveCourseHours', [collect()], function (r) { toast('저장했어요'); redraw(r); }); });
+    var reset = btn('학교 기준으로 되돌리기', function () {
+      if (!window.confirm('우리 반에서 바꾼 시수를 모두 지우고 학교 기준으로 돌아갈까요?')) return;
+      act(reset, 'resetCourseHours', [], function (r) { toast('학교 기준으로 돌아갔어요'); redraw(r); });
+    }, 'ghost');
+    var takenRows = p.rows.filter(function (r) { return r.taken > 0; });
+    var takenBox = null;
+    if (takenRows.length) {
+      takenBox = h('div', { class: 'warn' }, '학교자율시간으로 옮긴 시간: ', takenRows.map(function (r) { return r.subject + ' -' + r.taken; }).join(', '), '. 우리 반 편성에 반영했나요? ',
+        h('button', { type: 'button', class: 'btn mini', onclick: function () {
+          takenRows.forEach(function (r) { var x = inputs[r.subject]; if (!x) return; var v = r.base - r.taken; x.p.value = v; x.t1.value = Math.ceil(v / 2); x.t2.value = v - Math.ceil(v / 2); });
+          recalc(); toast('학교 기준에서 뺀 값으로 바꿨어요. 저장을 눌러 주세요.');
+        } }, '학교 기준에서 빼서 넣기'));
+    }
+
+    var groupRows = p.groups.map(function (g) {
+      return h('tr', { class: g.problem ? 'cc-bad' : '' }, h('td', { class: 'l' }, g.name, g.noCut ? h('small', { class: 'muted' }, ' (감축 불가)') : null),
+        h('td', null, g.national), h('td', null, g.school), h('td', null, g.planned), h('td', null, signed(g.pct) + '%'),
+        h('td', { class: 'l' }, g.problem ? h('span', { class: 'cc-warnchip' }, g.problem) : h('span', { class: 'cc-okchip' }, '범위 안')));
+    });
+    var groupCard = card('교과(군)별 20% 점검', null, h('p', { class: 'muted' }, p.rule),
+      wrapTable(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, '교과(군)'), h('th', null, '기준(학년 몫)'), h('th', null, '학교'), h('th', null, '우리 반'), h('th', null, '증감'), h('th', { class: 'l' }, '판정'))),
+        h('tbody', null, groupRows))), h('p', { class: 'muted' }, '마지막 저장한 값으로 점검해요.'));
+
+    var notes = [];
+    if (!p.commonConnected) notes.push(adminNote(p));
+    else if (p.schoolSource === 'default') notes.push(h('p', { class: 'hint' }, '학교 기준 시수가 아직 정해지지 않아 2022 개정 교육과정 기준(학년군 시수의 절반)을 보여 줘요.' + (p.admin ? ' 아래 "학교 기준 시수"에서 학년별로 정해 주세요.' : '')));
+    else if (!p.admin) notes.push(adminNote(p));
+    var out = [
+      card(p.grade + '학년 시수 편제', h('div', { class: 'cc-legend' }, h('span', null, h('i', { style: 'background:#fff' }), '학교 기준'), h('span', null, h('i', { style: 'background:var(--apricot-soft)' }), '우리 반에서 바꿈')),
+        notes, takenBox,
+        h('p', { class: 'muted' }, '연간 편성 시수를 넣으면 1·2학기가 반씩 저절로 나뉘어요. "시간표에 들어간 시수"는 연간시간표에서 센 값이에요.'),
+        wrapTable(table), h('div', { class: 'cc-bar' }, save, reset)),
+      groupCard,
+      card('창의적 체험활동 영역별 시수', null, h('p', { class: 'muted' }, '2022 개정 교육과정의 창체 영역은 자율·자치활동, 동아리활동, 진로활동이에요. 합이 창체 시수와 같게 맞춰 주세요. (저장은 위 "우리 반 시수 저장"으로 함께 돼요)'),
+        wrapTable(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, '영역'), h('th', null, '학교 기준'), h('th', null, '우리 반'), h('th', null, '1학기'), h('th', null, '2학기'))), areaBody)))
+    ];
+    if (p.admin) out.push(schoolHoursCard(p.grade));
+    else out.push(card('학교 기준 시수는 누가 정하나요?', null, h('p', { class: 'muted' }, '학교 공통 자료(시트)를 만든 교육과정 담당 선생님의 앱에서만 "학교 것 고치기"가 보여요. 담당 선생님이 학년별 기준을 정하면 모든 반에 저절로 들어와요. 우리 반 사정이 다르면 위 표에서 우리 반 것만 바꾸면 돼요.')));
+    setTimeout(function () { recalc(); areaRecalc(); }, 0);
+    return out;
+  }
+
+  /** 담당자: 학년별 학교 기준 시수 */
+  function schoolHoursCard(myGrade) {
+    var g = myGrade;
+    var body = h('div', { class: 'cc-wrap' });
+    var chips = h('div', { class: 'chips' });
+    function load() {
+      chips.innerHTML = '';
+      [1, 2, 3, 4, 5, 6].forEach(function (x) { chips.appendChild(h('button', { type: 'button', class: 'chip' + (x === g ? ' on' : ''), onclick: function () { g = x; load(); } }, x + '학년')); });
+      D.loadInto(body, 'getSchoolHours', [g], draw);
+    }
+    function draw(r) {
+      var ins = {};
+      var tb = h('tbody');
+      var sumCell = h('td');
+      function sum() { var s = 0; r.rows.forEach(function (x) { if (x.subject.indexOf('창체/') !== 0) s += num(ins[x.subject].p.value); }); sumCell.textContent = s + ' / 학년 기준 ' + r.nationalTotal; }
+      r.rows.forEach(function (x) {
+        var i = ins[x.subject] = { p: h('input', { type: 'number', min: '0', max: '999', value: String(x.hours), 'aria-label': x.subject }), t1: h('input', { type: 'number', min: '0', max: '999', value: String(x.term1), 'aria-label': x.subject + ' 1학기' }), t2: h('input', { type: 'number', min: '0', max: '999', value: String(x.term2), 'aria-label': x.subject + ' 2학기' }) };
+        i.p.addEventListener('input', function () { var v = num(i.p.value); i.t1.value = Math.ceil(v / 2); i.t2.value = v - Math.ceil(v / 2); sum(); });
+        i.t1.addEventListener('input', function () { i.t2.value = Math.max(0, num(i.p.value) - num(i.t1.value)); });
+        var area = x.subject.indexOf('창체/') === 0;
+        tb.appendChild(h('tr', null, h('td', { class: 'l' }, area ? '　└ ' + x.subject.slice(3) : x.subject), h('td', null, area ? '' : x.national), h('td', null, i.p), h('td', null, i.t1), h('td', null, i.t2)));
+      });
+      tb.appendChild(h('tr', { class: 'sum' }, h('td', { class: 'l' }, '교과+창체 합'), h('td'), h('td', { colspan: '3', class: 'l' }, sumCell)));
+      sum();
+      var sv = btn(g + '학년 학교 기준 저장', function () {
+        var rows = r.rows.map(function (x) { var i = ins[x.subject]; return { subject: x.subject, hours: i.p.value, term1: i.t1.value, term2: i.t2.value }; });
+        act(sv, 'saveSchoolHours', [g, rows], function (res) { toast(g + '학년 학교 기준을 저장했어요. 모든 ' + g + '학년 반에 들어가요.'); body.innerHTML = ''; D.add(body, draw(res)); });
+      });
+      return [r.source === 'default' ? h('p', { class: 'hint' }, '아직 저장하지 않아 2022 개정 기준값이 들어 있어요.') : null,
+        wrapTable(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, '과목'), h('th', null, '국가 기준'), h('th', null, '학교 기준'), h('th', null, '1학기'), h('th', null, '2학기'))), tb)), sv];
+    }
+    var c = card('학교 기준 시수 (학년별)', null, h('p', { class: 'muted' }, '교육과정 담당 선생님만 보여요. 여기서 정한 값이 그 학년 모든 반의 "학교 기준"이 돼요.'), chips, body);
+    c.classList.add('cc-admin');
+    load();
+    return c;
+  }
+
+  /* ======================= 학사일정·행사 ======================= */
+  var CAL = { mode: null, month: null };
+  D.tv.schedule = function () {
+    var box = h('div', { class: 'cc-wrap' });
+    if (!CAL.mode) CAL.mode = phone() ? 'month' : 'year';
+    D.loadInto(box, 'getCourseSchedule', [], function (s) { return drawSchedule(s, box); });
+    return box;
+  };
+
+  function scheduleRedraw(box) { return function (s) { box.innerHTML = ''; D.add(box, drawSchedule(s, box)); }; }
+
+  function drawSchedule(s, box) {
+    var redraw = scheduleRedraw(box);
+    var byDate = {};
+    s.days.forEach(function (d) { byDate[d.date] = d; });
+    var months = [];
+    for (var i = 0; i < 12; i++) { var m = (2 + i) % 12 + 1; months.push((m >= 3 ? s.year : s.year + 1) + '-' + pad(m)); }
+    if (!CAL.month || months.indexOf(CAL.month) < 0) { var tm = D.S.boot.today.slice(0, 7); CAL.month = months.indexOf(tm) >= 0 ? tm : months[0]; }
+
+    function dayBtn(iso, big) {
+      var d = byDate[iso];
+      if (!d) return h('span', { class: 'cc-d blank' });
+      var dow = dowOf(iso);
+      var cls = 'cc-d';
+      if (d.kind === 'holiday') cls += ' k-holiday';
+      else if (d.kind === 'weekend') cls += dow === 0 ? ' k-sun' : ' k-sat';
+      else if (d.kind !== 'class') cls += ' k-' + d.kind;
+      var mk = d.marks || [];
+      if (d.kind === 'class') {
+        if (mk.indexOf('closing') >= 0) cls += ' mk-closing';
+        else if (mk.indexOf('graduation') >= 0 || mk.indexOf('entrance') >= 0) cls += ' mk-cer';
+      }
+      if (mk.indexOf('term1Start') >= 0 || mk.indexOf('term2Start') >= 0) cls += ' mk-start';
+      if (iso === D.S.boot.today) cls += ' today';
+      var evNames = (d.events || []).map(function (e) { return e.title; });
+      var label = mdw(iso) + ' ' + (d.name || DAY_KIND[d.kind]) + (evNames.length ? ' · ' + evNames.join(', ') : '');
+      return h('button', { type: 'button', class: cls, title: label, 'aria-label': label, onclick: function () { dayDialog(s, iso, redraw); } },
+        h('span', null, Number(iso.slice(8, 10))),
+        big ? h('span', { class: 'nm' }, [d.name].concat(evNames).filter(Boolean).join(', ')) : null,
+        evNames.length ? h('i', { class: 'ev' }) : null,
+        d['short'] ? h('span', { class: 'sl' }, '단') : d['long'] ? h('span', { class: 'sl' }, '연') : null);
+    }
+    function monthBox(ym, big) {
+      var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+      var first = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate();
+      var g = h('div', { class: 'cc-mgrid' }, DOW.map(function (w, i) { return h('div', { class: 'cc-dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') }, w); }));
+      for (var k = 0; k < first; k++) g.appendChild(h('span', { class: 'cc-d blank' }));
+      for (var dn = 1; dn <= last; dn++) g.appendChild(dayBtn(ym + '-' + pad(dn), big));
+      return h('div', { class: 'cc-month' + (big ? ' cc-one' : '') }, h('h3', null, (big ? y + '년 ' : '') + m + '월'), g);
+    }
+    var calArea;
+    if (CAL.mode === 'year') calArea = h('div', { class: 'cc-year' }, months.map(function (ym) { return monthBox(ym, false); }));
+    else {
+      var idx = months.indexOf(CAL.month);
+      calArea = h('div', { class: 'cc-wrap' },
+        h('div', { class: 'cc-bar' },
+          h('button', { type: 'button', class: 'btn ghost mini', disabled: idx <= 0 ? true : null, onclick: function () { CAL.month = months[idx - 1]; redraw(s); } }, icon('chevL', 18), '이전 달'),
+          h('span', { class: 'grow' }),
+          h('button', { type: 'button', class: 'btn ghost mini', disabled: idx >= 11 ? true : null, onclick: function () { CAL.month = months[idx + 1]; redraw(s); } }, '다음 달', icon('chevR', 18))),
+        monthBox(CAL.month, true));
+    }
+    var legend = h('div', { class: 'cc-legend' },
+      h('span', null, h('i', { style: 'background:#fff' }), '수업일'), h('span', null, h('i', { style: 'background:#E5484D' }), '공휴일·일요일'),
+      h('span', null, h('i', { style: 'background:#F8B26A' }), '토요일'), h('span', null, h('i', { style: 'background:#C9CBD6' }), '방학'),
+      h('span', null, h('i', { style: 'background:#F4A98A' }), '재량휴업일'), h('span', null, h('i', { style: 'background:#D9D2EE' }), '수업 없는 날'),
+      h('span', null, h('i', { style: 'background:#7ED957' }), '입학·졸업'), h('span', null, h('i', { style: 'background:#22B8CF' }), '종업식'),
+      h('span', null, h('i', { style: 'background:#fff;box-shadow:inset 0 0 0 3px #C2189B' }), '개학'),
+      h('span', null, h('i', { style: 'background:#3A43A6;border-radius:50%;width:8px;height:8px' }), '행사'), h('span', null, '단·연 = 단축·연장 수업'));
+
+    var modeSeg = h('div', { class: 'cc-seg', role: 'group', 'aria-label': '달력 보기' },
+      h('button', { type: 'button', class: CAL.mode === 'year' ? 'on' : '', onclick: function () { CAL.mode = 'year'; redraw(s); } }, '1년 보기'),
+      h('button', { type: 'button', class: CAL.mode === 'month' ? 'on' : '', onclick: function () { CAL.mode = 'month'; redraw(s); } }, '한 달씩'));
+    var labor = h('button', { type: 'button', class: 'switch', 'aria-pressed': s.laborDay ? 'true' : 'false', 'aria-label': '노동절 공휴일', onclick: function () {
+      act(labor, 'setLaborDay', [!s.laborDay], function (r) { toast(r.laborDay ? '5월 1일 노동절을 공휴일로 두었어요' : '5월 1일을 수업일로 두었어요'); redraw(r); });
+    } }, h('span'));
+    var top = [];
+    if (s.isDefault) {
+      var seedBtn = s.admin ? btn('이대로 학교 일정으로 저장', function () {
+        act(seedBtn, 'seedSchoolCalendar', [false, s.laborDay], function (r) { toast('학교 학사일정으로 저장했어요'); redraw(r); });
+      }, 'mini') : null;
+      top.push(h('div', { class: 'banner', style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between' },
+        h('span', null, '아직 학교 학사일정이 없어 예시(' + s.year + '학년도 공휴일 + 보통 학사일정)를 보여 줘요. 학교 일정에 맞게 날짜를 눌러 고쳐 주세요.'), seedBtn));
+    }
+    if (!s.admin) top.push(adminNote(s));
+    var printBtn = btn('인쇄', function () { printYear(s); }, 'ghost mini', 'printer');
+    var head = card(s.year + '학년도 학사일정·행사', h('div', { class: 'cc-bar' }, modeSeg, printBtn), top,
+      h('div', { class: 'cc-bar' }, h('label', { class: 'check', style: 'gap:10px' }, labor, '5월 1일 노동절을 공휴일로 두기' + (s.admin ? ' (학교 전체)' : ' (우리 반)'))),
+      h('p', { class: 'muted' }, '날짜를 누르면 그날을 공휴일·휴업일·방학 같은 학사일정으로 정하거나 행사를 넣을 수 있어요.'),
+      calArea, legend);
+    return h('div', { class: 'cc-split' }, h('div', { class: 'cc-wrap' }, head), scheduleSide(s, redraw));
+  }
+
+  function scheduleSide(s, redraw) {
+    var st = s.stat;
+    var pts = POINT_ORDER.filter(function (k) { return s.points[k]; }).map(function (k) { return [h('dt', null, KIND_NAME[k]), h('dd', null, mdw(s.points[k]))]; });
+    var dayHead = ['월', '화', '수', '목', '금'].concat(s.dayPeriods[5] ? ['토'] : []);
+    var dayRow = function (label, arr) { return h('tr', null, h('td', { class: 'l' }, label), dayHead.map(function (x, i) { return h('td', null, arr[i]); })); };
+    var sumArr = dayHead.map(function (x, i) { return st.byDay[1][i] + st.byDay[2][i]; });
+    var short = st.total < s.minDays;
+    var hol = s.entries.filter(function (e) { return e.kind === 'publicHoliday'; });
+    var off = s.entries.filter(function (e) { return e.kind === 'schoolHoliday' || e.kind === 'noClass'; });
+    var evs = s.events;
+    function entryLine(e) {
+      return h('div', { class: 'cc-line' + (e.hidden ? ' hid' : '') }, h('span', { class: 'when' }, md(e.startDate) + (e.endDate ? '~' + md(e.endDate) : '')),
+        h('span', { class: 'grow' }, h('button', { type: 'button', class: 'cc-linkbtn', onclick: function () { dayDialog(s, e.startDate, redraw); } }, e.name)), srcChip(e.source));
+    }
+    var dpEdit = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { dayPeriodsDialog(s, redraw); } }, '고치기');
+    var hours = [1, 2].map(function (t) {
+      var ok = st.hours[t] >= s.planned[t];
+      return h('tr', null, h('td', { class: 'l' }, t + '학기'), h('td', null, st.hours[t]), h('td', null, s.planned[t]), h('td', null, h('span', { class: ok ? 'cc-okchip' : 'cc-warnchip' }, signed(st.hours[t] - s.planned[t]))));
+    });
+    return h('div', { class: 'cc-side' },
+      card('수업일수', null, h('div', { class: 'cc-bar' }, h('span', { class: 'cc-big', style: short ? 'color:var(--warn)' : '' }, st.total + '일'),
+        h('span', { class: short ? 'cc-warnchip' : 'cc-okchip' }, short ? '법정 ' + s.minDays + '일보다 ' + (s.minDays - st.total) + '일 적어요' : '법정 ' + s.minDays + '일 이상')),
+        h('dl', { class: 'cc-kv' }, h('dt', null, '1학기'), h('dd', null, st.term1 + '일 · ' + st.weeks[1] + '주'), h('dt', null, '2학기'), h('dd', null, st.term2 + '일 · ' + st.weeks[2] + '주'))),
+      card('학사 일정', null, pts.length ? h('dl', { class: 'cc-kv' }, pts) : h('p', { class: 'muted' }, '아직 없어요.')),
+      card('요일별 수업일수', null, wrapTable(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, ''), dayHead.map(function (x) { return h('th', null, x); }))),
+        h('tbody', null, dayRow('1학기', st.byDay[1]), dayRow('2학기', st.byDay[2]), h('tr', { class: 'sum' }, h('td', { class: 'l' }, '합계'), sumArr.map(function (x) { return h('td', null, x); })))))),
+      card('요일별 기준 교시', dpEdit, h('div', { class: 'chips' }, dayHead.map(function (x, i) { return h('span', { class: 'pill' }, x + ' ' + s.dayPeriods[i] + '교시'); })),
+        h('p', { class: 'muted' }, s.dayPeriodsSource === 'class' ? '우리 반에서 바꾼 값이에요.' : s.dayPeriodsSource === 'school' ? '학교 기준이에요.' : '기본값이에요.'),
+        wrapTable(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, ''), h('th', null, '수업할 수 있는 시간'), h('th', null, '편성 시수'), h('th', null, '여유'))), h('tbody', null, hours)))),
+      card('공휴일 (' + hol.length + ')', null, h('div', { class: 'cc-scroll' }, hol.length ? hol.map(entryLine) : h('p', { class: 'muted' }, '없어요.'))),
+      card('휴업일·수업 없는 날 (' + off.length + ')', null, h('div', { class: 'cc-scroll' }, off.length ? off.map(entryLine) : h('p', { class: 'muted' }, '없어요.'))),
+      card('행사 (' + evs.length + ')', null, h('div', { class: 'cc-scroll' }, evs.length ? evs.map(function (e) {
+        return h('div', { class: 'cc-line' + (e.hidden ? ' hid' : '') }, h('span', { class: 'when' }, md(e.date) + (e.endDate ? '~' + md(e.endDate) : '')),
+          h('span', { class: 'grow' }, h('button', { type: 'button', class: 'cc-linkbtn', onclick: function () { dayDialog(s, e.date, redraw); } }, e.title),
+            e.kind ? h('small', { class: 'muted' }, ' · ' + EV_KIND[e.kind] + (e.periods ? ' ' + e.periods + (e.kind === 'event' ? '교시' : '교시까지') : '')) : null), srcChip(e.source));
+      }) : h('p', { class: 'muted' }, '날짜를 눌러 행사를 넣어 보세요.'))));
+  }
+
+  function dayPeriodsDialog(s, redraw) {
+    var days = ['월', '화', '수', '목', '금', '토'];
+    var ins = days.map(function (d, i) { return h('input', { type: 'number', min: '0', max: '8', value: String(s.dayPeriods[i]), 'aria-label': d + '요일 교시 수', style: 'width:64px' }); });
+    var scope = s.admin ? 'school' : 'class';
+    var radios = s.admin ? h('div', { class: 'cc-radio' },
+      h('label', { class: 'check' }, h('input', { type: 'radio', name: 'ccdp', checked: true, onchange: function () { scope = 'school'; } }), '학교 ' + s.grade + '학년 기준'),
+      h('label', { class: 'check' }, h('input', { type: 'radio', name: 'ccdp', onchange: function () { scope = 'class'; } }), '우리 반만')) : null;
+    var dlg;
+    var save = btn('저장', function () {
+      act(save, 'saveDayPeriods', [scope, ins.map(function (x) { return num(x.value); }), s.grade], function (r) { dlg.close(); toast('요일별 교시를 저장했어요'); redraw(r); });
+    });
+    var reset = s.dayPeriodsSource === 'class' ? btn('우리 반 것 지우기', function () { act(reset, 'saveDayPeriods', ['reset'], function (r) { dlg.close(); redraw(r); }); }, 'ghost') : null;
+    dlg = dialog('요일별 기준 교시', h('div', { class: 'cc-wrap' }, h('p', { class: 'muted' }, '보통 날 몇 교시까지 수업하는지 정해요. 기초시간표의 흰 칸과 연간시간표가 이 값을 따라요. 토요일 수업이 없으면 0.'),
+      h('div', { class: 'form-row' }, days.map(function (d, i) { return h('label', null, d, ins[i]); })), radios, h('div', { class: 'cc-bar' }, save, reset)));
+  }
+
+  /** 날짜를 눌렀을 때: 그날 학사일정·행사 보기, 정하기, 행사 넣기 */
+  function dayDialog(s, iso, redraw) {
+    var d = null;
+    s.days.forEach(function (x) { if (x.date === iso) d = x; });
+    if (!d) return;
+    var dlg;
+    var done = function (msg) { return function (r) { if (dlg) dlg.close(); toast(msg); redraw(r); }; };
+    var entries = s.entries.filter(function (e) { return e.startDate <= iso && (e.endDate || e.startDate) >= iso; });
+    var events = s.events.filter(function (e) { return e.date <= iso && (e.endDate || e.date) >= iso; });
+    var body = h('div', { class: 'cc-wrap' });
+    body.appendChild(h('div', { class: 'cc-bar' }, h('span', { class: 'pill' + (d.kind === 'class' ? ' soon' : '') }, DAY_KIND[d.kind] + (d.kind === 'class' ? ' · ' + d.periods + '교시' : '')),
+      h('span', { class: 'pill' }, d.term + '학기'), d['short'] ? h('span', { class: 'cc-warnchip' }, '단축 수업') : null, d['long'] ? h('span', { class: 'cc-warnchip' }, '연장 수업') : null));
+    // 이 날 학사일정
+    if (entries.length) {
+      body.appendChild(h('div', { class: 'sec' }, h('h3', null, '이 날 학사일정'), entries.map(function (e) {
+        var acts = [];
+        if (e.source === 'class') acts.push(miniBtn('지우기', function (b) { act(b, 'deleteCalendarEntry', ['class', e.id], done('지웠어요')); }));
+        else {
+          if (s.admin) acts.push(miniBtn('학교에서 지우기', function (b) { if (window.confirm('"' + e.name + '"을(를) 학교 일정에서 지울까요? 모든 반에서 사라져요.')) act(b, 'deleteCalendarEntry', ['school', e.id], done('지웠어요')); }));
+          acts.push(miniBtn(e.hidden ? '우리 반에 되살리기' : '우리 반에서 빼기', function (b) { act(b, 'hideSchoolItem', [e.id, !e.hidden, 'calendar'], done(e.hidden ? '되살렸어요' : '우리 반에서 뺐어요')); }));
+        }
+        return h('div', { class: 'cc-line' + (e.hidden ? ' hid' : '') }, h('span', { class: 'grow' }, e.name, h('small', { class: 'muted' }, ' · ' + KIND_NAME[e.kind] + (e.endDate ? ' (' + md(e.startDate) + '~' + md(e.endDate) + ')' : ''))), srcChip(e.source), acts);
+      })));
+    }
+    if (events.length) {
+      body.appendChild(h('div', { class: 'sec' }, h('h3', null, '이 날 행사'), events.map(function (e) {
+        var acts = [];
+        var mine = e.source === 'class';
+        if (mine || s.admin) {
+          acts.push(miniBtn('고치기', function () { dlg.close(); eventDialog(s, e.date, e, redraw); }));
+          acts.push(miniBtn('지우기', function (b) { if (window.confirm('"' + e.title + '" 행사를 지울까요?' + (mine ? '' : ' 모든 반에서 사라져요.'))) act(b, 'deleteCourseEvent', [e.source, e.id], done('지웠어요')); }));
+        }
+        if (!mine) acts.push(miniBtn(e.hidden ? '우리 반에 되살리기' : '우리 반에서 빼기', function (b) { act(b, 'hideSchoolItem', [e.id, !e.hidden, 'event'], done(e.hidden ? '되살렸어요' : '우리 반에서 뺐어요')); }));
+        return h('div', { class: 'cc-line' + (e.hidden ? ' hid' : '') }, h('span', { class: 'grow' }, e.title, h('small', { class: 'muted' }, ' · ' + eventSummary(e))), srcChip(e.source), acts);
+      })));
+    }
+    // 학사일정 정하기
+    var kindSel = h('select', { 'aria-label': '일정 종류' },
+      h('optgroup', { label: '수업이 없는 날' }, ['publicHoliday', 'schoolHoliday', 'noClass'].map(function (k) { return h('option', { value: k }, KIND_NAME[k]); })),
+      h('optgroup', { label: '학기·방학 (학년도에 하루씩)' }, POINT_ORDER.map(function (k) { return h('option', { value: k }, KIND_NAME[k]); })));
+    var name = h('input', { type: 'text', maxlength: '40', placeholder: '이름 (예: 개교기념일)', 'aria-label': '이름' });
+    var end = h('input', { type: 'date', value: '', 'aria-label': '끝나는 날', min: iso });
+    var endLabel = h('label', null, '끝나는 날 (여러 날이면)', end);
+    var scope = s.admin ? 'school' : 'class';
+    var scopeRow = h('div', { class: 'cc-radio' }, s.admin ? h('label', { class: 'check' }, h('input', { type: 'radio', name: 'ccsc', checked: true, onchange: function () { scope = 'school'; } }), '학교 전체') : null,
+      h('label', { class: 'check' }, h('input', { type: 'radio', name: 'ccsc', checked: !s.admin, onchange: function () { scope = 'class'; } }), '우리 반만'));
+    kindSel.addEventListener('change', function () { endLabel.style.display = RANGE_KINDS.indexOf(kindSel.value) >= 0 ? '' : 'none'; });
+    var saveEntry = btn('이 날로 정하기', function () {
+      act(saveEntry, 'saveCalendarEntry', [scope, { kind: kindSel.value, startDate: iso, endDate: end.value, name: name.value }], done('학사일정을 저장했어요'));
+    });
+    body.appendChild(h('div', { class: 'sec' }, h('h3', null, '학사일정 정하기'),
+      h('div', { class: 'form-row' }, h('label', null, '종류', kindSel), h('label', { style: 'flex:1' }, '이름', name), endLabel),
+      h('p', { class: 'muted' }, '학기 시작·방학 같은 날은 학년도에 하나라서, 고르면 예전 날짜 대신 이 날이 돼요. 방학 시작은 방학식 다음 날(실제로 쉬는 첫날)이에요.'),
+      scopeRow, saveEntry));
+    body.appendChild(h('div', { class: 'sec' }, h('h3', null, '행사'), h('p', { class: 'muted' }, '운동회처럼 수업 시간을 쓰는 행사, 단축·연장 수업을 넣어요. 시간표와 시수에 저절로 반영돼요.'),
+      btn('이 날 행사 넣기', function () { dlg.close(); eventDialog(s, iso, null, redraw); }, 'ghost', 'plus')));
+    dlg = dialog(mdw(iso) + (d.name ? ' · ' + d.name : ''), body);
+  }
+  function miniBtn(label, fn) { var b = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { fn(b); } }, label); return b; }
+  function eventSummary(e) {
+    var s = EV_KIND[e.kind || ''];
+    if (e.kind === 'event') {
+      s += ' ' + (e.periods ? e.periods + '교시' : '하루 종일');
+      var m = e.subjectMap || {};
+      var ks = Object.keys(m);
+      if (ks.length) s += ' (' + ks.map(function (k) { return k + ' ' + m[k]; }).join(', ') + ')';
+    } else if (e.kind) s += ' ' + e.periods + '교시까지';
+    return s;
+  }
+
+  /** 행사 넣기·고치기 */
+  function eventDialog(s, iso, ev, redraw) {
+    var dlg;
+    var isSchool = ev ? ev.source === 'school' : s.admin;
+    var title = h('input', { type: 'text', maxlength: '60', value: ev ? ev.title : '', placeholder: '예: 운동회, 현장체험학습', 'aria-label': '행사 이름' });
+    var date = h('input', { type: 'date', value: ev ? ev.date : iso, 'aria-label': '날짜', min: s.from, max: s.to });
+    var endD = h('input', { type: 'date', value: ev ? ev.endDate || '' : '', 'aria-label': '끝나는 날', min: s.from, max: s.to });
+    var kind = h('select', { 'aria-label': '종류' }, ['event', 'short', 'long', ''].map(function (k) { return h('option', { value: k }, EV_KIND[k] + (k === 'event' ? ' (수업 시간을 행사로)' : k === 'short' ? ' (몇 교시까지만)' : k === 'long' ? ' (더 늦게까지)' : ' (시수와 상관없음)')); }));
+    kind.value = ev ? ev.kind || '' : 'event';
+    var periods = h('input', { type: 'text', maxlength: '20', value: ev ? ev.periods : '', placeholder: '예: 1-4', 'aria-label': '교시', style: 'width:120px' });
+    var pHint = h('small', { class: 'muted' });
+    var mapBox = h('div', { class: 'cc-wrap', style: 'gap:6px' });
+    var subjects = s.subjects;
+    function mapRow(sub, n) {
+      var sel = h('select', { 'aria-label': '과목' }, subjects.map(function (x) { return h('option', { value: x }, x); }));
+      if (sub) sel.value = sub;
+      var cnt = h('input', { type: 'number', min: '1', max: '10', value: String(n || 1), 'aria-label': '시간 수' });
+      var row = h('div', { class: 'cc-maprow' }, sel, cnt, h('span', { class: 'muted' }, '시간'), h('button', { type: 'button', class: 'btn ghost mini', 'aria-label': '이 줄 지우기', onclick: function () { row.parentNode.removeChild(row); } }, icon('close', 16)));
+      row._get = function () { return [sel.value, num(cnt.value)]; };
+      mapBox.appendChild(row);
+    }
+    var m = ev ? ev.subjectMap || {} : {};
+    Object.keys(m).forEach(function (k) { mapRow(k, m[k]); });
+    var mapSec = h('div', { class: 'cc-wrap', style: 'gap:6px' }, h('span', { class: 'muted' }, '행사 시간을 어느 과목 시수로 칠까요? (남는 시간은 창체로 쳐요)'), mapBox,
+      h('button', { type: 'button', class: 'btn ghost mini', style: 'align-self:flex-start', onclick: function () { mapRow('창체', 1); } }, icon('plus', 16), '과목 더하기'));
+    function sync() {
+      var k = kind.value;
+      mapSec.style.display = k === 'event' ? '' : 'none';
+      periods.parentNode.style.display = k ? '' : 'none';
+      pHint.textContent = k === 'event' ? '"4" = 1~4교시, "1-4", "5-6", "3,5" 처럼 써요. 비우면 하루 종일.' : k ? '그날 몇 교시까지 하는지 숫자로 (예: 3)' : '';
+      periods.placeholder = k === 'event' ? '예: 1-4' : '예: 3';
+    }
+    kind.addEventListener('change', sync);
+    var show = h('input', { type: 'checkbox', checked: ev ? ev.showStudents !== false : true });
+    var grades = h('input', { type: 'text', value: ev && ev.grades && ev.grades !== 'all' ? ev.grades : '', placeholder: '비우면 전 학년 (예: 3,4)', 'aria-label': '대상 학년', style: 'width:180px' });
+    var classes = h('input', { type: 'text', value: ev ? ev.classes || '' : '', placeholder: '비우면 모든 반 (예: 1,3)', 'aria-label': '대상 반', style: 'width:180px' });
+    var scope = isSchool ? 'school' : 'class';
+    var schoolOnly = h('div', { class: 'form-row' }, h('label', null, '대상 학년', grades), h('label', null, '대상 반', classes), h('label', null, '끝나는 날 (여러 날이면)', endD));
+    function syncScope() { schoolOnly.style.display = scope === 'school' ? '' : 'none'; }
+    var scopeRow = ev ? h('p', { class: 'muted' }, ev.source === 'school' ? '학교 행사예요 (모든 대상 반에 보여요).' : '우리 반 행사예요. 학급 달력에도 보여요.')
+      : h('div', { class: 'cc-radio' }, s.admin ? h('label', { class: 'check' }, h('input', { type: 'radio', name: 'cces', checked: true, onchange: function () { scope = 'school'; syncScope(); } }), '학교 행사') : null,
+        h('label', { class: 'check' }, h('input', { type: 'radio', name: 'cces', checked: !s.admin, onchange: function () { scope = 'class'; syncScope(); } }), '우리 반 행사'));
+    var save = btn(ev ? '고친 내용 저장' : '행사 넣기', function () {
+      var map = {};
+      Array.prototype.forEach.call(mapBox.children, function (row) { var g = row._get(); if (g[0] && g[1] > 0) map[g[0]] = (map[g[0]] || 0) + g[1]; });
+      var x = { id: ev ? ev.id : '', title: title.value, date: date.value, endDate: scope === 'school' ? endD.value : '', kind: kind.value, periods: periods.value, subjectMap: map, showStudents: show.checked, grades: grades.value, classes: classes.value };
+      act(save, 'saveCourseEvent', [scope, x], function (r) { dlg.close(); toast(ev ? '고쳤어요' : '행사를 넣었어요'); redraw(r); });
+    });
+    var body = h('div', { class: 'cc-wrap' },
+      h('div', { class: 'form-row' }, h('label', { style: 'flex:1' }, '행사 이름', title), h('label', null, '날짜', date)),
+      h('div', { class: 'form-row' }, h('label', null, '종류', kind), h('label', null, '교시', periods), pHint),
+      mapSec, scopeRow, schoolOnly,
+      h('label', { class: 'check' }, show, '학생 달력에도 보이기'), save);
+    dlg = dialog(ev ? '행사 고치기' : '행사 넣기', body);
+    sync(); syncScope();
+  }
+
+  function printYear(s) {
+    var byDate = {};
+    s.days.forEach(function (d) { byDate[d.date] = d; });
+    var grid = h('div', { class: 'grid2', style: 'grid-template-columns:repeat(3,minmax(0,1fr))' });
+    for (var i = 0; i < 12; i++) {
+      var m = (2 + i) % 12 + 1, y = m >= 3 ? s.year : s.year + 1, ym = y + '-' + pad(m);
+      var first = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate();
+      var rows = [], row = [];
+      for (var k = 0; k < first; k++) row.push(h('td'));
+      for (var dn = 1; dn <= last; dn++) {
+        var d = byDate[ym + '-' + pad(dn)];
+        row.push(h('td', { class: d && d.kind !== 'class' ? 'off' : d && d.events.length ? 'evt' : '', style: d && (d.kind === 'holiday' || dowOf(d.date) === 0) ? 'color:#B42318' : '' }, dn));
+        if (row.length === 7) { rows.push(h('tr', null, row)); row = []; }
+      }
+      if (row.length) rows.push(h('tr', null, row));
+      grid.appendChild(h('div', { class: 'wk' }, h('h2', null, m + '월'), h('table', null, h('tr', null, DOW.map(function (w) { return h('th', null, w); })), rows)));
+    }
+    var list = s.entries.filter(function (e) { return !e.hidden; }).map(function (e) { return h('tr', null, h('td', null, md(e.startDate) + (e.endDate ? '~' + md(e.endDate) : '')), h('td', { style: 'text-align:left' }, e.name), h('td', null, KIND_NAME[e.kind])); })
+      .concat(s.events.filter(function (e) { return !e.hidden; }).map(function (e) { return h('tr', null, h('td', null, md(e.date)), h('td', { style: 'text-align:left' }, e.title), h('td', null, eventSummary(e))); }));
+    printNode('학사일정', h('div', null, h('h1', null, s.year + '학년도 ' + s.grade + '학년 ' + s.classNo + '반 학사일정 (수업일수 ' + s.stat.total + '일: 1학기 ' + s.stat.term1 + ', 2학기 ' + s.stat.term2 + ')'), grid,
+      h('table', { style: 'margin-top:8px' }, h('tr', null, h('th', null, '날짜'), h('th', null, '일정'), h('th', null, '종류')), list)), true);
+  }
+
+  /* ======================= 시간표 ======================= */
+  var TT = { mode: 'base', term: 1, week: null, dirty: false, grid: null };
+  D.tv.ttable = function () {
+    var box = h('div', { class: 'cc-wrap' });
+    var seg = h('div', { class: 'cc-seg', role: 'tablist', 'aria-label': '시간표 보기' });
+    var content = h('div', { class: 'cc-wrap' });
+    var modes = [['base', '기초시간표'], ['week', '연간시간표'], ['stats', '시수 통계']];
+    function drawSeg() {
+      seg.innerHTML = '';
+      modes.forEach(function (m) {
+        seg.appendChild(h('button', { type: 'button', role: 'tab', 'aria-selected': TT.mode === m[0] ? 'true' : 'false', class: TT.mode === m[0] ? 'on' : '', onclick: function () {
+          if (TT.dirty && !window.confirm('기초시간표에 저장하지 않은 칸이 있어요. 저장하지 않고 넘어갈까요?')) return;
+          TT.dirty = false; TT.mode = m[0]; drawSeg(); load();
+        } }, m[1]));
+      });
+    }
+    function load() {
+      if (TT.mode === 'week') D.loadInto(content, 'getAnnualWeek', [TT.week || D.S.boot.today], function (w) { return drawWeek(w, content, go); });
+      else D.loadInto(content, 'getCourseTimetable', [], function (t) { return TT.mode === 'stats' ? drawStats(t, content, go) : drawBase(t, content, go); });
+    }
+    function go(mode, week) { TT.mode = mode; if (week) TT.week = week; drawSeg(); load(); }
+    drawSeg();
+    box.appendChild(h('div', { class: 'cc-bar' }, seg));
+    box.appendChild(content);
+    load();
+    return box;
+  };
+
+  /* ---------- 기초시간표 ---------- */
+  function drawBase(t, content, go) {
+    var term = TT.term;
+    var grid = {};
+    t.base[term].forEach(function (c) { grid[c.day + '-' + c.period] = { subject: c.subject, place: c.place }; });
+    TT.dirty = false;
+    var spMap = {};
+    t.special.forEach(function (x) { if (!x.term || Number(x.term) === term) spMap[x.day + '-' + x.period] = x; });
+    var days = [1, 2, 3, 4, 5];
+    var hasSat = t.dayPeriods[5] > 0 || t.base[term].some(function (c) { return c.day === 6; });
+    if (hasSat) days.push(6);
+    var maxP = Math.max(6, Math.max.apply(null, t.dayPeriods));
+    t.base[term].forEach(function (c) { if (c.period > maxP) maxP = c.period; });
+    maxP = Math.min(8, maxP);
+    var bellMap = {};
+    t.bell.forEach(function (b) { bellMap[b.period] = b; });
+    var tableBox = h('div', { class: 'table-wrap' + (hasSat ? '' : ' fit') });
+    var statsBox = h('div');
+    var dirtyNote = h('div', { class: 'cc-dirty', style: 'display:none' }, '바꾼 칸이 있어요. "저장"을 눌러야 남아요.');
+    var saveBtn = btn('저장', function () {
+      var cells = Object.keys(grid).map(function (k) { var p = k.split('-'); return { day: Number(p[0]), period: Number(p[1]), subject: grid[k].subject, place: grid[k].place }; });
+      act(saveBtn, 'saveBaseTimetable', [term, cells], function (r) { TT.dirty = false; toast(term + '학기 기초시간표를 저장했어요'); content.innerHTML = ''; D.add(content, drawBase(r, content, go)); });
+    });
+    function markDirty() { TT.dirty = true; dirtyNote.style.display = ''; drawTable(); drawStatsBox(); }
+    function drawTable() {
+      tableBox.innerHTML = '';
+      var thead = h('thead', null, h('tr', null, h('th', { class: 'p' }, '교시'), days.map(function (d) { return h('th', null, '월화수목금토'.charAt(d - 1)); })));
+      var rows = [];
+      for (var p = 1; p <= maxP; p++) {
+        var b = bellMap[p];
+        rows.push(h('tr', null, h('th', { class: 'p' }, p + '교시', b ? h('small', null, b.start) : null), days.map(function (d) {
+          var k = d + '-' + p, c = grid[k], sp = spMap[k], off = p > (t.dayPeriods[d - 1] || 0);
+          var cls = 'cc-cell' + (c ? '' : ' empty') + (off && !c ? ' off' : '') + (sp ? ' sp' : '');
+          var label = '월화수목금토'.charAt(d - 1) + '요일 ' + p + '교시 ' + (c ? c.subject : '비어 있음') + (sp ? ' (전담 ' + sp.subject + ')' : '');
+          return h('td', null, h('button', { type: 'button', class: cls, style: c ? subjStyle(c.subject) : '', 'aria-label': label, title: off ? '요일별 기준 교시 밖이에요' : '', onclick: function () {
+            cellPicker(t, k, grid, sp, function () { markDirty(); });
+          } }, sp ? h('span', { class: 'lk' }, icon('lock', 12)) : null,
+            h('b', null, c ? c.subject : (off ? '' : '+')), c && c.place ? h('small', null, c.place) : sp && !c ? h('small', null, '전담 ' + sp.subject) : null));
+        })));
+      }
+      tableBox.appendChild(h('table', { class: 'cc-tt' }, thead, h('tbody', null, rows)));
+    }
+    function drawStatsBox() {
+      statsBox.innerHTML = '';
+      var week = {}, sem = {};
+      Object.keys(grid).forEach(function (k) {
+        var p = k.split('-'), d = Number(p[0]), per = Number(p[1]);
+        if (per > (t.dayPeriods[d - 1] || 0)) return;
+        var s = grid[k].subject;
+        week[s] = (week[s] || 0) + 1;
+        sem[s] = (sem[s] || 0) + (t.classDaysByWeekday[term][d - 1] || 0);
+      });
+      var tw = 0, ts = 0, tb = 0;
+      var rows = t.hours.map(function (r) {
+        var target = term === 1 ? r.term1 : r.term2, e = sem[r.subject] || 0;
+        tw += week[r.subject] || 0; ts += e; tb += target;
+        return h('tr', null, h('td', { class: 'l' }, h('span', { class: 'cc-dot', style: 'background:' + subjColor(r.subject)[0] + ';border:1px solid ' + subjColor(r.subject)[1] }), r.subject), h('td', null, week[r.subject] || 0), h('td', null, e), h('td', null, target), diffCell(e - target));
+      });
+      rows.push(h('tr', { class: 'sum' }, h('td', { class: 'l' }, '합계'), h('td', null, tw), h('td', null, ts), h('td', null, tb), diffCell(ts - tb)));
+      statsBox.appendChild(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, '과목'), h('th', null, '주간'), h('th', null, '학기(예상)'), h('th', null, '기준'), h('th', null, '증감'))), h('tbody', null, rows)));
+    }
+    drawTable(); drawStatsBox();
+    var termSeg = h('div', { class: 'cc-seg', role: 'group', 'aria-label': '학기' }, [1, 2].map(function (x) {
+      return h('button', { type: 'button', class: term === x ? 'on' : '', onclick: function () {
+        if (TT.dirty && !window.confirm('저장하지 않은 칸이 있어요. 저장하지 않고 넘어갈까요?')) return;
+        TT.term = x; content.innerHTML = ''; D.add(content, drawBase(t, content, go));
+      } }, x + '학기');
+    }));
+    var tools = [saveBtn];
+    if (term === 1) {
+      var copyBtn = btn('2학기로 복사', function () {
+        if (TT.dirty) return toast('먼저 저장해 주세요');
+        if (t.base[2].length && !window.confirm('2학기 기초시간표를 1학기 것으로 바꿀까요?')) return;
+        act(copyBtn, 'copyBaseTimetable', [], function (r) { toast('2학기로 복사했어요'); TT.term = 2; content.innerHTML = ''; D.add(content, drawBase(r, content, go)); });
+      }, 'ghost', 'copy');
+      tools.push(copyBtn);
+    }
+    if (Object.keys(spMap).length) {
+      var spBtn = btn('전담 시간 모두 넣기', function () {
+        if (TT.dirty) return toast('먼저 저장해 주세요');
+        act(spBtn, 'applySpecialRooms', [term], function (r) { toast('전담 시간을 넣었어요' + (r.skipped && r.skipped.length ? ' (과목에 없는 ' + r.skipped.join(', ') + ' 은 뺐어요)' : '')); content.innerHTML = ''; D.add(content, drawBase(r, content, go)); });
+      }, 'ghost', 'lock');
+      tools.push(spBtn);
+    }
+    tools.push(btn('모두 비우기', function () { if (!window.confirm(term + '학기 칸을 모두 비울까요? (저장해야 반영돼요)')) return; grid = {}; markDirty(); }, 'ghost'));
+    tools.push(btn('인쇄', function () { printBase(t, term, grid, days, maxP); }, 'ghost', 'printer'));
+
+    var spList = t.special.length ? h('div', { class: 'chips' }, t.special.map(function (x) {
+      return h('span', { class: 'pill' }, (x.term ? x.term + '학기 ' : '') + '월화수목금토'.charAt(x.day - 1) + ' ' + x.period + '교시 ' + x.subject + (x.place ? ' · ' + x.place : '') + (x.teacher ? ' · ' + x.teacher : ''));
+    })) : h('p', { class: 'muted' }, '학교에서 우리 반에 배정한 전담·특별실 시간이 없어요.');
+
+    // 연간시간표 만들기
+    var from = h('input', { type: 'date', value: t.annual ? t.firstClassDay : t.firstClassDay, min: t.from, max: t.to, 'aria-label': '시작일' });
+    var to = h('input', { type: 'date', value: t.lastClassDay, min: t.from, max: t.to, 'aria-label': '끝나는 날' });
+    var keep = h('input', { type: 'checkbox', checked: !!t.annual });
+    var buildBtn = btn('연간시간표 만들기', function () {
+      if (TT.dirty) return toast('기초시간표를 먼저 저장해 주세요');
+      if (t.annual && !window.confirm(from.value + ' ~ ' + to.value + ' 연간시간표를 기초시간표로 다시 만들까요?' + (keep.checked ? ' (바꾼 칸과 메모는 그대로 둬요)' : ' (바꾼 칸도 모두 기초시간표대로 돌아가요)'))) return;
+      act(buildBtn, 'buildAnnualSlots', [from.value, to.value, keep.checked], function (r) {
+        toast(r.built.count + '칸을 만들었어요' + (r.built.missingTerm.length ? ' (' + r.built.missingTerm.join('·') + '학기 기초시간표가 비어 있어 그 학기는 비웠어요)' : ''));
+        go('week', r.built.from);
+      });
+    }, '', 'wand');
+    var annualCard = card('연간시간표 만들기', null,
+      h('p', { class: 'muted' }, '기간 안의 수업일마다 기초시간표를 넣어요. 공휴일·방학·휴업일은 빼고, 행사·단축·연장 수업은 저절로 적용해요.'),
+      t.annual ? h('p', { class: 'hint' }, '지금 연간시간표: ' + mdw(t.annual.from) + ' ~ ' + mdw(t.annual.to) + ' · ' + t.annual.count + '칸') : null,
+      h('div', { class: 'form-row' }, h('label', null, '시작일', from), h('label', null, '끝나는 날', to)),
+      h('label', { class: 'check' }, keep, '내가 바꾼 칸과 메모는 그대로 두기'), buildBtn);
+
+    var legend = h('div', { class: 'cc-legend' }, h('span', null, h('i', { style: 'background:#fff' }), '요일별 기준 교시 안'),
+      h('span', null, h('i', { style: 'background:repeating-linear-gradient(135deg,#F5F5F8,#F5F5F8 3px,#ECEDF2 3px,#ECEDF2 6px)' }), '기준 밖'),
+      h('span', null, h('i', { style: 'background:#fff;box-shadow:inset 0 0 0 2px #5B3A8E' }), '전담·특별실 배정'));
+    return [
+      h('div', { class: 'cc-split' },
+        card('기초시간표', termSeg, h('p', { class: 'muted' }, '칸을 누르면 과목을 골라요. 흰 칸(요일별 기준 교시)을 채우면 편성 시수와 맞아요.'), dirtyNote, tableBox, legend, h('div', { class: 'cc-bar' }, tools)),
+        h('div', { class: 'cc-side' }, card(term + '학기 시수 편성 현황', null, h('p', { class: 'muted' }, '주간 × 그 요일 수업일수로 셈한 값이에요. 행사·단축 수업은 연간시간표에서 반영돼요.'), wrapTable(statsBox)),
+          card('전담·특별실', null, spList))),
+      annualCard
+    ];
+  }
+
+  /** 기초시간표 칸 고르기 */
+  function cellPicker(t, key, grid, sp, onDone) {
+    var p = key.split('-');
+    var cur = grid[key];
+    var place = h('input', { type: 'text', maxlength: '20', value: cur ? cur.place : '', placeholder: '장소 (예: 강당, 과학실)', 'aria-label': '장소' });
+    var dlg;
+    function pick(sub) {
+      if (!sub) delete grid[key];
+      else grid[key] = { subject: sub, place: place.value.trim() };
+      dlg.close(); onDone();
+    }
+    var picks = h('div', { class: 'cc-picks' }, t.subjectsAll.map(function (s) {
+      return h('button', { type: 'button', class: 'cc-pick' + (cur && cur.subject === s ? ' on' : ''), style: subjStyle(s), onclick: function () { pick(s); } }, s);
+    }), h('button', { type: 'button', class: 'cc-pick clear', onclick: function () { pick(''); } }, '비우기'));
+    var spBox = sp ? h('div', { class: 'hint', style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between' },
+      h('span', null, '학교 전담 배정: ' + sp.subject + (sp.place ? ' · ' + sp.place : '') + (sp.teacher ? ' · ' + sp.teacher : '')),
+      h('button', { type: 'button', class: 'btn mini', onclick: function () { place.value = sp.place; pick(sp.subject); } }, '전담 넣기')) : null;
+    dlg = dialog('월화수목금토'.charAt(Number(p[0]) - 1) + '요일 ' + p[1] + '교시', h('div', { class: 'cc-wrap' }, spBox, h('label', { class: 'muted', style: 'display:flex;flex-direction:column;gap:6px' }, '장소 (먼저 쓰고 과목을 누르세요)', place), picks));
+  }
+
+  function printBase(t, term, grid, days, maxP) {
+    var rows = [];
+    for (var p = 1; p <= maxP; p++) {
+      rows.push(h('tr', null, h('th', null, p + '교시'), days.map(function (d) { var c = grid[d + '-' + p]; return h('td', null, c ? c.subject : '', c && c.place ? h('div', { style: 'font-size:9px' }, c.place) : null); })));
+    }
+    printNode(term + '학기 기초시간표', h('div', null, h('h1', null, t.year + '학년도 ' + t.grade + '학년 ' + t.classNo + '반 ' + term + '학기 시간표'),
+      h('table', { style: 'font-size:16px' }, h('tr', null, h('th', null, ''), days.map(function (d) { return h('th', null, '월화수목금토'.charAt(d - 1)); })), rows)), true);
+  }
+
+  /* ---------- 연간시간표 (한 주씩) ---------- */
+  function drawWeek(w, content, go) {
+    TT.week = w.weekStart;
+    var reload = function (r) { content.innerHTML = ''; D.add(content, drawWeek(r, content, go)); };
+    var nav = function (iso) { D.loadInto(content, 'getAnnualWeek', [iso], function (r) { return drawWeek(r, content, go); }); };
+    if (!w.hasAnnual) {
+      return card('연간시간표가 아직 없어요', null, h('p', { class: 'muted' }, '기초시간표를 만든 뒤 "연간시간표 만들기"를 누르면 한 해 시간표가 저절로 채워져요.'),
+        btn('기초시간표로 가기', function () { go('base'); }));
+    }
+    var weekNo = Math.round((pd(w.weekStart) - pd(mondayOf(w.term1Start || w.from))) / (7 * 86400000)) + 1;
+    var monthSel = h('select', { 'aria-label': '달 고르기' }, (function () {
+      var y = Number(w.from.slice(0, 4)), out = [];
+      var cur = addD(w.weekStart, 3).slice(0, 8) + '01';
+      for (var i = 0; i < 12; i++) { var m = (2 + i) % 12 + 1, v = (m >= 3 ? y : y + 1) + '-' + pad(m) + '-01'; out.push(h('option', { value: v, selected: v === cur ? true : null }, m + '월')); }
+      return out;
+    })());
+    monthSel.addEventListener('change', function () { nav(monthSel.value); });
+    var bar = h('div', { class: 'cc-bar' },
+      h('button', { type: 'button', class: 'btn ghost mini', disabled: w.weekStart <= mondayOf(w.from) ? true : null, onclick: function () { nav(addD(w.weekStart, -7)); } }, icon('chevL', 18), '이전 주'),
+      h('b', null, mdw(w.weekStart).replace(/ \(.\)/, '') + ' ~ ' + mdw(w.days[w.days.length - 1].date).replace(/ \(.\)/, '') + (weekNo >= 1 ? ' · ' + weekNo + '주' : '')),
+      h('button', { type: 'button', class: 'btn ghost mini', disabled: w.weekEnd >= w.to ? true : null, onclick: function () { nav(addD(w.weekStart, 7)); } }, '다음 주', icon('chevR', 18)),
+      h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { nav(D.S.boot.today); } }, '이번 주'), monthSel,
+      h('span', { class: 'grow' }),
+      btn('이번 주 인쇄', function () { printWeek(w); }, 'ghost mini', 'printer'),
+      btn('1년 인쇄', function (e) { printAnnual(e.currentTarget); }, 'ghost mini', 'printer'),
+      btn('CSV', function (e) { csvAnnual(e.currentTarget); }, 'ghost mini', 'download'));
+    var bellMap = {};
+    w.bell.forEach(function (b) { bellMap[b.period] = b; });
+    var maxP = Math.min(10, w.maxPeriod);
+    var head = h('tr', null, h('th', { class: 'p' }, '교시'), w.days.map(function (d) {
+      return h('th', { class: d.date === D.S.boot.today ? 'today' : '' }, '월화수목금토'.charAt(d.day - 1) + ' ' + md(d.date),
+        d.events.length ? h('div', { style: 'font-size:11px;font-weight:400;color:var(--main-dark);white-space:normal' }, d.events.map(function (e) { return e.title; }).join(', ')) : null);
+    }));
+    var rows = [];
+    for (var p = 1; p <= maxP; p++) {
+      var b = bellMap[p];
+      var tds = [h('th', { class: 'p' }, p + '교시', b ? h('small', null, b.start) : null)];
+      w.days.forEach(function (d) {
+        if (d.kind !== 'class') {
+          if (p === 1) tds.push(h('td', { rowspan: String(maxP), class: 'cc-dayoff k-' + d.kind }, d.name || DAY_KIND[d.kind]));
+          return;
+        }
+        var s = null;
+        d.slots.forEach(function (x) { if (x.period === p) s = x; });
+        if (!s && p > d.periods) { tds.push(h('td')); return; }
+        tds.push(h('td', null, slotBtn(w, d, p, s, reload)));
+      });
+      rows.push(h('tr', null, tds));
+    }
+    var legend = h('div', { class: 'cc-legend' },
+      h('span', null, h('i', { style: 'background:#fff' }), '기초시간표대로'), h('span', null, h('i', { style: 'background:#F1EAC8' }), '바꾼 시간'),
+      h('span', null, h('i', { style: 'background:#D7EEF6' }), '행사'), h('span', null, h('i', { style: 'background:#FDF3E7' }), '더한 시간'),
+      h('span', null, h('i', { style: 'background:#E6F4EA' }), '학교자율시간'), h('span', null, h('i', { style: 'background:var(--apricot);border-radius:50%;width:8px;height:8px' }), '메모'));
+    // 이번 주 시수
+    var weekCount = {};
+    w.days.forEach(function (d) { d.slots.forEach(function (s) { weekCount[s.subject] = (weekCount[s.subject] || 0) + 1; }); });
+    var stats = w.stats.filter(function (r) { return r.planned || r.used; }).map(function (r) {
+      return h('tr', null, h('td', { class: 'l' }, r.subject), h('td', null, weekCount[r.subject] || 0), h('td', null, r.used), h('td', null, r.planned), diffCell(r.used - r.planned));
+    });
+    return [
+      card('연간시간표', null, bar, h('p', { class: 'muted' }, '칸을 누르면 과목을 바꾸거나 메모를 남겨요. 바꾼 칸은 진도표·주간학습안내에 바로 반영돼요.'),
+        h('div', { class: 'table-wrap' }, h('table', { class: 'cc-tt', style: 'min-width:560px' }, h('thead', null, head), h('tbody', null, rows))), legend),
+      card('시수 한눈에', h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { go('stats'); } }, '시수 통계로'),
+        wrapTable(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, '과목'), h('th', null, '이번 주'), h('th', null, '1년 편성'), h('th', null, '기준'), h('th', null, '차이'))), h('tbody', null, stats))))
+    ];
+  }
+  function mondayOf(iso) { var w = dowOf(iso); return addD(iso, w === 0 ? -6 : 1 - w); }
+
+  function slotBtn(w, d, p, s, reload) {
+    var label = '월화수목금토'.charAt(d.day - 1) + ' ' + md(d.date) + ' ' + p + '교시 ' + (s ? s.subject + ' (' + SLOT_KIND[s.kind] + ')' : '비어 있음');
+    return h('button', { type: 'button', class: 'cc-cell' + (s ? ' k-' + s.kind : ' empty'), 'aria-label': label, title: s && s.memo ? s.memo : (s && s.eventTitle ? s.eventTitle : ''), onclick: function () { slotDialog(w, d, p, s, reload); } },
+      s && s.memo ? h('i', { class: 'memo' }) : null,
+      h('b', { style: s ? 'color:' + subjColor(s.subject)[1] : '' }, s ? s.subject : '+'),
+      s && s.kind === 'event' && s.eventTitle ? h('small', null, s.eventTitle) : s && s.kind === 'changed' && s.base ? h('small', null, '원래 ' + s.base) : s && s.memo ? h('small', null, s.memo) : null);
+  }
+
+  function slotDialog(w, d, p, s, reload) {
+    var dlg;
+    var memo = h('input', { type: 'text', maxlength: '100', value: s ? s.memo : '', placeholder: '메모 (예: 과학실 예약, 보강)', 'aria-label': '메모' });
+    function send(sub, b) { act(b, 'setAnnualSlot', [d.date, p, sub, memo.value], function (r) { dlg.close(); toast(sub ? '바꿨어요' : '이 시간을 비웠어요'); reload(r); }); }
+    var picks = h('div', { class: 'cc-picks' }, w.subjects.map(function (x) {
+      var b = h('button', { type: 'button', class: 'cc-pick' + (s && s.subject === x ? ' on' : ''), style: subjStyle(x), onclick: function () { send(x, b); } }, x);
+      return b;
+    }));
+    var info = [];
+    if (s) info.push(h('span', { class: 'pill' }, SLOT_KIND[s.kind]));
+    if (s && s.base && s.base !== s.subject) info.push(h('span', { class: 'pill' }, '기초시간표: ' + s.base));
+    if (s && s.eventTitle) info.push(h('span', { class: 'pill soon' }, '행사: ' + s.eventTitle));
+    var saveMemo = s ? h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { send(s.subject, saveMemo); } }, '메모만 저장') : null;
+    var resetBtn = h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { act(resetBtn, 'resetAnnualSlot', [d.date, p], function (r) { dlg.close(); toast('기초시간표대로 되돌렸어요'); reload(r); }); } }, '기초시간표대로');
+    var clearBtn = s ? h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { if (window.confirm('이 시간을 비울까요? (수업이 없는 시간이 돼요)')) send('', clearBtn); } }, '이 시간 비우기') : null;
+    dlg = dialog(mdw(d.date) + ' ' + p + '교시', h('div', { class: 'cc-wrap' }, info.length ? h('div', { class: 'chips' }, info) : null,
+      s && s.kind === 'event' ? h('p', { class: 'muted' }, '행사 시간이에요. 행사 자체를 바꾸려면 학사일정·행사에서 고쳐 주세요.') : null,
+      h('label', { class: 'muted', style: 'display:flex;flex-direction:column;gap:6px' }, '메모', memo), h('span', { class: 'muted' }, '과목을 누르면 바로 바뀌어요'), picks,
+      h('div', { class: 'cc-bar' }, saveMemo, resetBtn, clearBtn)));
+  }
+
+  function printWeek(w) {
+    var maxP = Math.min(10, w.maxPeriod);
+    var rows = [];
+    for (var p = 1; p <= maxP; p++) {
+      rows.push(h('tr', null, h('th', null, p + '교시'), w.days.map(function (d) {
+        if (d.kind !== 'class') return h('td', { class: 'off' }, p === 1 ? (d.name || DAY_KIND[d.kind]) : '');
+        var s = null; d.slots.forEach(function (x) { if (x.period === p) s = x; });
+        return h('td', { class: s && s.kind === 'changed' ? 'chg' : s && s.kind === 'event' ? 'evt' : '' }, s ? s.subject : '', s && s.memo ? h('div', { style: 'font-size:9px' }, s.memo) : null);
+      })));
+    }
+    printNode('주간 시간표', h('div', null, h('h1', null, md(w.weekStart) + ' ~ ' + md(w.days[w.days.length - 1].date) + ' 시간표'),
+      h('table', { style: 'font-size:15px' }, h('tr', null, h('th', null, ''), w.days.map(function (d) { return h('th', null, '월화수목금토'.charAt(d.day - 1) + ' ' + md(d.date), d.events.length ? h('div', { style: 'font-size:10px;font-weight:400' }, d.events.map(function (e) { return e.title; }).join(', ')) : null); })), rows)), true);
+  }
+
+  function printAnnual(b) {
+    act(b, 'getAnnualAll', [], function (a) {
+      var by = {};
+      a.slots.forEach(function (s) { (by[s[0]] = by[s[0]] || {})[s[1]] = s; });
+      var dayInfo = {};
+      a.days.forEach(function (d) { dayInfo[d.date] = d; });
+      var first = a.slots.length ? a.slots[0][0] : null, last = a.slots.length ? a.slots[a.slots.length - 1][0] : null;
+      if (!first) return toast('연간시간표가 비어 있어요');
+      var weeks = h('div', { class: 'grid2' });
+      for (var mon = mondayOf(first); mon <= last; mon = addD(mon, 7)) {
+        var ds = [0, 1, 2, 3, 4].map(function (i) { return addD(mon, i); });
+        var maxP = 0;
+        ds.forEach(function (x) { Object.keys(by[x] || {}).forEach(function (pp) { maxP = Math.max(maxP, Number(pp)); }); });
+        if (!maxP) continue;
+        var rows = [];
+        for (var p = 1; p <= maxP; p++) {
+          rows.push(h('tr', null, h('th', null, p), ds.map(function (x) {
+            var s = by[x] && by[x][p];
+            if (!s) return h('td', { class: dayInfo[x] && dayInfo[x].kind !== 'class' ? 'off' : '' }, p === 1 && dayInfo[x] && dayInfo[x].kind !== 'class' ? (dayInfo[x].name || '') : '');
+            return h('td', { class: s[3] === 'changed' ? 'chg' : s[3] === 'event' ? 'evt' : '' }, s[2]);
+          })));
+        }
+        weeks.appendChild(h('div', { class: 'wk' }, h('h2', null, md(mon) + ' ~ ' + md(ds[4])), h('table', null, h('tr', null, h('th', null, ''), ds.map(function (x) { return h('th', null, '월화수목금'.charAt(dowOf(x) - 1) + ' ' + md(x)); })), rows)));
+      }
+      var st = a.stats.filter(function (r) { return r.planned || r.used; });
+      printNode('연간시간표', h('div', null, h('h1', null, a.year + '학년도 ' + a.grade + '학년 ' + a.classNo + '반 연간시간표'),
+        h('table', { style: 'margin-bottom:8px' }, h('tr', null, h('th', null, '과목'), st.map(function (r) { return h('th', null, r.subject); })),
+          h('tr', null, h('th', null, '편성'), st.map(function (r) { return h('td', null, r.used); })), h('tr', null, h('th', null, '기준'), st.map(function (r) { return h('td', null, r.planned); }))), weeks), false);
+    });
+  }
+  function csvAnnual(b) {
+    act(b, 'getAnnualAll', [], function (a) {
+      var rows = [['날짜', '요일', '교시', '과목', '종류', '메모']];
+      a.slots.forEach(function (s) { rows.push([s[0], DOW[dowOf(s[0])], s[1], s[2], SLOT_KIND[s[3]] || s[3], s[4]]); });
+      downloadCsv(a.year + '_' + a.grade + '-' + a.classNo + '_연간시간표.csv', rows);
+    });
+  }
+
+  /* ---------- 시수 통계 ---------- */
+  function drawStats(t, content, go) {
+    var redraw = function (r) { content.innerHTML = ''; D.add(content, drawStats(r, content, go)); };
+    var tot = { p1: 0, u1: 0, p2: 0, u2: 0, p: 0, u: 0 };
+    var rows = t.stats.map(function (r) {
+      tot.p1 += r.term1; tot.u1 += r.used1; tot.p2 += r.term2; tot.u2 += r.used2; tot.p += r.planned; tot.u += r.used;
+      return h('tr', null, h('td', { class: 'l' }, h('span', { class: 'cc-dot', style: 'background:' + subjColor(r.subject)[0] + ';border:1px solid ' + subjColor(r.subject)[1] }), r.subject, r.source === 'autonomy' ? h('small', { class: 'muted' }, ' 자율') : r.source === 'other' ? h('small', { class: 'muted' }, ' (편성에 없음)') : null),
+        h('td', null, r.term1), h('td', null, r.used1), diffCell(r.used1 - r.term1), h('td', null, r.term2), h('td', null, r.used2), diffCell(r.used2 - r.term2),
+        h('td', null, r.planned), h('td', null, r.used), diffCell(r.used - r.planned));
+    });
+    rows.push(h('tr', { class: 'sum' }, h('td', { class: 'l' }, '합계'), h('td', null, tot.p1), h('td', null, tot.u1), diffCell(tot.u1 - tot.p1), h('td', null, tot.p2), h('td', null, tot.u2), diffCell(tot.u2 - tot.p2), h('td', null, tot.p), h('td', null, tot.u), diffCell(tot.u - tot.p)));
+    var table = h('table', { class: 'cc-tbl' }, h('thead', null,
+      h('tr', null, h('th', { class: 'l', rowspan: '2' }, '과목'), h('th', { colspan: '3' }, '1학기'), h('th', { colspan: '3' }, '2학기'), h('th', { colspan: '3' }, '연간')),
+      h('tr', null, h('th', null, '기준'), h('th', null, '편성'), h('th', null, '증감'), h('th', null, '기준'), h('th', null, '편성'), h('th', null, '증감'), h('th', null, '기준'), h('th', null, '편성'), h('th', null, '증감'))), h('tbody', null, rows));
+    var fit = btn('연간 시수 자동 맞추기', function () {
+      act(fit, 'autoFitHours', [false], function (r) { fitDialog(r, redraw); });
+    }, '', 'wand');
+    var csv = btn('CSV', function () {
+      var out = [['과목', '1학기 기준', '1학기 편성', '2학기 기준', '2학기 편성', '연간 기준', '연간 편성']];
+      t.stats.forEach(function (r) { out.push([r.subject, r.term1, r.used1, r.term2, r.used2, r.planned, r.used]); });
+      downloadCsv(t.year + '_' + t.grade + '-' + t.classNo + '_시수통계.csv', out);
+    }, 'ghost', 'download');
+    var pr = btn('인쇄', function () { printNode('시수 통계', h('div', null, h('h1', null, t.year + '학년도 ' + t.grade + '학년 ' + t.classNo + '반 연간 시수 통계'), table.cloneNode(true)), true); }, 'ghost', 'printer');
+    if (!t.annual) return card('시수 통계', null, h('p', { class: 'muted' }, '연간시간표를 만들면 과목별로 실제 들어간 시수를 셀 수 있어요.'), btn('기초시간표로 가기', function () { go('base'); }));
+    return card('연간 시수 통계', h('div', { class: 'cc-bar' }, csv, pr),
+      h('p', { class: 'muted' }, '"기준"은 시수 편제의 우리 반 편성 시수, "편성"은 연간시간표에 실제로 들어간 시수예요. 모자라면 주의 색으로 보여요.'),
+      wrapTable(table), h('div', { class: 'cc-bar' }, fit, h('span', { class: 'muted' }, '남는 과목 칸을 모자란 과목으로 바꿔요. 행사·학교자율시간 칸은 그대로 둬요.')));
+  }
+
+  function fitDialog(r, redraw) {
+    var dlg;
+    if (!r.changes.length) {
+      dlg = dialog('연간 시수 자동 맞추기', h('div', { class: 'cc-wrap' }, h('p', null, '바꿀 칸이 없어요.'),
+        r['short'].length ? h('div', { class: 'warn' }, '칸이 모자라 맞출 수 없는 과목: ', r['short'].map(function (x) { return x.term + '학기 ' + x.subject + ' ' + x.hours + '시간'; }).join(', '), '. 연장 수업이나 행사 시간을 확인해 주세요.') : h('p', { class: 'muted' }, '모든 과목이 기준과 맞거나 남아요.')));
+      return;
+    }
+    var sum = {};
+    r.changes.forEach(function (c) { var k = c.from + ' → ' + c.to; sum[k] = (sum[k] || 0) + 1; });
+    var apply = btn(r.changes.length + '칸 바꾸기', function () {
+      act(apply, 'autoFitHours', [true], function (x) { dlg.close(); toast(x.changes.length + '칸을 바꿨어요'); run('getCourseTimetable').then(redraw).catch(function (e) { toast(errMsg(e)); }); });
+    });
+    dlg = dialog('연간 시수 자동 맞추기', h('div', { class: 'cc-wrap' },
+      h('p', null, '아래처럼 ' + r.changes.length + '칸을 바꾸면 기준 시수에 맞아요. 학기 끝 쪽부터 하루에 한 칸씩 고르게 골랐어요.'),
+      h('div', { class: 'chips' }, Object.keys(sum).map(function (k) { return h('span', { class: 'pill' }, k + ' ' + sum[k] + '칸'); })),
+      r['short'].length ? h('div', { class: 'warn' }, '칸이 모자라 다 맞추지 못하는 과목: ', r['short'].map(function (x) { return x.term + '학기 ' + x.subject + ' ' + x.hours + '시간'; }).join(', ')) : null,
+      h('div', { class: 'cc-scroll', style: 'max-height:260px' }, wrapTable(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', null, '날짜'), h('th', null, '교시'), h('th', null, '지금'), h('th', null, '바꿀 과목'))),
+        h('tbody', null, r.changes.slice(0, 300).map(function (c) { return h('tr', null, h('td', null, mdw(c.date)), h('td', null, c.period), h('td', null, c.from), h('td', null, h('b', null, c.to))); }))))),
+      h('div', { class: 'cc-bar' }, apply, h('button', { type: 'button', class: 'btn ghost', onclick: function () { dlg.close(); } }, '그만두기'))), true);
+  }
+
+  /* ======================= 종합 점검 ======================= */
+  D.tv.check = function () {
+    var box = h('div', { class: 'cc-wrap' });
+    D.loadInto(box, 'getCourseCheck', [], function (r) {
+      var warn = r.issues.filter(function (x) { return x.level === 'warn'; }).length;
+      var okN = r.issues.filter(function (x) { return x.level === 'ok'; }).length;
+      var TAB = { plan: '시수 편제', schedule: '학사일정·행사', ttable: '시간표', autonomy: '학교자율시간', progress: '진도표', weekly: '주간학습안내' };
+      return [
+        h('div', { class: 'grid' }, h('div', { class: 'stat' + (warn ? ' warn' : '') }, h('b', null, warn), '고칠 것'), h('div', { class: 'stat' }, h('b', null, okN), '잘 된 것'),
+          h('div', { class: 'stat' }, h('b', null, r.issues.length - warn - okN), '알아 둘 것')),
+        card(r.year + '학년도 ' + r.grade + '학년 교육과정 종합 점검', btn('다시 점검', function () { D.go('course', 'check'); }, 'ghost mini'),
+          h('p', { class: 'muted' }, '학사일정, 시수 편제, 기초·연간시간표가 기준에 맞는지 살펴봐요. "바로 가기"를 누르면 고칠 곳으로 가요.'),
+          r.issues.map(function (x) {
+            return h('div', { class: 'cc-issue ' + x.level }, h('span', { class: 'ic' }, icon(x.level === 'warn' ? 'alert' : x.level === 'ok' ? 'check' : 'info', 18)),
+              h('div', { class: 'grow' }, h('b', null, x.title), x.detail ? h('span', { class: 'muted' }, x.detail) : null),
+              x.tab && TAB[x.tab] && D.mod(x.tab === 'autonomy' ? 'autonomy' : x.tab === 'progress' ? 'progress' : x.tab === 'weekly' ? 'weekly' : 'curriculum') ? h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { D.go('course', x.tab); } }, TAB[x.tab] + ' 바로 가기') : null);
+          }))
+      ];
+    });
+    return box;
+  };
+
+  /* ======================= 설정 → 기능별 설정 ======================= */
+  D.settingsCards.push({ mod: 'curriculum', render: function () {
+    var body = h('div', { class: 'cc-wrap' });
+    var c = card('교육과정: 일과 시간·전담 배정', null, body);
+    D.loadInto(body, 'getCourseSettings', [], function (r) { return drawCourseSettings(r, body); });
+    return c;
+  } });
+
+  function drawCourseSettings(r, body) {
+    var redraw = function (x) { body.innerHTML = ''; D.add(body, drawCourseSettings(x, body)); };
+    var canBell = r.admin || !r.commonConnected;
+    var who = r.admin ? h('p', { class: 'hint' }, '이 앱의 선생님이 학교 교육과정 담당자예요 (학교 공통 자료를 만든 선생님). 여기서 고친 일과 시간과 전담 배정은 모든 반에 들어가요.')
+      : h('details', null, h('summary', null, '학교 교육과정 담당자란?'),
+        h('p', { class: 'muted' }, '학교 공통 자료(시트)를 만든 선생님이 교육과정 담당자예요. 담당 선생님 앱에서만 학교 학사일정·기준 시수·행사·일과 시간·전담 배정을 고칠 수 있어요. 다른 반은 그대로 받아 쓰고, 필요하면 우리 반 것만 바꿔요.'),
+        r.commonConnected ? null : h('p', { class: 'muted' }, '지금은 공통 자료가 연결되지 않아서 일과 시간은 우리 반 것으로 저장돼요.'));
+    // 일과 시간
+    var bm = {};
+    r.bell.forEach(function (b) { bm[b.period] = b; });
+    var ins = [];
+    var bellRows = [];
+    for (var p = 0; p <= 7; p++) {
+      var b = bm[p] || { start: '', end: '' };
+      var st = h('input', { type: 'text', value: b.start, placeholder: '09:00', maxlength: '5', 'aria-label': (p ? p + '교시' : '아침 활동') + ' 시작', style: 'width:84px', disabled: canBell ? null : true });
+      var en = h('input', { type: 'text', value: b.end, placeholder: '09:40', maxlength: '5', 'aria-label': (p ? p + '교시' : '아침 활동') + ' 끝', style: 'width:84px', disabled: canBell ? null : true });
+      ins.push({ period: p, st: st, en: en });
+      bellRows.push(h('tr', null, h('td', { class: 'l' }, p ? p + '교시' : '아침 활동'), h('td', null, st), h('td', null, en)));
+    }
+    var bellSave = canBell ? btn('일과 시간 저장', function () {
+      act(bellSave, 'saveSchoolBell', [ins.map(function (x) { return { period: x.period, start: x.st.value, end: x.en.value }; })], function (x) { toast('일과 시간을 저장했어요'); redraw(x); });
+    }) : null;
+    // 전담
+    var spBlock;
+    if (r.admin) {
+      var g = h('select', { 'aria-label': '학년' }, [1, 2, 3, 4, 5, 6].map(function (x) { return h('option', { value: x }, x + '학년'); }));
+      g.value = String(r.grade);
+      var cn = h('input', { type: 'number', min: '1', max: '30', value: String(r.classNo || 1), 'aria-label': '반', style: 'width:72px' });
+      var tm = h('select', { 'aria-label': '학기' }, h('option', { value: '' }, '두 학기'), h('option', { value: '1' }, '1학기'), h('option', { value: '2' }, '2학기'));
+      var dy = h('select', { 'aria-label': '요일' }, ['월', '화', '수', '목', '금', '토'].map(function (x, i) { return h('option', { value: i + 1 }, x); }));
+      var pe = h('select', { 'aria-label': '교시' }, [1, 2, 3, 4, 5, 6, 7, 8].map(function (x) { return h('option', { value: x }, x + '교시'); }));
+      var su = h('input', { type: 'text', maxlength: '30', placeholder: '과목 (예: 영어)', 'aria-label': '과목', style: 'width:120px' });
+      var pl = h('input', { type: 'text', maxlength: '30', placeholder: '장소', 'aria-label': '장소', style: 'width:110px' });
+      var te = h('input', { type: 'text', maxlength: '20', placeholder: '전담 선생님', 'aria-label': '전담 선생님', style: 'width:110px' });
+      var addSp = btn('배정 더하기', function () {
+        act(addSp, 'saveSpecialRoom', [{ grade: g.value, classNo: cn.value, term: tm.value, day: dy.value, period: pe.value, subject: su.value, place: pl.value, teacher: te.value }], function (x) { toast('배정했어요'); redraw(x); });
+      });
+      spBlock = [h('div', { class: 'form-row' }, h('label', null, '학년', g), h('label', null, '반', cn), h('label', null, '학기', tm), h('label', null, '요일', dy), h('label', null, '교시', pe),
+        h('label', null, '과목', su), h('label', null, '장소', pl), h('label', null, '선생님', te)), addSp];
+    } else spBlock = [h('p', { class: 'muted' }, '전담·특별실 배정은 담당 선생님이 정해요. 우리 반에 배정된 시간은 기초시간표에 보라색 테두리로 보여요.')];
+    var spRows = r.special.map(function (x) {
+      var del = r.admin ? h('button', { type: 'button', class: 'btn ghost mini', onclick: function () { act(del, 'deleteSpecialRoom', [x.id], function (y) { toast('지웠어요'); redraw(y); }); } }, '지우기') : null;
+      return h('tr', null, h('td', null, x.grade ? x.grade + '-' + (x.classNo || '전체') : ''), h('td', null, x.term ? x.term + '학기' : '두 학기'), h('td', null, '월화수목금토'.charAt(x.day - 1) + ' ' + x.period + '교시'),
+        h('td', { class: 'l' }, x.subject), h('td', { class: 'l' }, x.place), h('td', { class: 'l' }, x.teacher), h('td', null, del));
+    });
+    return [who,
+      h('h3', { class: 'group-title' }, '일과 시간'),
+      wrapTable(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, ''), h('th', null, '시작'), h('th', null, '끝'))), h('tbody', null, bellRows))),
+      canBell ? bellSave : h('p', { class: 'muted' }, '일과 시간은 담당 선생님이 정해요.'),
+      h('h3', { class: 'group-title' }, '전담·특별실 배정'), spBlock,
+      spRows.length ? wrapTable(h('table', { class: 'cc-tbl' }, h('thead', null, h('tr', null, h('th', null, '학년-반'), h('th', null, '학기'), h('th', null, '시간'), h('th', { class: 'l' }, '과목'), h('th', { class: 'l' }, '장소'), h('th', { class: 'l' }, '선생님'), h('th'))), h('tbody', null, spRows)))
+        : h('p', { class: 'muted' }, '배정된 시간이 없어요.')];
+  }
 })(window.DH);
 </script>

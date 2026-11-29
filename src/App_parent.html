@@ -97,11 +97,11 @@
   /* ================= 학부모 화면 ================= */
   var PTABS = [
     { id: 'notes', name: '알림장', icon: 'note' }, { id: 'letters', name: '가정통신문', icon: 'mail' },
-    { id: 'tasks', name: '준비물·숙제', icon: 'submit' }, { id: 'booking', name: '상담 예약', icon: 'clock' },
+    { id: 'weekly', name: '주간학습', icon: 'calendar' }, { id: 'tasks', name: '준비물·숙제', icon: 'submit' }, { id: 'booking', name: '상담 예약', icon: 'clock' },
     { id: 'surveys', name: '설문', icon: 'quiz' }, { id: 'album', name: '앨범', icon: 'image' }, { id: 'links', name: '바로가기', icon: 'link' }];
 
   function previewTabs() {
-    return { notes: D.mod('notes'), letters: true, tasks: D.mod('submit'), booking: true, surveys: D.mod('surveys'), album: D.mod('album') };
+    return { notes: D.mod('notes'), weekly: D.mod('weekly') && !!D.weeklyReader, letters: true, tasks: D.mod('submit'), booking: true, surveys: D.mod('surveys'), album: D.mod('album') };
   }
 
   D.parentShell = function () {
@@ -152,6 +152,10 @@
   }
 
   var PV = {};
+  PV.weekly = function (ctx) {
+    if (!D.weeklyReader) return card('주간학습안내', null, h('p', { class: 'muted' }, '아직 볼 수 없어요.'));
+    return D.weeklyReader(function (ws) { return D.run('parentWeekly', ptok(), ws); }, !!ctx.preview, false);
+  };
   PV.notes = function (ctx) {
     return panel(ctx, 'parentNotes', function () {
       return [{ id: 'n1', date: S.boot.today, body: '수학 익힘책 24~25쪽\n내일 체육복 입고 오기\n독서록 1편 쓰기' }];

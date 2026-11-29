@@ -8,7 +8,7 @@
  * 이 앱은 반마다 사본으로 배포해요. 앱 주인 = 그 반 담임이에요.
  */
 var APP_NAME = '담임 도우미';
-var APP_VERSION = '3.0.0';
+var APP_VERSION = '3.1.0';
 
 function doGet(e) {
   var t = HtmlService.createTemplateFromFile('Index');
@@ -740,7 +740,41 @@ var SCHEMA = {
    "endDate",
    "title",
    "grades",
-   "showStudents"
+   "showStudents",
+   "periods",
+   "subjectMap",
+   "kind",
+   "classes"
+  ],
+  "schoolCalendar": [
+   "startDate",
+   "endDate",
+   "kind",
+   "name",
+   "grades"
+  ],
+  "schoolHours": [
+   "grade",
+   "subject",
+   "hours",
+   "term1",
+   "term2",
+   "note"
+  ],
+  "schoolBell": [
+   "period",
+   "start",
+   "end"
+  ],
+  "specialRooms": [
+   "grade",
+   "classNo",
+   "term",
+   "day",
+   "period",
+   "subject",
+   "place",
+   "teacher"
   ],
   "crisisContacts": [
    "situation",
@@ -785,7 +819,42 @@ var SCHEMA = {
    "title",
    "type",
    "showStudents",
-   "showParents"
+   "showParents",
+   "periods",
+   "subjectMap",
+   "evKind"
+  ],
+  "courseHours": [
+   "subject",
+   "base",
+   "planned",
+   "term1",
+   "term2",
+   "note"
+  ],
+  "classCalendar": [
+   "startDate",
+   "endDate",
+   "kind",
+   "name",
+   "action",
+   "refId"
+  ],
+  "baseTimetable": [
+   "term",
+   "day",
+   "period",
+   "subject",
+   "place"
+  ],
+  "annualSlots": [
+   "date",
+   "period",
+   "subject",
+   "kind",
+   "eventId",
+   "memo",
+   "autonomyId"
   ],
   "tasks": [
    "title",
@@ -1080,6 +1149,86 @@ var SCHEMA = {
    "method",
    "topic",
    "noteId"
+  ],
+  "progress": [
+   "subject",
+   "term",
+   "seq",
+   "unit",
+   "content",
+   "pages",
+   "standards",
+   "keyword",
+   "fixedDate",
+   "fixedPeriod",
+   "note",
+   "reason",
+   "groupTheme",
+   "skip"
+  ],
+  "weeklyNotes": [
+   "weekStart",
+   "morning",
+   "notice",
+   "materials",
+   "homework",
+   "published",
+   "schoolNotice",
+   "cells"
+  ],
+  "autonomyCourses": [
+   "name",
+   "type",
+   "grade",
+   "hours1",
+   "hours2",
+   "mode",
+   "weekly",
+   "status",
+   "related",
+   "abbr",
+   "purpose",
+   "contents",
+   "standards",
+   "evalPlan",
+   "approval",
+   "checklist",
+   "placement",
+   "note"
+  ],
+  "autonomyLessons": [
+   "courseId",
+   "seq",
+   "topic",
+   "activity",
+   "standards",
+   "evaluate",
+   "term",
+   "date",
+   "period"
+  ],
+  "autonomySources": [
+   "courseId",
+   "subject",
+   "term",
+   "hours",
+   "note"
+  ],
+  "evalPlans": [
+   "subject",
+   "term",
+   "unit",
+   "standard",
+   "element",
+   "method",
+   "timing",
+   "high",
+   "mid",
+   "low",
+   "kind",
+   "maxScore",
+   "autonomyId",
+   "order"
   ]
  },
  "private": {
@@ -1185,6 +1334,19 @@ var SCHEMA = {
    "studentId",
    "date",
    "text"
+  ],
+  "evalResults": [
+   "planId",
+   "studentId",
+   "level",
+   "score",
+   "note"
+  ],
+  "termComments": [
+   "studentId",
+   "subject",
+   "term",
+   "text"
   ]
  }
 };
@@ -1193,7 +1355,7 @@ var SCHEMA = {
 var LATER_TABS = ["staffNotices"];
 
 // 글자가 아닌 열 (숫자, 참/거짓, 날짜). 나머지 열은 모두 "일반 텍스트" 형식으로 둬요.
-var NONTEXT_COLS = {"settings": ["createdAt"], "schoolEvents": ["createdAt", "date", "endDate", "showStudents"], "crisisContacts": ["createdAt"], "staffNotices": ["createdAt", "pinned"], "classSettings": ["createdAt"], "accounts": ["createdAt", "number", "mustChange", "nameVerified", "failCount", "locked", "lastLoginAt"], "notices": ["createdAt", "startDate", "endDate", "pinned"], "classEvents": ["createdAt", "date", "showStudents", "showParents"], "tasks": ["createdAt", "dueDate", "archived"], "submissions": ["createdAt", "checkedAt", "selfChecked"], "roles": ["createdAt", "seats", "order"], "roleAssignments": ["createdAt", "startDate"], "roleChecks": ["createdAt", "date", "done"], "talks": ["createdAt", "at"], "rules": ["createdAt"], "meetingItems": ["createdAt", "meetingDate"], "polls": ["createdAt", "anonymous", "closesAt"], "pollVotes": ["createdAt"], "praises": ["createdAt", "approved"], "manitto": ["createdAt", "revealDate"], "seating": ["createdAt", "date"], "quizzes": ["createdAt", "open"], "quizAnswers": ["createdAt", "score"], "notes": ["createdAt", "date", "forParents"], "noteReads": ["createdAt", "readAt"], "links": ["createdAt", "order"], "groups": ["createdAt", "active"], "groupPoints": ["createdAt", "amount", "date", "period"], "classMoney": ["createdAt", "amount", "date"], "shopItems": ["createdAt", "price", "stock", "active"], "shopOrders": ["createdAt", "price", "decidedAt"], "materials": ["createdAt", "targetDate", "pinned", "visible"], "assignments": ["createdAt", "dueDate", "open"], "assignmentSubs": ["createdAt", "submittedAt", "late"], "boards": ["createdAt", "open", "needApproval", "allowLikes"], "boardPosts": ["createdAt", "approved", "hidden", "column"], "liveQuestions": ["createdAt", "scaleMax", "open", "anonymous"], "liveAnswers": ["createdAt"], "surveys": ["createdAt", "anonymous", "open", "closesAt", "forStudents", "forParents"], "surveyResponses": ["createdAt"], "album": ["createdAt", "date"], "goals": ["createdAt", "rating"], "readingLogs": ["createdAt", "date", "rating"], "dreamCards": ["createdAt"], "parents": ["createdAt", "lastLoginAt", "failCount"], "letters": ["createdAt", "needsReply", "dueDate"], "letterReplies": ["createdAt", "readAt"], "counselingSlots": ["createdAt", "date", "minutes"], "parentCodes": ["createdAt"], "roster": ["createdAt", "number", "consentBasic", "consentCounseling", "consentPhoto", "consentDate"], "observations": ["createdAt", "date", "forRecord"], "loginLog": ["createdAt", "at"], "helpRequests": ["createdAt", "anonymous", "scheduledDate"], "counselingNotes": ["createdAt", "date", "nextCheckDate"], "supportPlans": ["createdAt", "checkDate"], "guardianContacts": ["createdAt", "date"], "behaviorGoals": ["createdAt", "active"], "behaviorChecks": ["createdAt", "date", "done"], "teacherJournal": ["createdAt", "date"], "moodChecks": ["createdAt", "date", "weather"], "friendSurveys": ["createdAt"], "belongingSurveys": ["createdAt", "q1", "q2", "q3"], "conflicts": ["createdAt"], "journals": ["createdAt", "date"]};
+var NONTEXT_COLS = {"settings": ["createdAt"], "schoolEvents": ["createdAt", "date", "endDate", "showStudents"], "schoolCalendar": ["createdAt", "startDate", "endDate"], "schoolHours": ["createdAt", "grade", "hours", "term1", "term2"], "schoolBell": ["createdAt", "period"], "specialRooms": ["createdAt", "grade", "classNo", "day", "period"], "crisisContacts": ["createdAt"], "staffNotices": ["createdAt", "pinned"], "classSettings": ["createdAt"], "accounts": ["createdAt", "number", "mustChange", "nameVerified", "failCount", "locked", "lastLoginAt"], "notices": ["createdAt", "startDate", "endDate", "pinned"], "classEvents": ["createdAt", "date", "showStudents", "showParents"], "courseHours": ["createdAt", "base", "planned", "term1", "term2"], "classCalendar": ["createdAt", "startDate", "endDate"], "baseTimetable": ["createdAt", "term", "day", "period"], "annualSlots": ["createdAt", "period"], "tasks": ["createdAt", "dueDate", "archived"], "submissions": ["createdAt", "checkedAt", "selfChecked"], "roles": ["createdAt", "seats", "order"], "roleAssignments": ["createdAt", "startDate"], "roleChecks": ["createdAt", "date", "done"], "talks": ["createdAt", "at"], "rules": ["createdAt"], "meetingItems": ["createdAt", "meetingDate"], "polls": ["createdAt", "anonymous", "closesAt"], "pollVotes": ["createdAt"], "praises": ["createdAt", "approved"], "manitto": ["createdAt", "revealDate"], "seating": ["createdAt", "date"], "quizzes": ["createdAt", "open"], "quizAnswers": ["createdAt", "score"], "notes": ["createdAt", "date", "forParents"], "noteReads": ["createdAt", "readAt"], "links": ["createdAt", "order"], "groups": ["createdAt", "active"], "groupPoints": ["createdAt", "amount", "date", "period"], "classMoney": ["createdAt", "amount", "date"], "shopItems": ["createdAt", "price", "stock", "active"], "shopOrders": ["createdAt", "price", "decidedAt"], "materials": ["createdAt", "targetDate", "pinned", "visible"], "assignments": ["createdAt", "dueDate", "open"], "assignmentSubs": ["createdAt", "submittedAt", "late"], "boards": ["createdAt", "open", "needApproval", "allowLikes"], "boardPosts": ["createdAt", "approved", "hidden", "column"], "liveQuestions": ["createdAt", "scaleMax", "open", "anonymous"], "liveAnswers": ["createdAt"], "surveys": ["createdAt", "anonymous", "open", "closesAt", "forStudents", "forParents"], "surveyResponses": ["createdAt"], "album": ["createdAt", "date"], "goals": ["createdAt", "rating"], "readingLogs": ["createdAt", "date", "rating"], "dreamCards": ["createdAt"], "parents": ["createdAt", "lastLoginAt", "failCount"], "letters": ["createdAt", "needsReply", "dueDate"], "letterReplies": ["createdAt", "readAt"], "counselingSlots": ["createdAt", "date", "minutes"], "progress": ["createdAt", "term", "seq", "fixedDate", "fixedPeriod", "skip"], "weeklyNotes": ["createdAt", "weekStart", "published"], "autonomyCourses": ["createdAt", "grade", "hours1", "hours2", "weekly"], "autonomyLessons": ["createdAt", "seq", "evaluate", "term", "date", "period"], "autonomySources": ["createdAt", "term", "hours"], "evalPlans": ["createdAt", "term", "maxScore", "order"], "parentCodes": ["createdAt"], "roster": ["createdAt", "number", "consentBasic", "consentCounseling", "consentPhoto", "consentDate"], "observations": ["createdAt", "date", "forRecord"], "loginLog": ["createdAt", "at"], "helpRequests": ["createdAt", "anonymous", "scheduledDate"], "counselingNotes": ["createdAt", "date", "nextCheckDate"], "supportPlans": ["createdAt", "checkDate"], "guardianContacts": ["createdAt", "date"], "behaviorGoals": ["createdAt", "active"], "behaviorChecks": ["createdAt", "date", "done"], "teacherJournal": ["createdAt", "date"], "moodChecks": ["createdAt", "date", "weather"], "friendSurveys": ["createdAt"], "belongingSurveys": ["createdAt", "q1", "q2", "q3"], "conflicts": ["createdAt"], "journals": ["createdAt", "date"], "evalResults": ["createdAt", "score"], "termComments": ["createdAt", "term"]};
 
 // ==================== setup.gs ====================
 /**
@@ -1543,6 +1705,2377 @@ function studentBoot(token) {
 function studentLogout(token) {
   dropToken_(token);
   return true;
+}
+
+// ==================== autonomy.gs ====================
+/**
+ * 담임 도우미 - 학교자율시간 (설계 마법사, 시수 확보, 차시 계획, 연간시간표 배치, 계획서 출력)
+ *
+ * 근거 (2026년 11월 확인, 실제 운영은 꼭 우리 교육청의 그해 지침을 따르세요):
+ *  - 2022 개정 교육과정 총론: 3~6학년 중 한 학기 이상 편성. 연간 34주 기준으로 교과·창체 수업 시간에서
+ *    "학기별 1주"의 수업 시간을 확보 (3·4학년 986÷34 ≈ 29시간, 5·6학년 1088÷34 = 32시간).
+ *    관련 교과(군)·창체 기준 시수의 20% 범위에서 줄여 편성, 체육·예술(음악/미술)은 기준보다 줄일 수 없음.
+ *    과목 = 교육감 승인 (개설 전 학년도 8월 31일까지 신청이 일반적, 시도마다 다름. 다른 시도 승인 과목은 승인 없이 편성 가능)
+ *    활동 = 학교운영위원회 심의 → 학교장 결재. 과목은 성취기준을 새로 개발, 활동은 개발 또는 재구조화.
+ *    성취기준 코드: 학년 + 교과 첫 글자 + 과목·활동 약칭 + 영역 번호 + 번호 (예 [3사마을02-01]).
+ *    평가 결과는 학기말 종합의견(교과학습발달상황)에 기록.
+ *    참고: 경기도교육청 학교자율시간 안내 https://www.goe.go.kr/resource/old/BBSMSTR_000000030136/BBS_202407240501133081.pdf
+ *  - 시도별 예: 경북 3·4학년 29차시 이상, 5·6학년 32차시 이상 (경북매일 2025.9.10 https://kbmaeil.com/article/20250910500281)
+ *  - 전남: 2025학년도부터 초등 시행, 교육지원청 설계·운영 컨설팅 (https://www.wikitree.co.kr/articles/974091)
+ *    → 최소 시수는 설정에서 고를 수 있게 하고, 법처럼 박아 두지 않아요.
+ */
+
+var AUT_TYPES = { subject: '새 과목 개설', activity: '활동 운영', imported: '다른 시도 승인 과목' };
+var AUT_STATUS = { plan: '계획 중', approval: '승인 필요', running: '운영 중', done: '완료' };
+var AUT_NO_CUT = ['체육', '음악', '미술'];          // 기준 시수보다 줄일 수 없는 교과(군)
+var AUT_CUT_RATE = 0.2;                              // 20% 범위
+var AUT_MAX_LESSONS = 80;
+
+// 2022 개정 교육과정 학년군 기준 시수를 학년당(÷2)으로 나눈 기본값. D의 courseHoursTable_() 이 있으면 그 값을 써요.
+var AUT_DEFAULT_HOURS = {
+  12: { '국어': 241, '수학': 128, '바른 생활': 72, '슬기로운 생활': 112, '즐거운 생활': 200, '창체': 119 },
+  34: { '국어': 204, '사회': 102, '도덕': 34, '수학': 136, '과학': 102, '체육': 102, '음악': 68, '미술': 68, '영어': 68, '창체': 102 },
+  56: { '국어': 204, '사회': 102, '도덕': 34, '수학': 136, '과학': 102, '실과': 68, '체육': 102, '음악': 68, '미술': 68, '영어': 102, '창체': 102 }
+};
+// 교육청 최소 시수 미리 정한 값 (학기마다)
+var AUT_PRESETS = {
+  base: { name: '기본: 1주 수업 시간 (연간 총 시수 ÷ 34)', min: null },
+  gb: { name: '경북 예시 (3·4학년 29, 5·6학년 32차시)', min: { 3: 29, 4: 29, 5: 32, 6: 32 } },
+  custom: { name: '직접 입력 (우리 교육청 지침)', min: null }
+};
+
+function autGroup_(g) { g = Number(g); return g <= 2 ? 12 : g <= 4 ? 34 : 56; }
+function autGrade_() { var g = Number(classInfo_().grade); return g >= 1 && g <= 6 ? g : 4; }
+function autSubjects_(grade) {
+  if (typeof courseSubjects_ === 'function') { try { var s = courseSubjects_(grade); if (s && s.length) return s.slice(); } catch (e) {} }
+  return Object.keys(AUT_DEFAULT_HOURS[autGroup_(grade)]);
+}
+function autJson_(v, def) {
+  if (v === '' || v === null || v === undefined) return def;
+  if (typeof v === 'object') return v;
+  try { var o = JSON.parse(String(v)); return o === null ? def : o; } catch (e) { return def; }
+}
+function autStr_(v, max) { return String(v === undefined || v === null ? '' : v).replace(/\r/g, '').trim().slice(0, max || 200); }
+function autInt_(v, lo, hi) { var n = Math.round(Number(v)); if (!isFinite(n)) n = lo; return Math.max(lo, Math.min(hi, n)); }
+function autOn_() { requireTeacher_(); if (!enabled_('autonomy')) throw new Error('학교자율시간 기능이 꺼져 있어요. 설정 → 기능 켜고 끄기에서 켜 주세요.'); }
+
+/** 우리 반 학년의 기준 시수 {과목: 시간} (학교자율시간 과목 줄은 빼요) */
+function autBase_(grade) {
+  grade = grade || autGrade_();
+  var map = {}, source = 'default';
+  if (typeof courseHoursTable_ === 'function' && Number(grade) === autGrade_()) {
+    try {
+      var names = {};
+      autCourses_().forEach(function (c) { names[c.name] = true; });
+      courseHoursTable_().forEach(function (r) {
+        if (r.autonomyId || names[r.subject]) return;
+        var b = Number(r.base);
+        if (r.subject && isFinite(b)) map[String(r.subject)] = b;
+      });
+      if (Object.keys(map).length) source = 'course';
+    } catch (e) { map = {}; }
+  }
+  if (source === 'default') {
+    var d = AUT_DEFAULT_HOURS[autGroup_(grade)];
+    Object.keys(d).forEach(function (k) { map[k] = d[k]; });
+  }
+  var total = 0; Object.keys(map).forEach(function (k) { total += map[k]; });
+  return { map: map, total: total, source: source };
+}
+
+/* ---------- 설정: 교육청 최소 시수 ---------- */
+
+function autSettings_() {
+  var raw = autJson_(classInfo_().autonomyMin, {});
+  var preset = AUT_PRESETS[raw.preset] ? raw.preset : 'base';
+  var min = {};
+  [3, 4, 5, 6].forEach(function (g) {
+    var v;
+    if (preset === 'base') v = Math.round(autBaseTotal_(g) / 34);
+    else if (preset === 'gb') v = AUT_PRESETS.gb.min[g];
+    else v = raw.min && raw.min[g] !== undefined ? autInt_(raw.min[g], 0, 200) : Math.round(autBaseTotal_(g) / 34);
+    min[g] = v;
+  });
+  return { preset: preset, min: min, note: autStr_(raw.note, 200), presets: Object.keys(AUT_PRESETS).map(function (k) { return { id: k, name: AUT_PRESETS[k].name }; }) };
+}
+function autBaseTotal_(g) {
+  if (Number(g) === autGrade_()) return autBase_(g).total;
+  var d = AUT_DEFAULT_HOURS[autGroup_(g)], t = 0; Object.keys(d).forEach(function (k) { t += d[k]; }); return t;
+}
+
+/** 교사: 최소 시수 정하기 (preset: base / gb / custom, min: {3:29,...}) */
+function setAutonomySettings(preset, min, note) {
+  autOn_();
+  if (!AUT_PRESETS[preset]) throw new Error('알 수 없는 기준이에요.');
+  var m = {};
+  [3, 4, 5, 6].forEach(function (g) { if (min && min[g] !== undefined && min[g] !== '') m[g] = autInt_(min[g], 0, 200); });
+  setKeyValue_(classDb_(), 'classSettings', 'autonomyMin', JSON.stringify({ preset: preset, min: m, note: autStr_(note, 200) }), '학교자율시간 최소 시수 (교육청 지침)');
+  return autSettings_();
+}
+
+/* ---------- 읽기 ---------- */
+
+function autCourses_() {
+  return readTable_(classDb_(), 'autonomyCourses').map(autParse_);
+}
+function autParse_(r) {
+  return {
+    id: String(r.id), name: String(r.name || ''), type: AUT_TYPES[r.type] ? String(r.type) : 'activity', grade: Number(r.grade) || autGrade_(),
+    hours1: Number(r.hours1) || 0, hours2: Number(r.hours2) || 0, mode: r.mode === 'intensive' ? 'intensive' : 'weekly',
+    weekly: Number(r.weekly) || 2, status: AUT_STATUS[r.status] ? String(r.status) : 'plan', related: String(r.related || ''),
+    abbr: String(r.abbr || ''), purpose: autJson_(r.purpose, {}), contents: autJson_(r.contents, { ideas: [], areas: [] }),
+    standards: autJson_(r.standards, []), evalPlan: autJson_(r.evalPlan, []), approval: autJson_(r.approval, {}),
+    checklist: autJson_(r.checklist, {}), placement: autJson_(r.placement, {}), note: String(r.note || '')
+  };
+}
+function autLessons_(courseId) {
+  return readTable_(classDb_(), 'autonomyLessons').filter(function (l) { return !courseId || String(l.courseId) === String(courseId); }).map(function (l) {
+    return { id: String(l.id), courseId: String(l.courseId), seq: Number(l.seq) || 0, topic: String(l.topic || ''), activity: String(l.activity || ''),
+      standards: String(l.standards || ''), evaluate: isTrue_(l.evaluate), term: Number(l.term) || 0, date: fmtDate_(l.date), period: Number(l.period) || '' };
+  }).sort(function (a, b) { return a.seq - b.seq; });
+}
+function autSources_(courseId) {
+  return readTable_(classDb_(), 'autonomySources').filter(function (s) { return !courseId || String(s.courseId) === String(courseId); }).map(function (s) {
+    return { id: String(s.id), courseId: String(s.courseId), subject: String(s.subject), term: Number(s.term) === 1 ? 1 : 2, hours: Number(s.hours) || 0, note: String(s.note || '') };
+  });
+}
+
+/**
+ * D(course.gs)가 시수표에 합쳐요. [{subject: 과목명, base: 계획 시수, planned, term1, term2, autonomyId}]
+ * 우리 반 학년의 과목·활동만 (완료된 것도 포함, 그해 시수에 들어가니까요)
+ */
+function autonomyHoursRows_() {
+  var g = autGrade_();
+  return autCourses_().filter(function (c) { return c.grade === g && c.name; }).map(function (c) {
+    var total = c.hours1 + c.hours2;
+    return { subject: c.name, base: total, planned: total, term1: c.hours1, term2: c.hours2, autonomyId: c.id };
+  });
+}
+
+/** D(course.gs)가 기준 시수에서 빼요. {과목: 줄인 시간 (1·2학기 합)} */
+function autonomySourcesSum_() {
+  var out = {};
+  autonomySourcesByTerm_().forEach(function (s) { out[s.subject] = (out[s.subject] || 0) + s.hours; });
+  return out;
+}
+/** 학기까지 나눠서: [{subject, term, hours}] */
+function autonomySourcesByTerm_() {
+  var g = autGrade_(), ids = {};
+  autCourses_().forEach(function (c) { if (c.grade === g) ids[c.id] = true; });
+  var m = {};
+  autSources_().forEach(function (s) {
+    if (!ids[s.courseId] || !s.hours) return;
+    var k = s.subject + '|' + s.term;
+    m[k] = m[k] || { subject: s.subject, term: s.term, hours: 0 };
+    m[k].hours += s.hours;
+  });
+  return Object.keys(m).map(function (k) { return m[k]; });
+}
+
+function autPlaced_(c) {
+  var p = c.placement || {};
+  return (p.t1 || []).length + (p.t2 || []).length;
+}
+function autCanPlace_() { return typeof setSlots_ === 'function' && typeof annualSlots_ === 'function'; }
+
+/** 교사: 학교자율시간 첫 화면 */
+function getAutonomy() {
+  autOn_();
+  var grade = autGrade_();
+  var courses = autCourses_(), lessons = autLessons_(), sources = autSources_();
+  var lc = {}, sc = {};
+  lessons.forEach(function (l) { lc[l.courseId] = (lc[l.courseId] || 0) + 1; });
+  sources.forEach(function (s) { sc[s.courseId] = (sc[s.courseId] || 0) + s.hours; });
+  var termTotals = { 1: 0, 2: 0 };
+  courses.forEach(function (c) { if (c.grade === grade) { termTotals[1] += c.hours1; termTotals[2] += c.hours2; } });
+  return {
+    grade: grade, today: todayStr_(), settings: autSettings_(), base: autBase_(grade), subjects: autSubjects_(grade),
+    termTotals: termTotals, canPlace: autCanPlace_(), types: AUT_TYPES, statuses: AUT_STATUS,
+    courses: courses.map(function (c) {
+      return { id: c.id, name: c.name, type: c.type, status: c.status, grade: c.grade, hours1: c.hours1, hours2: c.hours2, mode: c.mode, weekly: c.weekly,
+        related: c.related, lessons: lc[c.id] || 0, secured: sc[c.id] || 0, standards: (c.standards || []).length, placed: autPlaced_(c),
+        purposeGoal: autStr_((c.purpose || {}).goal, 120) };
+    })
+  };
+}
+
+/** 교사: 과목·활동 하나 (마법사 전체 내용) */
+function getAutonomyCourse(id) {
+  autOn_();
+  var c = autFind_(id);
+  var lessons = autLessons_(c.id), sources = autSources_(c.id);
+  return { course: c, lessons: lessons, sources: sources, check: autCheck_(c, lessons, sources), base: autBase_(c.grade),
+    subjects: autSubjects_(c.grade), settings: autSettings_(), canPlace: autCanPlace_(), sourcesAll: autOtherSources_(c.id) };
+}
+function autFind_(id) {
+  var c = autCourses_().filter(function (x) { return x.id === String(id); })[0];
+  if (!c) throw new Error('과목·활동을 찾지 못했어요. 화면을 새로 고쳐 주세요.');
+  return c;
+}
+/** 다른 과목·활동이 이미 줄인 시간 {과목: 시간} (20% 검사에 같이 넣어요) */
+function autOtherSources_(courseId) {
+  var g = autGrade_(), ids = {}, out = {};
+  autCourses_().forEach(function (c) { if (c.grade === g && c.id !== String(courseId)) ids[c.id] = true; });
+  autSources_().forEach(function (s) { if (ids[s.courseId]) out[s.subject] = (out[s.subject] || 0) + s.hours; });
+  return out;
+}
+
+/* ---------- 저장 ---------- */
+
+function autCode_(grade, related, abbr, area, n) {
+  return '[' + grade + String(related || '').charAt(0) + String(abbr || '') + pad2_(area) + '-' + pad2_(n) + ']';
+}
+
+/** 화면에서 받은 값을 정리해요 (길이 자르기, 모양 맞추기) */
+function autClean_(d, old) {
+  d = d || {};
+  var o = {};
+  o.name = autStr_(d.name, 30);
+  if (!o.name) throw new Error('과목·활동 이름을 써 주세요.');
+  o.type = AUT_TYPES[d.type] ? d.type : 'activity';
+  o.grade = autInt_(d.grade || autGrade_(), 1, 6);
+  o.hours1 = autInt_(d.hours1, 0, 68);
+  o.hours2 = autInt_(d.hours2, 0, 68);
+  o.mode = d.mode === 'intensive' ? 'intensive' : 'weekly';
+  o.weekly = autInt_(d.weekly || 2, 1, 10);
+  o.related = autStr_(d.related, 10);
+  o.abbr = autStr_(d.abbr, 6).replace(/[\s\[\]\-0-9]/g, '');
+  var p = d.purpose || {};
+  o.purpose = { student: autStr_(p.student, 1000), local: autStr_(p.local, 1000), school: autStr_(p.school, 1000), goal: autStr_(p.goal, 1000) };
+  var ct = d.contents || {};
+  o.contents = {
+    ideas: [].concat(ct.ideas || []).slice(0, 6).map(function (x) { return autStr_(x, 300); }).filter(String),
+    areas: [].concat(ct.areas || []).slice(0, 6).map(function (a) {
+      a = a || {}; return { name: autStr_(a.name, 30), knowledge: autStr_(a.knowledge, 500), skills: autStr_(a.skills, 500), values: autStr_(a.values, 500) };
+    }).filter(function (a) { return a.name || a.knowledge || a.skills || a.values; })
+  };
+  var cnt = {};
+  o.standards = [].concat(d.standards || []).slice(0, 30).map(function (s) {
+    s = s || {};
+    var area = autInt_(s.area || 1, 1, 9);
+    cnt[area] = (cnt[area] || 0) + 1;
+    var auto = s.auto !== false;
+    var code = auto ? autCode_(o.grade, o.related, o.abbr, area, cnt[area]) : autStr_(s.code, 30);
+    return { code: code, auto: auto, area: area, text: autStr_(s.text, 400), origin: autStr_(s.origin, 300) };
+  }).filter(function (s) { return s.text; });
+  o.evalPlan = [].concat(d.evalPlan || []).slice(0, 12).map(function (e) {
+    e = e || {};
+    return { element: autStr_(e.element, 200), standard: autStr_(e.standard, 200), method: autStr_(e.method, 40), timing: autStr_(e.timing, 40),
+      high: autStr_(e.high, 300), mid: autStr_(e.mid, 300), low: autStr_(e.low, 300), neis: autStr_(e.neis, 500) };
+  }).filter(function (e) { return e.element || e.high; });
+  var ap = d.approval || {};
+  o.approval = { source: autStr_(ap.source, 100), approvedBy: autStr_(ap.approvedBy, 40), approvedNo: autStr_(ap.approvedNo, 60),
+    approvedDate: autStr_(ap.approvedDate, 10), requestDate: autStr_(ap.requestDate, 10), committeeDate: autStr_(ap.committeeDate, 10),
+    consultDate: autStr_(ap.consultDate, 10), school: autStr_(ap.school, 40), writer: autStr_(ap.writer, 40) };
+  var ck = d.checklist || {}, okk = {};
+  Object.keys(ck).slice(0, 30).forEach(function (k) { if (/^[a-z0-9]{1,12}$/i.test(k)) okk[k] = !!ck[k]; });
+  o.checklist = okk;
+  o.note = autStr_(d.note, 1000);
+  o.status = AUT_STATUS[d.status] ? d.status : (old ? old.status : (o.type === 'subject' ? 'approval' : 'plan'));
+  return o;
+}
+function autRow_(o) {
+  return { name: o.name, type: o.type, grade: o.grade, hours1: o.hours1, hours2: o.hours2, mode: o.mode, weekly: o.weekly, status: o.status,
+    related: o.related, abbr: o.abbr, purpose: JSON.stringify(o.purpose), contents: JSON.stringify(o.contents), standards: JSON.stringify(o.standards),
+    evalPlan: JSON.stringify(o.evalPlan), approval: JSON.stringify(o.approval), checklist: JSON.stringify(o.checklist), note: o.note };
+}
+
+/** 교사: 과목·활동 저장 (id 가 없으면 새로 만들어요. 같은 이름을 두 번 눌러도 하나만 생겨요) */
+function saveAutonomyCourse(d) {
+  autOn_();
+  d = d || {};
+  var id = d.id ? String(d.id) : '';
+  var saved = withLock_(function () {
+    if (id) {
+      var old = autFind_(id);
+      var o = autClean_(d, old);
+      updateRecord_(classDb_(), 'autonomyCourses', id, autRow_(o));
+      return id;
+    }
+    var o2 = autClean_(d, null);
+    if (autCourses_().length >= 20) throw new Error('과목·활동은 20개까지 만들 수 있어요.');
+    var r = upsert_(classDb_(), 'autonomyCourses', function (x) { return String(x.name) === o2.name && Number(x.grade) === o2.grade; },
+      function (old) { return old ? null : autRow_(o2); });
+    return String(r.id);
+  });
+  return getAutonomyCourse(saved);
+}
+
+/** 교사: 상태만 바꾸기 */
+function setAutonomyStatus(id, status) {
+  autOn_();
+  if (!AUT_STATUS[status]) throw new Error('알 수 없는 상태예요.');
+  autFind_(id);
+  updateRecord_(classDb_(), 'autonomyCourses', String(id), { status: status });
+  return getAutonomy();
+}
+
+/** 교사: 과목·활동 지우기 (차시·시수 확보도 같이. 연간시간표에 넣은 칸은 먼저 되돌려요) */
+function deleteAutonomyCourse(id) {
+  autOn_();
+  var c = autFind_(id);
+  withLock_(function () {
+    if (autPlaced_(c) && autCanPlace_()) { autRestore_(c, 1); autRestore_(c, 2); }
+    deleteRecords_(classDb_(), 'autonomyLessons', function (l) { return String(l.courseId) === c.id; });
+    deleteRecords_(classDb_(), 'autonomySources', function (s) { return String(s.courseId) === c.id; });
+    deleteRecord_(classDb_(), 'autonomyCourses', c.id);
+  });
+  return getAutonomy();
+}
+
+/** 교사: 차시별 계획을 통째로 저장 [{topic, activity, standards, evaluate}] (순서 = 차시) */
+function saveAutonomyLessons(courseId, list) {
+  autOn_();
+  var c = autFind_(courseId);
+  list = [].concat(list || []).slice(0, AUT_MAX_LESSONS);
+  var p = c.placement || {}, t1 = p.t1 || [], t2 = p.t2 || [];
+  var rows = list.map(function (l, i) {
+    l = l || {};
+    var term = i < c.hours1 ? 1 : 2, at = term === 1 ? t1[i] : t2[i - c.hours1];
+    return { courseId: c.id, seq: i + 1, topic: autStr_(l.topic, 200), activity: autStr_(l.activity, 500),
+      standards: autStr_(l.standards, 200), evaluate: !!l.evaluate, term: term, date: at ? at.date : '', period: at ? at.period : '' };
+  });
+  withLock_(function () {
+    deleteRecords_(classDb_(), 'autonomyLessons', function (l) { return String(l.courseId) === c.id; });
+    if (rows.length) appendRecords_(classDb_(), 'autonomyLessons', rows);
+  });
+  return getAutonomyCourse(c.id);
+}
+
+/** 교사: 시수 확보(줄인 교과·창체)를 통째로 저장 [{subject, term, hours, note}] */
+function saveAutonomySources(courseId, list) {
+  autOn_();
+  var c = autFind_(courseId);
+  var subs = autSubjects_(c.grade);
+  var seen = {};
+  var rows = [].concat(list || []).slice(0, 30).map(function (s) {
+    s = s || {};
+    var subject = autStr_(s.subject, 20), term = Number(s.term) === 1 ? 1 : 2, hours = autInt_(s.hours, 0, 68);
+    if (!subject || !hours) return null;
+    if (subs.indexOf(subject) < 0) throw new Error('"' + subject + '" 는 ' + c.grade + '학년 교과·창체 목록에 없어요.');
+    if (AUT_NO_CUT.indexOf(subject) >= 0) throw new Error(subject + ' 는 기준 시수보다 줄일 수 없어요. (체육·예술 교과(군)는 감축 편성 불가)');
+    var k = subject + '|' + term;
+    if (seen[k]) { seen[k].hours += hours; return null; }
+    seen[k] = { courseId: c.id, subject: subject, term: term, hours: hours, note: autStr_(s.note, 200) };
+    return seen[k];
+  }).filter(Boolean);
+  withLock_(function () {
+    deleteRecords_(classDb_(), 'autonomySources', function (s) { return String(s.courseId) === c.id; });
+    if (rows.length) appendRecords_(classDb_(), 'autonomySources', rows);
+  });
+  return getAutonomyCourse(c.id);
+}
+
+/** 교사: 자체 검토 체크 표시만 저장 */
+function saveAutonomyChecklist(courseId, checklist) {
+  autOn_();
+  var c = autFind_(courseId), ok = {};
+  Object.keys(checklist || {}).slice(0, 30).forEach(function (k) { if (/^[a-z0-9]{1,12}$/i.test(k)) ok[k] = !!checklist[k]; });
+  updateRecord_(classDb_(), 'autonomyCourses', c.id, { checklist: JSON.stringify(ok) });
+  return ok;
+}
+
+/* ---------- 점검 ---------- */
+
+/** [{level: ok|warn|stop, area, text}] — stop 은 규정에 어긋나는 것, warn 은 확인할 것 */
+function autCheck_(c, lessons, sources) {
+  var out = [];
+  function add(level, area, text) { out.push({ level: level, area: area, text: text }); }
+  var st = autSettings_(), base = autBase_(c.grade).map, others = autOtherSources_(c.id);
+  var total = c.hours1 + c.hours2;
+  if (c.grade < 3) add('warn', '기본', '학교자율시간은 3~6학년에서 운영해요. (1·2학년은 해당 없음)');
+  if (!total) add('stop', '기본', '1학기나 2학기 시수를 넣어 주세요.');
+  // 학기 최소 시수: 그 학기 우리 반 학교자율시간 전체
+  var termSum = { 1: 0, 2: 0 };
+  autCourses_().forEach(function (x) { if (x.grade === c.grade) { termSum[1] += x.hours1; termSum[2] += x.hours2; } });
+  var min = st.min[c.grade];
+  [1, 2].forEach(function (t) {
+    if (!c['hours' + t] || !min) return;
+    if (termSum[t] < min) add('warn', '시수', t + '학기 학교자율시간이 모두 ' + termSum[t] + '시간이에요. 설정한 기준(' + min + '시간, 학기별 1주) 보다 적어요.');
+    else add('ok', '시수', t + '학기 ' + termSum[t] + '시간 · 기준 ' + min + '시간 이상');
+  });
+  // 시수 확보
+  [1, 2].forEach(function (t) {
+    var need = c['hours' + t]; if (!need) return;
+    var got = 0; sources.forEach(function (s) { if (s.term === t) got += s.hours; });
+    if (got !== need) add('warn', '시수 확보', t + '학기: 운영 ' + need + '시간인데 교과·창체에서 확보한 시간은 ' + got + '시간이에요.');
+    else add('ok', '시수 확보', t + '학기 ' + need + '시간을 교과·창체에서 확보했어요.');
+  });
+  var cut = {};
+  sources.forEach(function (s) { cut[s.subject] = (cut[s.subject] || 0) + s.hours; });
+  Object.keys(cut).forEach(function (sub) {
+    var all = cut[sub] + (others[sub] || 0), b = base[sub];
+    if (AUT_NO_CUT.indexOf(sub) >= 0) { add('stop', '시수 확보', sub + ' 는 기준 시수보다 줄일 수 없어요 (체육·예술).'); return; }
+    if (!b) { add('warn', '시수 확보', sub + ' 기준 시수를 찾지 못했어요.'); return; }
+    var lim = Math.floor(b * AUT_CUT_RATE);
+    if (all > lim) add('stop', '시수 확보', sub + ': ' + all + '시간을 줄였어요. 기준 ' + b + '시간의 20%(' + lim + '시간)를 넘어요.');
+    else if (all > lim * 0.75) add('warn', '시수 확보', sub + ': ' + all + '시간 줄임 (20% 한도 ' + lim + '시간에 가까워요). 성취기준을 모두 배울 수 있는지 확인해 주세요.');
+  });
+  // 내용
+  if (!(c.contents.ideas || []).length) add('warn', '내용 체계', '핵심 아이디어를 하나 이상 써 주세요.');
+  if (!(c.contents.areas || []).length) add('warn', '내용 체계', '영역과 내용 요소(지식·이해, 과정·기능, 가치·태도)를 써 주세요.');
+  var stds = c.standards || [];
+  if (!stds.length) add('warn', '성취기준', c.type === 'activity' ? '성취기준을 개발하거나 교과 성취기준을 재구조화해 넣어 주세요.' : '과목은 성취기준을 새로 개발해야 해요.');
+  else add('ok', '성취기준', '성취기준 ' + stds.length + '개');
+  if (c.type === 'activity' && stds.some(function (s) { return s.origin; })) add('ok', '성취기준', '재구조화는 학습 요소 추가·수정·변형만 돼요 (덜어내기·나누기·잇기는 안 돼요).');
+  if (lessons.length !== total && total) add('warn', '차시', '차시 계획이 ' + lessons.length + '차시예요. 시수(' + total + '시간)와 맞춰 주세요.');
+  else if (total) add('ok', '차시', '차시 계획 ' + lessons.length + '차시');
+  var used = {};
+  lessons.forEach(function (l) { String(l.standards).split(/[,\s]+/).forEach(function (x) { if (x) used[x] = true; }); });
+  var unused = stds.filter(function (s) { return !used[s.code]; }).map(function (s) { return s.code; });
+  if (stds.length && unused.length) add('warn', '차시', '차시에 연결되지 않은 성취기준: ' + unused.join(', '));
+  if (!(c.evalPlan || []).length) add('warn', '평가', '평가 계획을 하나 이상 써 주세요. (결과는 학기말 종합의견에 기록)');
+  else if (!lessons.some(function (l) { return l.evaluate; })) add('warn', '평가', '평가하는 차시를 표시해 주세요.');
+  var ap = c.approval || {};
+  if (c.type === 'subject' && !ap.approvedDate) add('warn', '승인', '교육감 승인이 필요해요. 신청 기한(보통 개설 전 학년도 8월 말, 시도마다 다름)을 교육청 지침에서 확인해 주세요.');
+  if (c.type === 'imported' && !ap.source) add('warn', '승인', '가져온 과목의 승인 시도·학교를 적어 주세요. (다른 시도 승인 과목은 따로 승인 없이 편성)');
+  if (c.type === 'activity' && !ap.committeeDate) add('warn', '승인', '활동은 학교운영위원회 심의를 거쳐요. 심의 날짜를 적어 주세요.');
+  if (autCanPlace_() && total && autPlaced_(c) < total) add('warn', '배치', '연간시간표에 ' + autPlaced_(c) + '/' + total + '시간 넣었어요.');
+  return out;
+}
+
+/** 교사: 점검만 다시 (화면 새로 고칠 때) */
+function checkAutonomyCourse(id) {
+  autOn_();
+  var c = autFind_(id);
+  return autCheck_(c, autLessons_(c.id), autSources_(c.id));
+}
+
+/* ---------- 연간시간표 배치 ---------- */
+
+function autWeekKey_(iso) {
+  var d = new Date(iso + 'T12:00:00+09:00');
+  var dow = (d.getDay() + 6) % 7;
+  return addDays_(iso, -dow);
+}
+
+/**
+ * 배치할 칸 고르기. opts = {term, from, to, mode, perWeek, days:[1..5]}
+ * 줄이기로 한 교과 칸(시수 확보)을 날짜 순으로 바꿔요. 이미 이 과목이 들어간 칸은 원래 과목으로 쳐요.
+ */
+function autPlan_(c, opts) {
+  opts = opts || {};
+  var term = Number(opts.term) === 1 ? 1 : 2;
+  var need = c['hours' + term];
+  if (!need) throw new Error(term + '학기 시수가 없어요.');
+  var budget = {}, any = false;
+  autSources_(c.id).forEach(function (s) { if (s.term === term && s.hours) { budget[s.subject] = (budget[s.subject] || 0) + s.hours; any = true; } });
+  if (!any) throw new Error('먼저 8단계 "시수 확보"에서 ' + term + '학기에 줄일 교과·창체를 정해 주세요.');
+  var from = /^\d{4}-\d{2}-\d{2}$/.test(opts.from || '') ? opts.from : '', to = /^\d{4}-\d{2}-\d{2}$/.test(opts.to || '') ? opts.to : '';
+  if (!from || !to) {
+    var r = autTermRange_(term);
+    from = from || r.from; to = to || r.to;
+  }
+  if (from > to) throw new Error('시작 날짜가 끝 날짜보다 늦어요.');
+  var mine = {};
+  ((c.placement || {})['t' + term] || []).forEach(function (p) { mine[p.date + '|' + p.period] = p; });
+  var days = [].concat(opts.days || []).map(Number).filter(function (d) { return d >= 1 && d <= 6; });
+  var perWeek = autInt_(opts.perWeek || c.weekly || 2, 1, 10);
+  var mode = opts.mode === 'intensive' ? 'intensive' : (opts.mode === 'weekly' ? 'weekly' : c.mode);
+  var slots = annualSlots_(from, to).map(function (s) {
+    var k = s.date + '|' + s.period, m = mine[k];
+    if (m) return { date: s.date, period: Number(s.period), from: m.from, fromKind: m.fromKind };
+    if (s.kind === 'autonomy' || s.kind === 'event') return null;
+    return { date: String(s.date), period: Number(s.period), from: String(s.subject), fromKind: String(s.kind || 'base') };
+  }).filter(function (s) { return s && budget[autKey_(s.from)] > 0; });
+  if (days.length) slots = slots.filter(function (s) { var d = new Date(s.date + 'T12:00:00+09:00').getDay(); return days.indexOf(d === 0 ? 7 : d) >= 0; });
+  slots.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.period - b.period; });
+  var left = {}; Object.keys(budget).forEach(function (k) { left[k] = budget[k]; });
+  var out = [], weekCount = {};
+  for (var i = 0; i < slots.length && out.length < need; i++) {
+    var s = slots[i];
+    var bk = autKey_(s.from);
+    if (!(left[bk] > 0)) continue;
+    if (mode === 'weekly') {
+      var wk = autWeekKey_(s.date);
+      if ((weekCount[wk] || 0) >= perWeek) continue;
+      weekCount[wk] = (weekCount[wk] || 0) + 1;
+    }
+    left[bk]--;
+    out.push(s);
+  }
+  out.forEach(function (s, i) { s.seq = i + 1; });
+  var used = {};
+  out.forEach(function (s) { var k = autKey_(s.from); used[k] = (used[k] || 0) + 1; });
+  return { term: term, from: from, to: to, mode: mode, perWeek: perWeek, need: need, got: out.length, list: out, used: used, budget: budget,
+    shortage: Math.max(0, need - out.length) };
+}
+
+/** 연간시간표 칸 과목 → 시수 확보 과목 ('창체/동아리활동' → '창체') */
+function autKey_(subject) { subject = String(subject || ''); return subject.indexOf('창체') === 0 ? '창체' : subject; }
+
+function autTermRange_(term) {
+  var y = Number(String(classInfo_().year || todayStr_().slice(0, 4)).slice(0, 4)) || Number(todayStr_().slice(0, 4));
+  var from = term === 1 ? y + '-03-01' : y + '-08-01', to = term === 1 ? y + '-07-31' : (y + 1) + '-02-28';
+  if (typeof schoolDays_ === 'function') {
+    try {
+      var ds = schoolDays_().filter(function (d) { return Number(d.term) === term && d.kind === 'class'; });
+      if (ds.length) { from = ds[0].date; to = ds[ds.length - 1].date; }
+    } catch (e) {}
+  }
+  return { from: from, to: to };
+}
+
+/** 교사: 배치 미리보기 (아직 바꾸지 않아요) */
+function previewAutonomyPlacement(courseId, opts) {
+  autOn_();
+  if (!autCanPlace_()) throw new Error('연간시간표 기능이 아직 없어요. 교육과정 → 시간표에서 연간시간표를 먼저 만들어 주세요.');
+  var c = autFind_(courseId);
+  var p = autPlan_(c, opts);
+  var lessons = autLessons_(c.id).filter(function (l, i) { return p.term === 1 ? i < c.hours1 : i >= c.hours1; });
+  p.list.forEach(function (s, i) { s.topic = lessons[i] ? lessons[i].topic : ''; });
+  return p;
+}
+
+/** 교사: 미리보기대로 연간시간표에 넣기 (전에 넣은 칸은 먼저 원래 과목으로 되돌려요) */
+function applyAutonomyPlacement(courseId, opts) {
+  autOn_();
+  if (!autCanPlace_()) throw new Error('연간시간표 기능이 아직 없어요.');
+  var res;
+  withLock_(function () {
+    var c = autFind_(courseId);
+    var p = autPlan_(c, opts);
+    if (!p.list.length) throw new Error('바꿀 수 있는 칸이 없어요. 기간이나 시수 확보를 확인해 주세요.');
+    var newKeys = {};
+    p.list.forEach(function (s) { newKeys[s.date + '|' + s.period] = true; });
+    var old = ((c.placement || {})['t' + p.term] || []).filter(function (s) { return !newKeys[s.date + '|' + s.period]; });
+    if (old.length) setSlots_(old.map(function (s) { return { date: s.date, period: s.period, subject: s.from, kind: s.fromKind || 'base', autonomyId: '', memo: '' }; }));
+    setSlots_(p.list.map(function (s) { return { date: s.date, period: s.period, subject: c.name, kind: 'autonomy', autonomyId: c.id, memo: s.seq + '차시' }; }));
+    var pl = c.placement || {};
+    pl['t' + p.term] = p.list.map(function (s) { return { date: s.date, period: s.period, from: s.from, fromKind: s.fromKind }; });
+    updateRecord_(classDb_(), 'autonomyCourses', c.id, { placement: JSON.stringify(pl) });
+    c.placement = pl;
+    autSyncLessonDates_(c);
+    res = p;
+  });
+  var out = getAutonomyCourse(courseId);
+  out.applied = { term: res.term, got: res.got, shortage: res.shortage };
+  return out;
+}
+
+/** 교사: 연간시간표에서 빼고 원래 과목으로 되돌리기 */
+function clearAutonomyPlacement(courseId, term) {
+  autOn_();
+  if (!autCanPlace_()) throw new Error('연간시간표 기능이 아직 없어요.');
+  withLock_(function () {
+    var c = autFind_(courseId);
+    [1, 2].forEach(function (t) { if (!term || Number(term) === t) autRestore_(c, t); });
+    autSyncLessonDates_(c);
+  });
+  return getAutonomyCourse(courseId);
+}
+function autRestore_(c, t) {
+  var pl = c.placement || {}, list = pl['t' + t] || [];
+  if (list.length) setSlots_(list.map(function (s) { return { date: s.date, period: s.period, subject: s.from, kind: s.fromKind || 'base', autonomyId: '', memo: '' }; }));
+  pl['t' + t] = [];
+  c.placement = pl;
+  updateRecord_(classDb_(), 'autonomyCourses', c.id, { placement: JSON.stringify(pl) });
+}
+function autSyncLessonDates_(c) {
+  var ls = autLessons_(c.id);
+  if (!ls.length) return;
+  var p = c.placement || {}, t1 = p.t1 || [], t2 = p.t2 || [];
+  saveLessonsRaw_(c, ls.map(function (l, i) {
+    var term = i < c.hours1 ? 1 : 2, at = term === 1 ? t1[i] : t2[i - c.hours1];
+    return { courseId: c.id, seq: i + 1, topic: l.topic, activity: l.activity, standards: l.standards, evaluate: l.evaluate, term: term, date: at ? at.date : '', period: at ? at.period : '' };
+  }));
+}
+function saveLessonsRaw_(c, rows) {
+  withLock_(function () {
+    deleteRecords_(classDb_(), 'autonomyLessons', function (l) { return String(l.courseId) === c.id; });
+    if (rows.length) appendRecords_(classDb_(), 'autonomyLessons', rows);
+  });
+}
+
+/* ---------- 예시 과목 ---------- */
+
+/** 교사: 예시 "우리 고장 생태 탐구" 불러오기 (이미 있으면 그것을 열어요) */
+function loadAutonomySample() {
+  autOn_();
+  var g = autGrade_(), gg = g >= 3 ? g : 4;
+  var name = '우리 고장 생태 탐구';
+  var have = autCourses_().filter(function (c) { return c.name === name && c.grade === gg; })[0];
+  if (have) return getAutonomyCourse(have.id);
+  var hours = autSettings_().min[gg] || (gg <= 4 ? 29 : 32);
+  var related = gg <= 4 ? '사회' : '과학';
+  var data = {
+    name: name, type: 'activity', grade: gg, hours1: 0, hours2: hours, mode: 'weekly', weekly: 2, related: related, abbr: '생태', status: 'plan',
+    purpose: {
+      student: '학생들이 동네 하천과 공원을 자주 지나가지만 그곳에 사는 생물과 환경 변화에는 관심이 적어요. 사전 설문에서 "우리 동네 생물을 3가지 이상 말할 수 있다"는 학생이 30% 정도였어요.',
+      local: '학교 가까이에 하천, 논, 마을 숲이 있고, 지역 환경 단체와 생태 해설사의 도움을 받을 수 있어요.',
+      school: '학교 교육 목표 "자연과 함께 자라는 어린이"와 생태 전환 교육 중점 과제에 맞닿아 있어요.',
+      goal: '우리 고장의 생태 환경을 직접 탐구하여 생물과 사람이 함께 살아가는 방법을 찾고, 생태 지킴이로서 실천하는 태도를 기른다.'
+    },
+    contents: {
+      ideas: ['우리 고장의 자연환경에는 다양한 생물이 서로 관계를 맺으며 살아간다.', '사람의 생활은 생태계에 영향을 주며, 작은 실천이 고장의 환경을 바꿀 수 있다.'],
+      areas: [
+        { name: '생태 만나기', knowledge: '고장의 하천·숲·논의 생물, 계절에 따른 변화', skills: '관찰하기, 기록하기, 생태 지도 그리기', values: '자연에 대한 호기심' },
+        { name: '생태 탐구하기', knowledge: '생물과 환경의 관계, 사람의 생활이 주는 영향', skills: '질문 만들기, 자료 조사하기, 면담하기', values: '생명 존중' },
+        { name: '생태 지키기', knowledge: '고장의 환경 문제와 해결 방법', skills: '실천 계획 세우기, 캠페인 하기, 발표하기', values: '공동체 의식, 실천 의지' }
+      ]
+    },
+    standards: [
+      { area: 1, text: '우리 고장의 하천과 숲을 관찰하여 사는 생물을 조사하고 생태 지도로 나타낸다.' },
+      { area: 1, text: '계절에 따라 달라지는 고장의 자연 모습을 꾸준히 관찰하고 기록하는 습관을 기른다.' },
+      { area: 2, text: '고장의 생물과 환경, 사람의 생활이 서로 영향을 주고받음을 탐구하여 설명한다.' },
+      { area: 3, text: '고장의 환경 문제를 찾아 해결 방법을 계획하고 실천하며 생명을 존중하는 태도를 기른다.' }
+    ],
+    evalPlan: [
+      { element: '생태 지도 만들기', standard: '01-01', method: '관찰·산출물', timing: '9월', high: '여러 장소의 생물을 정확히 조사하여 특징이 잘 드러나게 생태 지도로 나타냄', mid: '생물을 조사하여 생태 지도로 나타냄', low: '도움을 받아 몇 가지 생물을 조사함',
+        neis: '우리 고장 하천의 생물을 꼼꼼히 관찰하여 서식 장소별 특징이 드러나는 생태 지도를 완성함.' },
+      { element: '생물과 사람의 관계 설명하기', standard: '02-01', method: '구술·서술', timing: '10월', high: '조사한 자료를 근거로 생물·환경·사람의 관계를 논리적으로 설명함', mid: '생물과 환경의 관계를 설명함', low: '도움을 받아 관계를 이야기함',
+        neis: '면담과 자료 조사를 바탕으로 사람의 생활이 하천 생물에 주는 영향을 근거를 들어 설명함.' },
+      { element: '생태 지킴이 실천', standard: '03-01', method: '자기·동료 평가, 포트폴리오', timing: '11~12월', high: '실천 계획을 스스로 세워 꾸준히 실천하고 친구들과 나눔', mid: '실천 계획을 세워 실천함', low: '도움을 받아 실천함',
+        neis: '고장의 하천 쓰레기 문제를 해결하기 위한 캠페인을 계획하고 친구들과 꾸준히 실천하며 생명을 존중하는 태도를 보임.' }
+    ],
+    approval: { committeeDate: '', consultDate: '' }
+  };
+  data.evalPlan.forEach(function (e) { e.standard = autCode_(gg, related, '생태', Number(e.standard.slice(0, 2)), Number(e.standard.slice(3))); });
+  var r = saveAutonomyCourse(data);
+  var id = r.course.id;
+  var plan = [
+    ['우리 고장 생태 탐구 시작하기', '탐구 질문 만들기, 생태 탐구 공책 만들기', '01-01', 1],
+    ['학교 둘레 생물 찾기', '학교 화단·운동장 생물 관찰하고 기록하기', '01-01', 2],
+    ['하천 생태 관찰 (현장 체험)', '하천 생물 관찰, 사진 찍기, 관찰 기록장 쓰기', '01-01', 3],
+    ['생태 지도 그리기', '관찰한 생물을 장소별로 지도에 나타내기', '01-01', 3, true],
+    ['계절 관찰 일기', '같은 장소를 정해 사진과 글로 계절 변화 기록하기', '01-02', 2],
+    ['생물과 환경의 관계 알아보기', '먹이 관계, 사는 곳 조건 조사하기', '02-01', 2],
+    ['생태 해설사와 면담', '면담 질문 준비하고 면담하기', '02-01', 2],
+    ['사람의 생활과 생태계', '사람이 생태계에 주는 영향 조사하고 토의하기', '02-01', 3, true],
+    ['고장의 환경 문제 찾기', '사진·뉴스 자료로 문제 찾고 까닭 이야기하기', '03-01', 2],
+    ['생태 지킴이 실천 계획', '모둠별 실천 계획 세우기', '03-01', 2],
+    ['생태 지킴이 캠페인', '포스터 만들기, 캠페인 하기', '03-01', 3, true],
+    ['생태 탐구 발표회', '탐구 결과 발표, 자기·동료 평가', '03-01', 2, true],
+    ['돌아보기', '배운 점 정리, 다음 실천 다짐', '01-02', 2]
+  ];
+  var rows = [];
+  plan.forEach(function (p) {
+    for (var i = 0; i < p[3]; i++) rows.push({ topic: p[0] + (p[3] > 1 ? ' (' + (i + 1) + ')' : ''), activity: p[1], standards: autCode_(gg, related, '생태', Number(p[2].slice(0, 2)), Number(p[2].slice(3))), evaluate: !!p[4] && i === p[3] - 1 });
+  });
+  while (rows.length < hours) rows.push({ topic: '생태 탐구 더 하기', activity: '모둠 탐구 이어 하기', standards: '', evaluate: false });
+  rows = rows.slice(0, hours);
+  saveAutonomyLessons(id, rows);
+  var src = gg <= 4 ? [['사회', 8], ['과학', 8], ['국어', 6], ['창체', 7]] : [['과학', 8], ['사회', 8], ['국어', 8], ['창체', 8]];
+  var sum = 0; src.forEach(function (s) { sum += s[1]; });
+  if (sum !== hours) src[2][1] += hours - sum;
+  return saveAutonomySources(id, src.map(function (s) { return { subject: s[0], term: 2, hours: s[1], note: '단원 재구성으로 겹치는 차시를 학교자율시간에서 함께 다뤄요' }; }));
+}
+
+// ==================== course.gs ====================
+/**
+ * 담임 도우미 - 교육과정 설계 (3.1)
+ * 시수 편제, 학사일정·행사, 기초시간표, 연간시간표, 종합 점검.
+ *
+ * 학교 것(공통 DB): schoolCalendar, schoolHours, schoolEvents, schoolBell, specialRooms, settings.dayPeriods
+ *   → 교육과정 담당자(공통 DB 파일 주인 = 이 앱 주인)만 고쳐요. isCourseAdmin_()
+ * 우리 반 것(학급 DB): courseHours, classCalendar, classEvents(행사 칸), baseTimetable, annualSlots
+ *   → 학교 값 위에 더하거나 빼요. 공통 DB가 없으면 기본값(2022 개정 시간 배당, 2026 공휴일) 위에서 써요.
+ */
+
+/* ---------- 과목과 기준 시수 ---------- */
+
+var COURSE_SUBJECTS_ = {
+  low: ['국어', '수학', '바른 생활', '슬기로운 생활', '즐거운 생활', '창체'],
+  mid: ['국어', '사회', '도덕', '수학', '과학', '체육', '음악', '미술', '영어', '창체'],
+  high: ['국어', '사회', '도덕', '수학', '과학', '실과', '체육', '음악', '미술', '영어', '창체']
+};
+// 창의적 체험활동 영역 (2022 개정: 봉사활동은 영역에서 빠졌어요)
+var COURSE_AREAS_ = ['자율·자치활동', '동아리활동', '진로활동'];
+
+/*
+ * 학년 기본 시수 (연간). 근거: 2022 개정 교육과정 총론(교육부 고시 제2022-33호) 초등학교 시간 배당 기준(학년군 2년)
+ *   1~2학년군: 국어 482, 수학 256, 바른 생활 144, 슬기로운 생활 224, 즐거운 생활 400, 창체 238 (합 1,744)
+ *   3~4학년군: 국어 408, 사회/도덕 272, 수학 272, 과학/실과 204, 체육 204, 예술(음악/미술) 272, 영어 136, 창체 204 (합 1,972)
+ *   5~6학년군: 국어 408, 사회/도덕 272, 수학 272, 과학/실과 340, 체육 204, 예술(음악/미술) 272, 영어 204, 창체 204 (합 2,176)
+ * 학년마다 학년군 시수의 절반을 넣고, 교과(군) 안의 나눔(사회 102·도덕 34, 과학 102·실과 68, 음악 68·미술 68)은
+ * 학교에서 많이 쓰는 값이에요. 학교가 바꿀 수 있어요.
+ * 편성·운영 기준: 교과(군)별 및 창의적 체험활동의 20% 범위 안에서 늘리거나 줄일 수 있어요.
+ * 단, 체육, 예술(음악/미술) 교과는 기준 수업 시수를 줄일 수 없어요. 학년군별 총 수업 시간 수는 최소 시수예요.
+ */
+var COURSE_BASE_ = {
+  low: { '국어': 241, '수학': 128, '바른 생활': 72, '슬기로운 생활': 112, '즐거운 생활': 200, '창체': 119 },
+  mid: { '국어': 204, '사회': 102, '도덕': 34, '수학': 136, '과학': 102, '체육': 102, '음악': 68, '미술': 68, '영어': 68, '창체': 102 },
+  high: { '국어': 204, '사회': 102, '도덕': 34, '수학': 136, '과학': 102, '실과': 68, '체육': 102, '음악': 68, '미술': 68, '영어': 102, '창체': 102 }
+};
+// 창체 영역 기본 나눔 (학교가 정해요. 스쿨마스터 예시: 자율 70, 동아리 22, 진로 10)
+var COURSE_AREA_BASE_ = { low: [87, 22, 10], mid: [70, 22, 10], high: [70, 22, 10] };
+// 20% 점검용 교과(군): 학년 몫(학년군의 절반)
+var COURSE_GROUPS_ = {
+  low: [['국어', ['국어'], 241], ['수학', ['수학'], 128], ['바른 생활', ['바른 생활'], 72], ['슬기로운 생활', ['슬기로운 생활'], 112],
+    ['즐거운 생활', ['즐거운 생활'], 200], ['창의적 체험활동', ['창체'], 119]],
+  mid: [['국어', ['국어'], 204], ['사회/도덕', ['사회', '도덕'], 136], ['수학', ['수학'], 136], ['과학/실과', ['과학'], 102],
+    ['체육', ['체육'], 102, true], ['예술(음악/미술)', ['음악', '미술'], 136, true], ['영어', ['영어'], 68], ['창의적 체험활동', ['창체'], 102]],
+  high: [['국어', ['국어'], 204], ['사회/도덕', ['사회', '도덕'], 136], ['수학', ['수학'], 136], ['과학/실과', ['과학', '실과'], 170],
+    ['체육', ['체육'], 102, true], ['예술(음악/미술)', ['음악', '미술'], 136, true], ['영어', ['영어'], 102], ['창의적 체험활동', ['창체'], 102]]
+};
+var COURSE_TOTAL_ = { low: 872, mid: 986, high: 1088 };
+// 요일별 기준 교시 수 (월~토). 학교가 바꿔요.
+var COURSE_DAY_PERIODS_ = { low: [5, 5, 4, 5, 4, 0], mid: [5, 6, 5, 5, 5, 0], high: [6, 6, 5, 6, 6, 0] };
+var COURSE_BELL_ = [[0, '08:40', '09:00'], [1, '09:00', '09:40'], [2, '09:50', '10:30'], [3, '10:50', '11:30'], [4, '11:40', '12:20'],
+  [5, '13:10', '13:50'], [6, '14:00', '14:40'], [7, '14:50', '15:30']];
+var COURSE_MIN_DAYS_ = 190; // 초·중등교육법 시행령 제45조: 수업일수 매 학년도 190일 이상
+
+var CAL_KINDS_ = {
+  term1Start: '1학기 시작', summerStart: '여름방학 시작', summerEnd: '여름방학 마지막 날', term2Start: '2학기 시작',
+  winterStart: '겨울방학 시작', winterEnd: '겨울방학 마지막 날', springStart: '봄방학 시작', springEnd: '봄방학 마지막 날',
+  entrance: '입학식', graduation: '졸업식', closing: '종업식',
+  schoolHoliday: '재량휴업일', publicHoliday: '공휴일', noClass: '수업 없는 날'
+};
+var CAL_RANGE_KINDS_ = ['schoolHoliday', 'publicHoliday', 'noClass'];
+var EV_KINDS_ = { event: '행사', short: '단축 수업', long: '연장 수업' };
+var SLOT_KINDS_ = ['base', 'changed', 'event', 'short', 'added', 'autonomy'];
+
+function courseBand_(grade) {
+  var g = Number(grade);
+  return g <= 2 ? 'low' : g <= 4 ? 'mid' : 'high';
+}
+function courseGrade_() {
+  var g = Number(classInfo_().grade);
+  return g >= 1 && g <= 6 ? g : 3;
+}
+
+/** [D 제공] 과목 목록 (grade 없으면 우리 반 학년) */
+function courseSubjects_(grade) {
+  return COURSE_SUBJECTS_[courseBand_(grade || courseGrade_())].slice();
+}
+
+function courseOn_() {
+  requireTeacher_();
+  if (!enabled_('curriculum')) throw new Error('교육과정 설계 기능이 꺼져 있어요. 설정 → 기능 켜고 끄기에서 켜 주세요.');
+}
+
+/* ---------- 날짜 도구 (시간대 영향 없게 UTC 로 계산) ---------- */
+
+function cPad_(n) { return (n < 10 ? '0' : '') + n; }
+function cDate_(iso) { return new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))); }
+function cIso_(d) { return d.getUTCFullYear() + '-' + cPad_(d.getUTCMonth() + 1) + '-' + cPad_(d.getUTCDate()); }
+function cAdd_(iso, n) { var d = cDate_(iso); d.setUTCDate(d.getUTCDate() + n); return cIso_(d); }
+function cDow_(iso) { return cDate_(iso).getUTCDay(); }
+function cMonday_(iso) { var w = cDow_(iso); return cAdd_(iso, w === 0 ? -6 : 1 - w); }
+function cIsIso_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(cDate_(String(s)).getTime()) && cIso_(cDate_(String(s))) === String(s); }
+function cDays_(a, b) { return Math.round((cDate_(b) - cDate_(a)) / 86400000); }
+
+function courseYear_() {
+  var y = Number(classInfo_().year);
+  if (!(y > 2000 && y < 2100)) y = Number(todayStr_().slice(0, 4)) - (Number(todayStr_().slice(5, 7)) < 3 ? 1 : 0);
+  return y;
+}
+function courseRange_() {
+  var y = courseYear_();
+  var end = cAdd_((y + 1) + '-03-01', -1);
+  return { year: y, from: y + '-03-01', to: end };
+}
+
+/* ---------- 공통 DB 읽기·쓰기 ---------- */
+
+var COURSE_MEMO_ = {};
+function courseForget_() { COURSE_MEMO_ = {}; }
+
+/** 공통 DB 탭 줄 (연결 안 됐거나 탭이 없으면 null) */
+function commonRows_(tab) {
+  var ss = commonDbOrNull_();
+  if (!ss) return null;
+  try { return readTable_(ss, tab); } catch (e) { return null; }
+}
+function commonSettings_() {
+  var ss = commonDbOrNull_();
+  if (!ss) return {};
+  try { return readKeyValues_(ss, 'settings'); } catch (e) { return {}; }
+}
+
+/**
+ * [D 제공] 이 앱의 주인이 공통 DB 파일의 주인이면 교육과정 담당자예요. (6시간 기억)
+ */
+function isCourseAdmin_() {
+  var p = props_();
+  var id = String(p.getProperty('COMMON_DB_ID') || '');
+  var owner = String(p.getProperty('OWNER_EMAIL') || '').toLowerCase();
+  if (!id || !owner) return false;
+  if (COURSE_MEMO_.admin !== undefined) return COURSE_MEMO_.admin;
+  var c = CacheService.getScriptCache(), k = 'cadm:' + id.slice(-20) + ':' + owner.slice(0, 60);
+  var v = null;
+  try { v = c.get(k); } catch (e) {}
+  if (v === '1' || v === '0') return (COURSE_MEMO_.admin = v === '1');
+  var ok = false;
+  try {
+    var o = DriveApp.getFileById(id).getOwner();
+    ok = !!o && String(o.getEmail() || '').toLowerCase() === owner;
+  } catch (e) { ok = false; }
+  try { c.put(k, ok ? '1' : '0', 21600); } catch (e) {}
+  return (COURSE_MEMO_.admin = ok);
+}
+
+var COURSE_COMMON_TABS_ = ['schoolCalendar', 'schoolHours', 'schoolEvents', 'schoolBell', 'specialRooms', 'settings'];
+/** 담당자만: 공통 DB를 열고, 새 탭·열이 없으면 더해요(담당자는 파일 주인이라 바로 고칠 수 있어요). */
+function commonForWrite_() {
+  if (!isCourseAdmin_()) throw new Error('학교 학사일정·시수는 교육과정 담당 선생님만 고칠 수 있어요. 우리 반 것만 바꿀 수 있어요.');
+  var ss = commonDbOrNull_();
+  if (!ss) throw new Error('학교 공통 자료를 열 수 없어요.');
+  if (!COURSE_MEMO_.commonReady) {
+    var c = CacheService.getScriptCache(), k = 'ccready:' + ss.getId().slice(-20) + ':' + (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '');
+    var done = null;
+    try { done = c.get(k); } catch (e) {}
+    if (!done) {
+      var tabs = {};
+      COURSE_COMMON_TABS_.forEach(function (t) { if (SCHEMA.common[t]) tabs[t] = SCHEMA.common[t]; });
+      ensureTabs_(ss, tabs);
+      try { c.put(k, '1', 21600); } catch (e) {}
+    }
+    COURSE_MEMO_.commonReady = true;
+  }
+  return ss;
+}
+
+/* ---------- 기본 학사일정 (2026학년도 공휴일은 확인한 목록) ---------- */
+
+/*
+ * 2026학년도(2026.3.~2027.2.) 공휴일: 관공서의 공휴일에 관한 규정 기준으로 확인한 날짜예요.
+ * 6.3 전국동시지방선거(임시공휴일), 7.17 제헌절(2026년부터 다시 공휴일), 대체공휴일 3.2·5.25·8.17·10.5·2027.2.9
+ * 노동절(5.1)은 학교마다 달라서 "공휴일로 둘까요?"로 따로 골라요.
+ */
+var COURSE_HOLIDAYS_ = {
+  2026: [['2026-03-01', '삼일절'], ['2026-03-02', '대체공휴일(삼일절)'], ['2026-05-05', '어린이날'], ['2026-05-24', '부처님오신날'],
+    ['2026-05-25', '대체공휴일(부처님오신날)'], ['2026-06-03', '전국동시지방선거'], ['2026-06-06', '현충일'], ['2026-07-17', '제헌절'],
+    ['2026-08-15', '광복절'], ['2026-08-17', '대체공휴일(광복절)'], ['2026-09-24', '추석 연휴'], ['2026-09-25', '추석'],
+    ['2026-09-26', '추석 연휴'], ['2026-10-03', '개천절'], ['2026-10-05', '대체공휴일(개천절)'], ['2026-10-09', '한글날'],
+    ['2026-12-25', '기독탄신일'], ['2027-01-01', '신정'], ['2027-02-06', '설날 연휴'], ['2027-02-07', '설날'], ['2027-02-08', '설날 연휴'],
+    ['2027-02-09', '대체공휴일(설날)']]
+};
+function defaultCalendar_(y) {
+  var out = [];
+  var hol = COURSE_HOLIDAYS_[y] || [['03-01', '삼일절'], ['05-05', '어린이날'], ['06-06', '현충일'], ['07-17', '제헌절'], ['08-15', '광복절'],
+    ['10-03', '개천절'], ['10-09', '한글날'], ['12-25', '기독탄신일'], ['01-01', '신정']].map(function (x) {
+    return [(x[0] < '03' ? (y + 1) : y) + '-' + x[0], x[1]];
+  });
+  hol.forEach(function (x) { out.push({ startDate: x[0], endDate: '', kind: 'publicHoliday', name: x[1] }); });
+  var n = y + 1;
+  [[y + '-03-03', 'term1Start', '1학기 개학'], [y + '-03-03', 'entrance', '입학식'], [y + '-07-21', 'summerStart', '여름방학'],
+    [y + '-08-25', 'summerEnd', '여름방학 끝'], [y + '-08-26', 'term2Start', '2학기 개학'], [y + '-12-24', 'winterStart', '겨울방학'],
+    [n + '-02-02', 'winterEnd', '겨울방학 끝'], [n + '-02-23', 'graduation', '졸업식'], [n + '-02-24', 'closing', '종업식'],
+    [n + '-02-25', 'springStart', '봄방학'], [cAdd_(n + '-03-01', -1), 'springEnd', '봄방학 끝']].forEach(function (x) {
+    out.push({ startDate: x[0], endDate: '', kind: x[1], name: x[2] });
+  });
+  out.forEach(function (e) { e.id = 'DEF-' + e.startDate + '-' + e.kind; e.grades = ''; });
+  return out;
+}
+
+/* ---------- 학사일정 합치기 ---------- */
+
+function gradeMatch_(grades, grade) {
+  var g = String(grades === undefined || grades === null ? '' : grades).replace(/\s/g, '');
+  return g === '' || g === 'all' || g.split(',').indexOf(String(grade)) >= 0;
+}
+
+/** 학교(또는 기본) 일정 + 우리 반 더하기·빼기 → [{id, startDate, endDate, kind, name, source, hidden}] */
+function courseCalendar_() {
+  if (COURSE_MEMO_.cal) return COURSE_MEMO_.cal;
+  var y = courseYear_(), grade = courseGrade_();
+  var rows = commonRows_('schoolCalendar');
+  var school, isDefault = false;
+  if (rows && rows.length) {
+    school = rows.map(function (r) {
+      return { id: String(r.id), startDate: fmtDate_(r.startDate), endDate: fmtDate_(r.endDate), kind: String(r.kind || ''), name: String(r.name || ''), grades: String(r.grades || ''), source: 'school' };
+    }).filter(function (e) { return CAL_KINDS_[e.kind] && cIsIso_(e.startDate) && gradeMatch_(e.grades, grade); });
+  } else {
+    isDefault = true;
+    school = defaultCalendar_(y).map(function (e) { e.source = 'default'; return e; });
+  }
+  var cls = [];
+  try { cls = readTable_(classDb_(), 'classCalendar'); } catch (e) { cls = []; }
+  var hide = {};
+  var adds = [];
+  cls.forEach(function (r) {
+    if (String(r.action) === 'remove') { if (r.refId) hide[String(r.refId)] = String(r.id); return; }
+    var e = { id: String(r.id), startDate: fmtDate_(r.startDate), endDate: fmtDate_(r.endDate), kind: String(r.kind || ''), name: String(r.name || ''), grades: '', source: 'class' };
+    if (CAL_KINDS_[e.kind] && cIsIso_(e.startDate)) adds.push(e);
+  });
+  // 학기 시작·방학 같은 "하나뿐인 날"은 우리 반 것이 학교 것을 대신해요.
+  var classPoints = {};
+  adds.forEach(function (e) { if (CAL_RANGE_KINDS_.indexOf(e.kind) < 0) classPoints[e.kind] = true; });
+  school.forEach(function (e) {
+    e.hidden = !!hide[e.id] || (CAL_RANGE_KINDS_.indexOf(e.kind) < 0 && !!classPoints[e.kind]);
+    e.hideId = hide[e.id] || '';
+  });
+  var all = school.concat(adds).sort(function (a, b) { return a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0; });
+  COURSE_MEMO_.cal = { entries: all, isDefault: isDefault, hideEvents: hide };
+  return COURSE_MEMO_.cal;
+}
+
+function parseMap_(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  try { var o = JSON.parse(String(raw)); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+}
+
+/** 행사: 학교 행사(우리 학년·반) + 우리 반 행사·일정 → [{id, date, endDate, title, kind, periods, subjectMap, source, hidden}] */
+function courseEvents_() {
+  if (COURSE_MEMO_.events) return COURSE_MEMO_.events;
+  var info = classInfo_(), grade = courseGrade_(), classNo = String(info.classNo || '');
+  var hide = courseCalendar_().hideEvents;
+  var out = [];
+  (commonRows_('schoolEvents') || []).forEach(function (e) {
+    if (!gradeMatch_(e.grades, grade)) return;
+    var cl = String(e.classes || '').replace(/\s/g, '');
+    if (cl && cl.split(',').indexOf(classNo) < 0) return;
+    var date = fmtDate_(e.date);
+    if (!cIsIso_(date)) return;
+    out.push({ id: String(e.id), date: date, endDate: fmtDate_(e.endDate), title: String(e.title || ''), kind: EV_KINDS_[e.kind] ? String(e.kind) : '',
+      periods: String(e.periods === undefined ? '' : e.periods), subjectMap: parseMap_(e.subjectMap), grades: String(e.grades || ''), classes: cl,
+      source: 'school', hidden: !!hide[String(e.id)], hideId: hide[String(e.id)] || '', showStudents: e.showStudents === '' || isTrue_(e.showStudents) });
+  });
+  readTable_(classDb_(), 'classEvents').forEach(function (e) {
+    if (String(e.type) === 'due') return;
+    var date = fmtDate_(e.date);
+    if (!cIsIso_(date)) return;
+    out.push({ id: String(e.id), date: date, endDate: '', title: String(e.title || ''), kind: EV_KINDS_[e.evKind] ? String(e.evKind) : '',
+      periods: String(e.periods === undefined ? '' : e.periods), subjectMap: parseMap_(e.subjectMap), source: 'class', hidden: false, showStudents: isTrue_(e.showStudents) });
+  });
+  out.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  COURSE_MEMO_.events = out;
+  return out;
+}
+
+/** "4" → [1,2,3,4], "1-4" → [1..4], "3,5" → [3,5], 비움 → null (그날 모든 교시) */
+function parsePeriods_(s) {
+  s = String(s === undefined || s === null ? '' : s).replace(/\s/g, '').replace(/교시/g, '');
+  if (!s) return null;
+  var out = [];
+  s.split(',').forEach(function (part) {
+    var m = part.match(/^(\d{1,2})(?:[-~](\d{1,2}))?$/);
+    if (!m) return;
+    var a = Number(m[1]), b = m[2] ? Number(m[2]) : null;
+    if (b === null && s.indexOf(',') < 0) { for (var i = 1; i <= Math.min(a, 10); i++) out.push(i); return; }
+    if (b === null) b = a;
+    for (var j = Math.min(a, b); j <= Math.min(Math.max(a, b), 10); j++) out.push(j);
+  });
+  return out.filter(function (x, i, arr) { return x >= 1 && arr.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
+}
+
+/** 요일별 기준 교시 수 [월,화,수,목,금,토] (우리 반 → 학교 → 기본) */
+function dayPeriods_(grade) {
+  grade = grade || courseGrade_();
+  var info = classInfo_();
+  var mine = parseArr_(info.dayPeriods);
+  if (mine && grade === courseGrade_()) return { list: mine, source: 'class' };
+  var sch = parseMap_(commonSettings_().dayPeriods);
+  var s = parseArr_(sch[String(grade)]);
+  if (s) return { list: s, source: 'school' };
+  return { list: COURSE_DAY_PERIODS_[courseBand_(grade)].slice(), source: 'default' };
+}
+function parseArr_(raw) {
+  var a = raw;
+  if (typeof raw === 'string') { try { a = JSON.parse(raw); } catch (e) { return null; } }
+  if (!Array.isArray(a) || a.length < 5) return null;
+  var out = [];
+  for (var i = 0; i < 6; i++) out.push(Math.max(0, Math.min(8, Math.round(Number(a[i]) || 0))));
+  return out;
+}
+
+/** 학기 경계와 방학 */
+function courseTerms_() {
+  if (COURSE_MEMO_.terms) return COURSE_MEMO_.terms;
+  var r = courseRange_(), y = r.year;
+  var pt = {};
+  courseCalendar_().entries.forEach(function (e) {
+    if (e.hidden || CAL_RANGE_KINDS_.indexOf(e.kind) >= 0) return;
+    pt[e.kind] = e.startDate;
+  });
+  var t = {
+    from: r.from, to: r.to, year: y,
+    term1Start: pt.term1Start || y + '-03-02', term2Start: pt.term2Start || y + '-09-01',
+    points: pt, vacations: []
+  };
+  if (pt.summerStart) t.vacations.push([pt.summerStart, pt.summerEnd || cAdd_(t.term2Start, -1), '여름방학']);
+  if (pt.winterStart) t.vacations.push([pt.winterStart, pt.winterEnd || r.to, '겨울방학']);
+  if (pt.springStart) t.vacations.push([pt.springStart, pt.springEnd || r.to, '봄방학']);
+  else if (pt.closing) t.vacations.push([cAdd_(pt.closing, 1), r.to, '학년 끝']);
+  COURSE_MEMO_.terms = t;
+  return t;
+}
+function termOf_(iso) { return iso >= courseTerms_().term2Start ? 2 : 1; }
+
+/**
+ * 하루하루 계산 (학년도 전체, 한 번 실행에 한 번만)
+ * kind: class(수업일) / weekend / holiday(공휴일) / schoolHoliday(재량휴업) / noClass / vacation
+ * periods: 그날 수업 교시 수, plan: {교시: {subject, eventId, title}} 행사 칸, short/long 표시
+ */
+function courseDaysAll_() {
+  if (COURSE_MEMO_.days) return COURSE_MEMO_.days;
+  var t = courseTerms_();
+  var dp = dayPeriods_().list;
+  var byDate = {};
+  courseCalendar_().entries.forEach(function (e) {
+    if (e.hidden) return;
+    var end = e.endDate && e.endDate > e.startDate ? e.endDate : e.startDate;
+    for (var d = e.startDate, i = 0; d <= end && i < 400; d = cAdd_(d, 1), i++) (byDate[d] = byDate[d] || []).push(e);
+  });
+  var evByDate = {};
+  courseEvents_().forEach(function (e) {
+    if (e.hidden) return;
+    var end = e.endDate && e.endDate > e.date ? e.endDate : e.date;
+    for (var d = e.date, i = 0; d <= end && i < 60; d = cAdd_(d, 1), i++) (evByDate[d] = evByDate[d] || []).push(e);
+  });
+  var out = [];
+  for (var iso = t.from; iso <= t.to; iso = cAdd_(iso, 1)) {
+    var dow = cDow_(iso);
+    var day = { date: iso, day: dow, term: iso >= t.term2Start ? 2 : 1, kind: 'class', name: '', periods: 0, events: [], marks: [] };
+    var names = [];
+    var hol = null, sh = null, nc = null;
+    (byDate[iso] || []).forEach(function (e) {
+      if (e.kind === 'publicHoliday') hol = hol || e;
+      else if (e.kind === 'schoolHoliday') sh = sh || e;
+      else if (e.kind === 'noClass') nc = nc || e;
+      else day.marks.push(e.kind);
+      names.push(e.name || CAL_KINDS_[e.kind]);
+    });
+    var vac = null;
+    t.vacations.forEach(function (v) { if (iso >= v[0] && iso <= v[1]) vac = v; });
+    if (iso < t.term1Start) vac = vac || [t.from, t.term1Start, '새 학년 준비'];
+    if (hol) day.kind = 'holiday';
+    else if (dow === 0) day.kind = 'weekend';
+    else if (vac) day.kind = 'vacation';
+    else if (dow === 6 && !dp[5]) day.kind = 'weekend';
+    else if (sh) day.kind = 'schoolHoliday';
+    else if (nc) day.kind = 'noClass';
+    if (vac && day.kind !== 'vacation' && day.kind !== 'holiday') day.inVacation = true;
+    if (vac && day.kind === 'holiday') day.inVacation = true;
+    day.name = names.join(', ');
+    if (day.kind === 'class') {
+      var n = dp[dow - 1] || 0;
+      var plan = {}, short = false, long = false;
+      (evByDate[iso] || []).forEach(function (e) {
+        day.events.push({ id: e.id, title: e.title, kind: e.kind, source: e.source });
+        if (e.kind === 'short' || e.kind === 'long') {
+          var m = Number(String(e.periods).replace(/[^\d]/g, ''));
+          if (m >= 0 && String(e.periods) !== '') { n = Math.min(m, 10); if (e.kind === 'short') short = true; else long = true; }
+        } else if (e.kind === 'event') {
+          var ps = parsePeriods_(e.periods) || (function () { var a = []; for (var i = 1; i <= n; i++) a.push(i); return a; })();
+          var subs = [];
+          Object.keys(e.subjectMap).forEach(function (s) { for (var k = 0; k < Math.min(Number(e.subjectMap[s]) || 0, 10); k++) subs.push(s); });
+          ps.forEach(function (p, i) { plan[p] = { subject: subs[i] || '창체', eventId: e.id, title: e.title }; });
+          if (ps.length && ps[ps.length - 1] > n) n = ps[ps.length - 1];
+        }
+      });
+      day.periods = n; day.plan = plan; day.short = short; day.long = long;
+    } else {
+      (evByDate[iso] || []).forEach(function (e) { day.events.push({ id: e.id, title: e.title, kind: e.kind, source: e.source }); });
+    }
+    out.push(day);
+  }
+  COURSE_MEMO_.days = out;
+  return out;
+}
+
+/**
+ * [D 제공] 학년도 날짜 목록 [{date, day(0=일,1~6=월~토), term, kind, name, periods, events}]
+ * kind: class / weekend / holiday / schoolHoliday / noClass / vacation
+ */
+function schoolDays_(from, to) {
+  return courseDaysAll_().filter(function (d) { return (!from || d.date >= from) && (!to || d.date <= to); }).map(function (d) {
+    return { date: d.date, day: d.day, term: d.term, kind: d.kind, name: d.name, periods: d.periods, events: d.events.slice(), short: !!d.short, long: !!d.long };
+  });
+}
+
+/* ---------- 시수 ---------- */
+
+function defaultHours_(grade) {
+  var band = courseBand_(grade), b = COURSE_BASE_[band], m = {};
+  Object.keys(b).forEach(function (s) { m[s] = { hours: b[s], term1: Math.ceil(b[s] / 2), term2: b[s] - Math.ceil(b[s] / 2), note: '' }; });
+  COURSE_AREAS_.forEach(function (a, i) { var hrs = COURSE_AREA_BASE_[band][i]; m['창체/' + a] = { hours: hrs, term1: Math.ceil(hrs / 2), term2: hrs - Math.ceil(hrs / 2), note: '' }; });
+  return m;
+}
+/** 학교 기준 시수 {과목: {hours, term1, term2, note}} (공통 DB에 그 학년 줄이 없으면 기본값) */
+function schoolHoursFor_(grade) {
+  var rows = (commonRows_('schoolHours') || []).filter(function (r) { return Number(r.grade) === Number(grade); });
+  var m = defaultHours_(grade);
+  if (!rows.length) return { map: m, source: 'default' };
+  rows.forEach(function (r) {
+    var h = Number(r.hours) || 0;
+    var t1 = r.term1 === '' || r.term1 === undefined ? Math.ceil(h / 2) : Number(r.term1) || 0;
+    var t2 = r.term2 === '' || r.term2 === undefined ? h - t1 : Number(r.term2) || 0;
+    m[String(r.subject)] = { hours: h, term1: t1, term2: t2, note: String(r.note || '') };
+  });
+  return { map: m, source: 'school' };
+}
+
+var COURSE_IN_TABLE_ = false;
+/**
+ * [D 제공] 시수 표 [{subject, base, planned, term1, term2, source:'school'|'class'|'autonomy', national, taken}]
+ * base = 학교 기준, planned = 우리 반 편성(바꾸지 않았으면 학교 기준). 학교자율시간 과목은 F 의 autonomyHoursRows_ 를 합쳐요.
+ */
+function courseHoursTable_() {
+  var grade = courseGrade_();
+  var sch = schoolHoursFor_(grade).map;
+  var mine = {};
+  readTable_(classDb_(), 'courseHours').forEach(function (r) { mine[String(r.subject)] = r; });
+  var nat = COURSE_BASE_[courseBand_(grade)];
+  var taken = {};
+  if (!COURSE_IN_TABLE_ && typeof autonomySourcesSum_ === 'function') {
+    COURSE_IN_TABLE_ = true;
+    try { taken = autonomySourcesSum_() || {}; } catch (e) { taken = {}; } finally { COURSE_IN_TABLE_ = false; }
+  }
+  var rows = courseSubjects_(grade).map(function (s) {
+    var b = sch[s] || { hours: 0, term1: 0, term2: 0 };
+    var c = mine[s];
+    var row = { subject: s, base: b.hours, planned: b.hours, term1: b.term1, term2: b.term2, source: 'school', national: nat[s] || 0, taken: Number(taken[s]) || 0, note: '' };
+    if (c) { row.planned = Number(c.planned) || 0; row.term1 = Number(c.term1) || 0; row.term2 = Number(c.term2) || 0; row.source = 'class'; row.note = String(c.note || ''); }
+    return row;
+  });
+  if (!COURSE_IN_TABLE_ && typeof autonomyHoursRows_ === 'function') {
+    COURSE_IN_TABLE_ = true;
+    try {
+      (autonomyHoursRows_() || []).forEach(function (a) {
+        if (!a || !a.subject) return;
+        var p = Number(a.planned !== undefined ? a.planned : a.base) || 0;
+        var t1 = a.term1 !== undefined && a.term1 !== '' ? Number(a.term1) || 0 : Math.ceil(p / 2);
+        rows.push({ subject: String(a.subject), base: Number(a.base) || 0, planned: p, term1: t1, term2: a.term2 !== undefined && a.term2 !== '' ? Number(a.term2) || 0 : p - t1,
+          source: 'autonomy', national: 0, taken: 0, autonomyId: String(a.autonomyId || ''), note: '' });
+      });
+    } catch (e) {} finally { COURSE_IN_TABLE_ = false; }
+  }
+  return rows;
+}
+/** 창체 영역별 시수 [{area, base, planned, term1, term2, source}] */
+function courseAreaRows_() {
+  var sch = schoolHoursFor_(courseGrade_()).map;
+  var mine = {};
+  readTable_(classDb_(), 'courseHours').forEach(function (r) { mine[String(r.subject)] = r; });
+  return COURSE_AREAS_.map(function (a) {
+    var k = '창체/' + a, b = sch[k] || { hours: 0, term1: 0, term2: 0 }, c = mine[k];
+    var row = { area: a, subject: k, base: b.hours, planned: b.hours, term1: b.term1, term2: b.term2, source: 'school' };
+    if (c) { row.planned = Number(c.planned) || 0; row.term1 = Number(c.term1) || 0; row.term2 = Number(c.term2) || 0; row.source = 'class'; }
+    return row;
+  });
+}
+
+/* ---------- 기초시간표·연간시간표 ---------- */
+
+/** {1: {'요일-교시': {subject, place}}, 2: {...}} */
+function baseTimetable_() {
+  if (COURSE_MEMO_.base) return COURSE_MEMO_.base;
+  var m = { 1: {}, 2: {} };
+  readTable_(classDb_(), 'baseTimetable').forEach(function (r) {
+    var t = Number(r.term) === 2 ? 2 : 1;
+    if (!r.subject) return;
+    m[t][Number(r.day) + '-' + Number(r.period)] = { subject: String(r.subject), place: String(r.place || ''), id: String(r.id) };
+  });
+  COURSE_MEMO_.base = m;
+  return m;
+}
+
+function slotRow_(r) {
+  return { id: String(r.id), date: fmtDate_(r.date), period: Number(r.period), subject: String(r.subject || ''), kind: String(r.kind || 'base'),
+    eventId: String(r.eventId || ''), memo: String(r.memo || ''), autonomyId: String(r.autonomyId || '') };
+}
+function slotSort_(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.period - b.period; }
+
+/** [D 제공] 연간시간표 [{id, date, period, subject, kind, eventId, memo, autonomyId}] 날짜·교시 순 */
+function annualSlots_(from, to) {
+  var all = COURSE_MEMO_.slots || (COURSE_MEMO_.slots = readTable_(classDb_(), 'annualSlots').map(slotRow_).sort(slotSort_));
+  return all.filter(function (s) { return (!from || s.date >= from) && (!to || s.date <= to); }).map(function (s) { return Object.assign({}, s); });
+}
+
+/** [D 제공] 연간시간표에 실제로 들어간 시수 {과목: {term1, term2, total}} */
+function hoursUsed_() {
+  var t2 = courseTerms_().term2Start, out = {};
+  annualSlots_().forEach(function (s) {
+    if (!s.subject) return;
+    var o = out[s.subject] = out[s.subject] || { term1: 0, term2: 0, total: 0 };
+    if (s.date >= t2) o.term2++; else o.term1++;
+    o.total++;
+  });
+  return out;
+}
+
+/** 이 날짜·교시의 기초시간표 과목 (행사 칸이면 행사 과목) */
+function baseSubjectAt_(iso, period) {
+  var b = baseTimetable_()[termOf_(iso)][cDow_(iso) + '-' + period];
+  return b ? b.subject : '';
+}
+
+/** 하루의 기초 칸들 (기초시간표 + 행사·단축·연장 적용) */
+function daySlots_(day) {
+  var base = baseTimetable_()[day.term];
+  var out = [];
+  var maxBase = 0;
+  Object.keys(base).forEach(function (k) { var p = k.split('-'); if (Number(p[0]) === day.day) maxBase = Math.max(maxBase, Number(p[1])); });
+  for (var p = 1; p <= day.periods; p++) {
+    var ev = day.plan && day.plan[p];
+    var b = base[day.day + '-' + p];
+    if (ev) out.push({ date: day.date, period: p, subject: ev.subject, kind: 'event', eventId: ev.eventId, memo: '', autonomyId: '' });
+    else if (b) out.push({ date: day.date, period: p, subject: b.subject, kind: day.short ? 'short' : 'base', eventId: '', memo: '', autonomyId: '' });
+    else if (p > maxBase && maxBase > 0) out.push({ date: day.date, period: p, subject: '국어', kind: 'added', eventId: '', memo: '연장 수업', autonomyId: '' });
+  }
+  return out;
+}
+
+/**
+ * [D 제공] 연간시간표 칸 덮어쓰기 [{date, period, subject, kind?, autonomyId?, memo?}]
+ * 같은 날짜·교시 줄이 있으면 고치고, 없으면 더해요. subject 를 '' 로 주면 그 칸을 지워요.
+ * kind 를 안 주면 기초시간표와 같으면 base, 다르면 changed.
+ */
+function setSlots_(list) {
+  list = (list || []).filter(function (x) { return x && cIsIso_(x.date) && Number(x.period) >= 1 && Number(x.period) <= 10; });
+  if (!list.length) return [];
+  var ss = classDb_();
+  return withLock_(function () {
+    forget_(ss, 'annualSlots');
+    var sh = sheet_(ss, 'annualSlots');
+    var values = sh.getDataRange().getValues();
+    var header = values[0];
+    needCols_('annualSlots', header, ['date', 'period', 'subject', 'kind', 'memo', 'autonomyId', 'eventId']);
+    var col = {};
+    header.forEach(function (k, j) { col[k] = j; });
+    var at = {};
+    for (var i = 1; i < values.length; i++) {
+      var d = fmtDate_(values[i][col.date]);
+      if (d) at[d + '|' + Number(values[i][col.period])] = i;
+    }
+    var touched = {}, adds = [], dels = {}, result = [];
+    list.forEach(function (x) {
+      var key = x.date + '|' + Number(x.period);
+      var subject = String(x.subject === undefined ? '' : x.subject).trim().slice(0, 30);
+      var kind = SLOT_KINDS_.indexOf(String(x.kind || '')) >= 0 ? String(x.kind) : (subject === baseSubjectAt_(x.date, Number(x.period)) ? 'base' : 'changed');
+      var i = at[key];
+      if (!subject) { if (i !== undefined) dels[key] = true; return; }
+      if (i !== undefined) {
+        var row = values[i];
+        row[col.subject] = subject; row[col.kind] = kind;
+        if (x.memo !== undefined) row[col.memo] = String(x.memo || '').slice(0, 100);
+        if (x.autonomyId !== undefined) row[col.autonomyId] = String(x.autonomyId || '');
+        if (x.eventId !== undefined) row[col.eventId] = String(x.eventId || '');
+        else if (kind !== 'event') row[col.eventId] = '';
+        touched[i] = true;
+        result.push(slotRow_(rowObj_(header, row)));
+      } else {
+        var o = { date: x.date, period: Number(x.period), subject: subject, kind: kind, eventId: String(x.eventId || ''), memo: String(x.memo || '').slice(0, 100), autonomyId: String(x.autonomyId || '') };
+        adds.push(o);
+        at[key] = -1;
+        result.push(o);
+      }
+    });
+    var idx = Object.keys(touched).map(Number).sort(function (a, b) { return a - b; });
+    if (idx.length) {
+      var lo = idx[0], hi = idx[idx.length - 1];
+      var block = values.slice(lo, hi + 1).map(function (r) { return r.map(cell_); });
+      sh.getRange(lo + 1, 1, block.length, header.length).setValues(block);
+    }
+    forget_(ss, 'annualSlots');
+    if (adds.length) appendRecords_(ss, 'annualSlots', adds);
+    if (Object.keys(dels).length) deleteRecords_(ss, 'annualSlots', function (r) { return !!dels[fmtDate_(r.date) + '|' + Number(r.period)]; });
+    delete COURSE_MEMO_.slots;
+    return result;
+  });
+}
+function rowObj_(header, row) { var o = {}; header.forEach(function (k, j) { o[k] = row[j]; }); return o; }
+
+/* ======================================================================
+ * 화면에서 부르는 함수 (교사용)
+ * ==================================================================== */
+
+/** 화면 공통 머리 정보 */
+function courseHead_() {
+  var info = classInfo_();
+  return { grade: courseGrade_(), classNo: Number(info.classNo) || 0, year: courseYear_(), admin: isCourseAdmin_(), commonConnected: !!commonDbOrNull_(),
+    subjects: courseSubjects_(), areas: COURSE_AREAS_.slice(), today: todayStr_() };
+}
+
+/* ---------- 시수 편제 ---------- */
+
+function coursePlanData_() {
+  var head = courseHead_();
+  var rows = courseHoursTable_();
+  var used = hoursUsed_();
+  rows.forEach(function (r) { var u = used[r.subject] || { term1: 0, term2: 0, total: 0 }; r.used = u; });
+  var band = courseBand_(head.grade);
+  var bySub = {};
+  rows.forEach(function (r) { bySub[r.subject] = r; });
+  var groups = COURSE_GROUPS_[band].map(function (g) {
+    var planned = 0, school = 0;
+    g[1].forEach(function (s) { if (bySub[s]) { planned += bySub[s].planned; school += bySub[s].base; } });
+    var nat = g[2], pct = nat ? Math.round((planned - nat) / nat * 1000) / 10 : 0;
+    var problem = '';
+    if (g[3] && planned < nat) problem = '체육·예술은 기준보다 줄일 수 없어요';
+    else if (planned < Math.ceil(nat * 0.8) || planned > Math.floor(nat * 1.2)) problem = '20% 범위를 넘었어요 (' + Math.ceil(nat * 0.8) + '~' + Math.floor(nat * 1.2) + '시간)';
+    return { name: g[0], subjects: g[1], national: nat, school: school, planned: planned, pct: pct, noCut: !!g[3], problem: problem };
+  });
+  var total = 0, totalSchool = 0;
+  rows.forEach(function (r) { total += r.planned; totalSchool += r.base; });
+  var areas = courseAreaRows_();
+  var schoolSrc = schoolHoursFor_(head.grade).source;
+  var auto = typeof autonomySourcesSum_ === 'function';
+  return Object.assign(head, { rows: rows, groups: groups, total: total, totalSchool: totalSchool, nationalTotal: COURSE_TOTAL_[band], areas: areas,
+    schoolSource: schoolSrc, autonomyReady: auto, rule: '교과(군)와 창의적 체험활동은 기준 시수의 20% 안에서 늘리거나 줄일 수 있어요. 체육과 예술(음악/미술)은 줄일 수 없어요. 학년군 2년을 합쳐 보는 것이 원칙이라, 여기서는 한 학년 몫(절반)으로 살펴봐요.' });
+}
+function getCoursePlan() {
+  courseOn_();
+  return coursePlanData_();
+}
+
+function cleanHourRow_(r, allowed) {
+  var s = String(r.subject || '');
+  if (allowed.indexOf(s) < 0) throw new Error('알 수 없는 과목이에요: ' + s);
+  var num = function (v, label) {
+    var n = Number(v);
+    if (v === '' || v === null || v === undefined || isNaN(n) || n < 0 || n > 999 || Math.round(n) !== n) throw new Error(s + ' ' + label + ' 칸에 0~999 사이 숫자를 넣어 주세요.');
+    return n;
+  };
+  var p = num(r.planned !== undefined ? r.planned : r.hours, '시수');
+  var t1 = r.term1 === '' || r.term1 === undefined ? Math.ceil(p / 2) : num(r.term1, '1학기');
+  var t2 = r.term2 === '' || r.term2 === undefined ? p - t1 : num(r.term2, '2학기');
+  if (t1 + t2 !== p) throw new Error(s + ': 1학기(' + t1 + ') + 2학기(' + t2 + ')가 연간 시수(' + p + ')와 같아야 해요.');
+  return { subject: s, planned: p, term1: t1, term2: t2, note: String(r.note || '').slice(0, 100) };
+}
+
+/** 우리 반 시수 저장. 학교 기준과 같은 줄은 "학교 기준"으로 돌아가요. */
+function saveCourseHours(rows) {
+  courseOn_();
+  var grade = courseGrade_();
+  var sch = schoolHoursFor_(grade).map;
+  var allowed = courseSubjects_(grade).concat(COURSE_AREAS_.map(function (a) { return '창체/' + a; }));
+  var clean = (rows || []).map(function (r) { return cleanHourRow_(r, allowed); });
+  var ss = classDb_();
+  withLock_(function () {
+    var keep = {};
+    clean.forEach(function (r) { keep[r.subject] = r; });
+    var old = {};
+    readTable_(ss, 'courseHours').forEach(function (r) { old[String(r.subject)] = r; });
+    var adds = [];
+    Object.keys(keep).forEach(function (s) {
+      var r = keep[s], b = sch[s] || { hours: -1 };
+      if (r.planned === b.hours && r.term1 === b.term1 && r.term2 === b.term2 && !r.note) return;
+      adds.push({ subject: s, base: b.hours < 0 ? '' : b.hours, planned: r.planned, term1: r.term1, term2: r.term2, note: r.note });
+    });
+    deleteRecords_(ss, 'courseHours', function (r) { return !!keep[String(r.subject)]; });
+    if (adds.length) appendRecords_(ss, 'courseHours', adds);
+  });
+  return coursePlanData_();
+}
+
+/** 우리 반에서 바꾼 시수를 모두 지우고 학교 기준으로 */
+function resetCourseHours() {
+  courseOn_();
+  deleteRecords_(classDb_(), 'courseHours', function () { return true; });
+  return coursePlanData_();
+}
+
+/** 담당자: 학년별 학교 기준 시수 읽기 */
+function getSchoolHours(grade) {
+  courseOn_();
+  grade = Number(grade);
+  if (!(grade >= 1 && grade <= 6)) throw new Error('학년을 골라 주세요.');
+  var sch = schoolHoursFor_(grade);
+  var band = courseBand_(grade);
+  var subs = courseSubjects_(grade).concat(COURSE_AREAS_.map(function (a) { return '창체/' + a; }));
+  return { grade: grade, source: sch.source, rows: subs.map(function (s) { var m = sch.map[s] || { hours: 0, term1: 0, term2: 0, note: '' }; return { subject: s, hours: m.hours, term1: m.term1, term2: m.term2, note: m.note, national: COURSE_BASE_[band][s] || 0 }; }),
+    nationalTotal: COURSE_TOTAL_[band], admin: isCourseAdmin_() };
+}
+
+/** 담당자: 학년별 학교 기준 시수 저장 (공통 DB) */
+function saveSchoolHours(grade, rows) {
+  courseOn_();
+  grade = Number(grade);
+  if (!(grade >= 1 && grade <= 6)) throw new Error('학년을 골라 주세요.');
+  var ss = commonForWrite_();
+  var allowed = courseSubjects_(grade).concat(COURSE_AREAS_.map(function (a) { return '창체/' + a; }));
+  var clean = (rows || []).map(function (r) { return cleanHourRow_({ subject: r.subject, planned: r.hours, term1: r.term1, term2: r.term2, note: r.note }, allowed); });
+  if (!clean.length) throw new Error('시수를 넣어 주세요.');
+  withLock_(function () {
+    deleteRecords_(ss, 'schoolHours', function (r) { return Number(r.grade) === grade; });
+    appendRecords_(ss, 'schoolHours', clean.map(function (r) { return { grade: grade, subject: r.subject, hours: r.planned, term1: r.term1, term2: r.term2, note: r.note }; }));
+  });
+  courseForget_();
+  return getSchoolHours(grade);
+}
+
+/* ---------- 학사일정·행사 ---------- */
+
+function scheduleData_() {
+  courseForget_();
+  var head = courseHead_();
+  var cal = courseCalendar_();
+  var t = courseTerms_();
+  var days = courseDaysAll_();
+  var dp = dayPeriods_();
+  var stat = { term1: 0, term2: 0, total: 0, byDay: { 1: [0, 0, 0, 0, 0, 0], 2: [0, 0, 0, 0, 0, 0] }, hours: { 1: 0, 2: 0 }, weeks: { 1: 0, 2: 0 } };
+  var weeks = { 1: {}, 2: {} };
+  var compact = days.map(function (d) {
+    if (d.kind === 'class') {
+      stat['term' + d.term]++; stat.total++;
+      stat.byDay[d.term][d.day - 1]++;
+      stat.hours[d.term] += d.periods;
+      weeks[d.term][cMonday_(d.date)] = true;
+    }
+    return { date: d.date, kind: d.kind, name: d.name, term: d.term, periods: d.periods, marks: d.marks, inVacation: !!d.inVacation,
+      events: d.events, short: !!d.short, long: !!d.long };
+  });
+  stat.weeks[1] = Object.keys(weeks[1]).length; stat.weeks[2] = Object.keys(weeks[2]).length;
+  var planned = { 1: 0, 2: 0 };
+  courseHoursTable_().forEach(function (r) { planned[1] += r.term1; planned[2] += r.term2; });
+  var events = courseEvents_().map(function (e) {
+    return { id: e.id, date: e.date, endDate: e.endDate, title: e.title, kind: e.kind, periods: e.periods, subjectMap: e.subjectMap, source: e.source,
+      hidden: e.hidden, showStudents: e.showStudents, grades: e.grades || '', classes: e.classes || '' };
+  });
+  return Object.assign(head, {
+    from: t.from, to: t.to, term1Start: t.term1Start, term2Start: t.term2Start, points: t.points,
+    entries: cal.entries.map(function (e) { return { id: e.id, startDate: e.startDate, endDate: e.endDate, kind: e.kind, name: e.name, grades: e.grades || '', source: e.source, hidden: !!e.hidden }; }),
+    isDefault: cal.isDefault, days: compact, stat: stat, planned: planned, minDays: COURSE_MIN_DAYS_, events: events,
+    dayPeriods: dp.list, dayPeriodsSource: dp.source, kinds: CAL_KINDS_, laborDay: cal.entries.some(function (e) { return !e.hidden && e.kind === 'publicHoliday' && e.startDate === courseYear_() + '-05-01'; })
+  });
+}
+function getCourseSchedule() {
+  courseOn_();
+  return scheduleData_();
+}
+
+function cleanEntry_(x) {
+  var kind = String(x.kind || '');
+  if (!CAL_KINDS_[kind]) throw new Error('일정 종류를 골라 주세요.');
+  if (!cIsIso_(x.startDate)) throw new Error('날짜를 골라 주세요.');
+  var end = x.endDate && CAL_RANGE_KINDS_.indexOf(kind) >= 0 ? String(x.endDate) : '';
+  if (end && !cIsIso_(end)) throw new Error('끝나는 날을 확인해 주세요.');
+  if (end && end < x.startDate) throw new Error('끝나는 날이 시작일보다 빨라요.');
+  if (end === x.startDate) end = '';
+  if (end && cDays_(x.startDate, end) > 120) throw new Error('기간이 너무 길어요. 방학은 "방학 시작"과 "방학 마지막 날"로 정해 주세요.');
+  var r = courseRange_();
+  if (x.startDate < r.from || x.startDate > r.to) throw new Error(r.year + '학년도(' + r.from + '~' + r.to + ') 안의 날짜를 골라 주세요.');
+  var grades = String(x.grades || '').replace(/[^\d,]/g, '');
+  return { startDate: x.startDate, endDate: end, kind: kind, name: String(x.name || '').trim().slice(0, 40) || CAL_KINDS_[kind], grades: grades };
+}
+
+/** 기본 일정이 화면에 보이는 동안 담당자가 처음 고치면, 기본 일정을 먼저 학교 일정으로 저장해요. */
+function materializeDefaults_(ss) {
+  if (readTable_(ss, 'schoolCalendar').length) return 0;
+  var list = defaultCalendar_(courseYear_());
+  appendRecords_(ss, 'schoolCalendar', list.map(function (e) { return { id: e.id, startDate: e.startDate, endDate: '', kind: e.kind, name: e.name, grades: '' }; }));
+  return list.length;
+}
+
+/** 학사일정 저장. scope: 'school'(담당자) | 'class'(우리 반). 하나뿐인 날(학기 시작 등)은 같은 종류를 바꿔요. */
+function saveCalendarEntry(scope, x) {
+  courseOn_();
+  var e = cleanEntry_(x || {});
+  var single = CAL_RANGE_KINDS_.indexOf(e.kind) < 0;
+  if (scope === 'school') {
+    var ss = commonForWrite_();
+    withLock_(function () {
+      materializeDefaults_(ss);
+      if (x.id) {
+        var found = readTable_(ss, 'schoolCalendar').filter(function (r) { return String(r.id) === String(x.id); })[0];
+        if (!found) throw new Error('고칠 일정을 찾지 못했어요.');
+        updateRecord_(ss, 'schoolCalendar', x.id, e);
+      } else if (single) {
+        upsert_(ss, 'schoolCalendar', function (r) { return String(r.kind) === e.kind && String(r.grades || '') === e.grades; }, function () { return e; });
+      } else {
+        upsert_(ss, 'schoolCalendar', function (r) { return String(r.kind) === e.kind && fmtDate_(r.startDate) === e.startDate && String(r.grades || '') === e.grades; }, function () { return e; });
+      }
+    });
+  } else {
+    var cs = classDb_();
+    var row = { startDate: e.startDate, endDate: e.endDate, kind: e.kind, name: e.name, action: 'add', refId: '' };
+    withLock_(function () {
+      if (x.id) {
+        var f = readTable_(cs, 'classCalendar').filter(function (r) { return String(r.id) === String(x.id) && String(r.action) === 'add'; })[0];
+        if (!f) throw new Error('우리 반에서 넣은 일정만 고칠 수 있어요.');
+        updateRecord_(cs, 'classCalendar', x.id, row);
+      } else if (single) {
+        upsert_(cs, 'classCalendar', function (r) { return String(r.action) === 'add' && String(r.kind) === e.kind; }, function () { return row; });
+      } else {
+        upsert_(cs, 'classCalendar', function (r) { return String(r.action) === 'add' && String(r.kind) === e.kind && fmtDate_(r.startDate) === e.startDate; }, function () { return row; });
+      }
+    });
+  }
+  return scheduleData_();
+}
+
+/** 학사일정 지우기 (학교 것은 담당자만, 우리 반 것은 담임) */
+function deleteCalendarEntry(scope, id) {
+  courseOn_();
+  if (scope === 'school') {
+    var ss = commonForWrite_();
+    withLock_(function () {
+      materializeDefaults_(ss);
+      if (!deleteRecords_(ss, 'schoolCalendar', function (r) { return String(r.id) === String(id); }).length) throw new Error('지울 일정을 찾지 못했어요.');
+    });
+  } else {
+    if (!deleteRecords_(classDb_(), 'classCalendar', function (r) { return String(r.id) === String(id) && String(r.action) === 'add'; }).length) throw new Error('지울 일정을 찾지 못했어요.');
+  }
+  return scheduleData_();
+}
+
+/** 우리 반에서 학교 일정·행사를 빼기(hide=true) 또는 되살리기 */
+function hideSchoolItem(refId, hide, what) {
+  courseOn_();
+  refId = String(refId || '');
+  if (!refId) throw new Error('고를 일정이 없어요.');
+  var isEvent = what === 'event';
+  var found = isEvent ? courseEvents_().filter(function (e) { return e.id === refId && e.source === 'school'; })[0]
+    : courseCalendar_().entries.filter(function (e) { return e.id === refId && e.source !== 'class'; })[0];
+  if (!found) throw new Error('학교 일정을 찾지 못했어요.');
+  var cs = classDb_();
+  if (hide) {
+    upsert_(cs, 'classCalendar', function (r) { return String(r.action) === 'remove' && String(r.refId) === refId; }, function (old) {
+      return old ? null : { startDate: isEvent ? found.date : found.startDate, endDate: '', kind: isEvent ? 'hideEvent' : found.kind, name: isEvent ? found.title : found.name, action: 'remove', refId: refId };
+    });
+  } else {
+    deleteRecords_(cs, 'classCalendar', function (r) { return String(r.action) === 'remove' && String(r.refId) === refId; });
+  }
+  return scheduleData_();
+}
+
+/** 담당자: 기본 학사일정(공휴일 + 보통 학사일정)을 학교 일정으로 넣어요. replace 면 지금 학교 일정을 지우고 넣어요. */
+function seedSchoolCalendar(replace, laborDay) {
+  courseOn_();
+  var ss = commonForWrite_();
+  withLock_(function () {
+    if (replace) deleteRecords_(ss, 'schoolCalendar', function () { return true; });
+    var have = {};
+    readTable_(ss, 'schoolCalendar').forEach(function (r) { have[fmtDate_(r.startDate) + '|' + r.kind] = true; });
+    var list = defaultCalendar_(courseYear_()).filter(function (e) { return !have[e.startDate + '|' + e.kind]; });
+    if (laborDay) list.push({ id: 'DEF-' + courseYear_() + '-05-01-labor', startDate: courseYear_() + '-05-01', kind: 'publicHoliday', name: '노동절' });
+    if (list.length) appendRecords_(ss, 'schoolCalendar', list.map(function (e) { return { id: e.id, startDate: e.startDate, endDate: '', kind: e.kind, name: e.name, grades: '' }; }));
+  });
+  return scheduleData_();
+}
+
+/** 노동절(5.1)을 공휴일로 둘지 (담당자는 학교, 아니면 우리 반) */
+function setLaborDay(on) {
+  courseOn_();
+  var date = courseYear_() + '-05-01';
+  if (isCourseAdmin_()) {
+    var ss = commonForWrite_();
+    withLock_(function () {
+      materializeDefaults_(ss);
+      if (on) upsert_(ss, 'schoolCalendar', function (r) { return String(r.kind) === 'publicHoliday' && fmtDate_(r.startDate) === date; }, function (old) { return old ? null : { startDate: date, endDate: '', kind: 'publicHoliday', name: '노동절', grades: '' }; });
+      else deleteRecords_(ss, 'schoolCalendar', function (r) { return String(r.kind) === 'publicHoliday' && fmtDate_(r.startDate) === date; });
+    });
+  } else {
+    var cs = classDb_();
+    var school = courseCalendar_().entries.filter(function (e) { return e.source !== 'class' && e.kind === 'publicHoliday' && e.startDate === date; })[0];
+    withLock_(function () {
+      if (on) {
+        if (school) deleteRecords_(cs, 'classCalendar', function (r) { return String(r.action) === 'remove' && String(r.refId) === school.id; });
+        else upsert_(cs, 'classCalendar', function (r) { return String(r.action) === 'add' && String(r.kind) === 'publicHoliday' && fmtDate_(r.startDate) === date; }, function (old) { return old ? null : { startDate: date, endDate: '', kind: 'publicHoliday', name: '노동절', action: 'add', refId: '' }; });
+      } else {
+        deleteRecords_(cs, 'classCalendar', function (r) { return String(r.action) === 'add' && String(r.kind) === 'publicHoliday' && fmtDate_(r.startDate) === date; });
+        if (school) upsert_(cs, 'classCalendar', function (r) { return String(r.action) === 'remove' && String(r.refId) === school.id; }, function (old) { return old ? null : { startDate: date, endDate: '', kind: 'publicHoliday', name: '노동절', action: 'remove', refId: school.id }; });
+      }
+    });
+  }
+  return scheduleData_();
+}
+
+function cleanEvent_(x) {
+  var title = String(x.title || '').trim().slice(0, 60);
+  if (!title) throw new Error('행사 이름을 써 주세요.');
+  if (!cIsIso_(x.date)) throw new Error('날짜를 골라 주세요.');
+  var r = courseRange_();
+  if (x.date < r.from || x.date > r.to) throw new Error(r.year + '학년도 안의 날짜를 골라 주세요.');
+  var end = x.endDate && cIsIso_(x.endDate) && x.endDate > x.date ? String(x.endDate) : '';
+  if (end && cDays_(x.date, end) > 30) throw new Error('행사 기간이 너무 길어요.');
+  var kind = EV_KINDS_[x.kind] ? String(x.kind) : '';
+  var periods = String(x.periods === undefined || x.periods === null ? '' : x.periods).replace(/\s/g, '').replace(/교시/g, '').slice(0, 20);
+  if (periods && !/^\d{1,2}([-~]\d{1,2})?(,\d{1,2}([-~]\d{1,2})?)*$/.test(periods)) throw new Error('교시는 "4" 나 "1-4", "3,5" 처럼 써 주세요.');
+  if ((kind === 'short' || kind === 'long') && !/^\d{1,2}$/.test(periods)) throw new Error('단축·연장 수업은 그날 몇 교시까지 하는지 숫자로 써 주세요.');
+  var map = {};
+  var src = parseMap_(x.subjectMap);
+  Object.keys(src).slice(0, 12).forEach(function (s) {
+    var k = String(s).trim().slice(0, 30), n = Math.round(Number(src[s]));
+    if (k && n > 0 && n <= 10) map[k] = (map[k] || 0) + n;
+  });
+  if (kind !== 'event') map = {};
+  return { title: title, date: x.date, endDate: end, kind: kind, periods: kind ? periods : '', subjectMap: Object.keys(map).length ? JSON.stringify(map) : '', showStudents: x.showStudents !== false };
+}
+
+/** 행사 저장. scope 'school' = 공통 DB(담당자), 'class' = 우리 반 일정(학급 달력에도 보여요) */
+function saveCourseEvent(scope, x) {
+  courseOn_();
+  x = x || {};
+  var e = cleanEvent_(x);
+  if (scope === 'school') {
+    var ss = commonForWrite_();
+    var grades = String(x.grades || '').replace(/[^\d,]/g, '');
+    var classes = String(x.classes || '').replace(/[^\d,]/g, '');
+    var row = { date: e.date, endDate: e.endDate, title: e.title, grades: grades || 'all', showStudents: e.showStudents, periods: e.periods, subjectMap: e.subjectMap, kind: e.kind, classes: classes };
+    if (x.id) {
+      if (!readTable_(ss, 'schoolEvents').some(function (r) { return String(r.id) === String(x.id); })) throw new Error('고칠 행사를 찾지 못했어요.');
+      updateRecord_(ss, 'schoolEvents', x.id, row);
+    } else upsert_(ss, 'schoolEvents', function (r) { return fmtDate_(r.date) === e.date && String(r.title) === e.title; }, function () { return row; });
+  } else {
+    var cs = classDb_();
+    var crow = { date: e.date, title: e.title, type: 'class', showStudents: e.showStudents, showParents: false, periods: e.periods, subjectMap: e.subjectMap, evKind: e.kind };
+    if (x.id) {
+      if (!readTable_(cs, 'classEvents').some(function (r) { return String(r.id) === String(x.id); })) throw new Error('고칠 행사를 찾지 못했어요.');
+      updateRecord_(cs, 'classEvents', x.id, crow);
+    } else upsert_(cs, 'classEvents', function (r) { return fmtDate_(r.date) === e.date && String(r.title) === e.title; }, function () { return crow; });
+  }
+  return scheduleData_();
+}
+
+function deleteCourseEvent(scope, id) {
+  courseOn_();
+  if (scope === 'school') {
+    var ss = commonForWrite_();
+    if (!deleteRecords_(ss, 'schoolEvents', function (r) { return String(r.id) === String(id); }).length) throw new Error('지울 행사를 찾지 못했어요.');
+  } else if (!deleteRecords_(classDb_(), 'classEvents', function (r) { return String(r.id) === String(id); }).length) throw new Error('지울 행사를 찾지 못했어요.');
+  return scheduleData_();
+}
+
+/** 요일별 기준 교시 수 저장. scope 'school' = 학년별 학교 기준(담당자), 'class' = 우리 반, 'reset' = 우리 반 것 지우기 */
+function saveDayPeriods(scope, list, grade) {
+  courseOn_();
+  if (scope === 'reset') {
+    setKeyValue_(classDb_(), 'classSettings', 'dayPeriods', '', '요일별 기준 교시 수 (월~토)');
+    return scheduleData_();
+  }
+  var arr = parseArr_(list);
+  if (!arr) throw new Error('요일마다 교시 수(0~8)를 넣어 주세요.');
+  if (scope === 'school') {
+    var ss = commonForWrite_();
+    grade = Number(grade || courseGrade_());
+    if (!(grade >= 1 && grade <= 6)) throw new Error('학년을 골라 주세요.');
+    withLock_(function () {
+      forget_(ss, 'settings');
+      var m = parseMap_(readKeyValues_(ss, 'settings').dayPeriods);
+      m[String(grade)] = arr;
+      setKeyValue_(ss, 'settings', 'dayPeriods', JSON.stringify(m), '학년별 요일 기준 교시 수 (교육과정)');
+    });
+  } else {
+    setKeyValue_(classDb_(), 'classSettings', 'dayPeriods', JSON.stringify(arr), '요일별 기준 교시 수 (월~토)');
+  }
+  return scheduleData_();
+}
+
+/* ---------- 시간표 ---------- */
+
+function specialMine_() {
+  var info = classInfo_(), grade = courseGrade_(), classNo = Number(info.classNo) || 0;
+  return (commonRows_('specialRooms') || []).filter(function (r) {
+    return Number(r.grade) === grade && (Number(r.classNo) === classNo || r.classNo === '' || r.classNo === undefined);
+  }).map(function (r) {
+    return { id: String(r.id), term: String(r.term || ''), day: Number(r.day), period: Number(r.period), subject: String(r.subject || ''), place: String(r.place || ''), teacher: String(r.teacher || '') };
+  });
+}
+function bell_() {
+  var rows = commonRows_('schoolBell');
+  if (rows && rows.length) return rows.map(function (r) { return { period: Number(r.period), start: String(r.start || ''), end: String(r.end || '') }; }).sort(function (a, b) { return a.period - b.period; });
+  var mine = classInfo_().schoolBell;
+  if (mine) { try { var a = JSON.parse(mine); if (Array.isArray(a) && a.length) return a; } catch (e) {} }
+  return COURSE_BELL_.map(function (b) { return { period: b[0], start: b[1], end: b[2] }; });
+}
+
+function hoursStats_() {
+  var rows = courseHoursTable_();
+  var used = hoursUsed_();
+  var known = {};
+  var out = rows.map(function (r) {
+    known[r.subject] = true;
+    var u = used[r.subject] || { term1: 0, term2: 0, total: 0 };
+    return { subject: r.subject, source: r.source, planned: r.planned, term1: r.term1, term2: r.term2, used1: u.term1, used2: u.term2, used: u.total };
+  });
+  Object.keys(used).forEach(function (s) {
+    if (!known[s]) out.push({ subject: s, source: 'other', planned: 0, term1: 0, term2: 0, used1: used[s].term1, used2: used[s].term2, used: used[s].total });
+  });
+  return out;
+}
+
+function timetableData_() {
+  courseForget_();
+  var head = courseHead_();
+  var base = baseTimetable_();
+  var days = courseDaysAll_();
+  var t = courseTerms_();
+  var byDay = { 1: [0, 0, 0, 0, 0, 0], 2: [0, 0, 0, 0, 0, 0] };
+  days.forEach(function (d) { if (d.kind === 'class') byDay[d.term][d.day - 1]++; });
+  var cells = { 1: [], 2: [] };
+  [1, 2].forEach(function (tm) { Object.keys(base[tm]).forEach(function (k) { var p = k.split('-'); cells[tm].push({ day: Number(p[0]), period: Number(p[1]), subject: base[tm][k].subject, place: base[tm][k].place }); }); });
+  var slots = annualSlots_();
+  var range = slots.length ? { from: slots[0].date, to: slots[slots.length - 1].date, count: slots.length } : null;
+  var classDays = days.filter(function (d) { return d.kind === 'class'; });
+  var hrs = courseHoursTable_();
+  return Object.assign(head, {
+    base: cells, special: specialMine_(), dayPeriods: dayPeriods_().list, classDaysByWeekday: byDay, hours: hrs.map(function (r) { return { subject: r.subject, planned: r.planned, term1: r.term1, term2: r.term2, source: r.source }; }),
+    subjectsAll: hrs.map(function (r) { return r.subject; }), annual: range, stats: hoursStats_(), bell: bell_(),
+    term1Start: t.term1Start, term2Start: t.term2Start, from: t.from, to: t.to,
+    firstClassDay: classDays.length ? classDays[0].date : t.from, lastClassDay: classDays.length ? classDays[classDays.length - 1].date : t.to
+  });
+}
+function getCourseTimetable() {
+  courseOn_();
+  return timetableData_();
+}
+
+function allowedSubjects_() {
+  return courseHoursTable_().map(function (r) { return r.subject; });
+}
+
+/** 기초시간표 한 학기 저장 (그 학기 칸을 모두 바꿔요) cells: [{day, period, subject, place}] */
+function saveBaseTimetable(term, cells) {
+  courseOn_();
+  term = Number(term) === 2 ? 2 : 1;
+  var allowed = allowedSubjects_();
+  var seen = {};
+  var clean = [];
+  (cells || []).slice(0, 80).forEach(function (c) {
+    var day = Number(c.day), period = Number(c.period), subject = String(c.subject || '').trim();
+    if (!(day >= 1 && day <= 6 && period >= 1 && period <= 8) || !subject) return;
+    if (allowed.indexOf(subject) < 0) throw new Error('"' + subject + '" 은(는) 우리 반 과목에 없어요.');
+    var k = day + '-' + period;
+    if (seen[k]) return;
+    seen[k] = true;
+    clean.push({ term: term, day: day, period: period, subject: subject, place: String(c.place || '').trim().slice(0, 20) });
+  });
+  var ss = classDb_();
+  withLock_(function () {
+    deleteRecords_(ss, 'baseTimetable', function (r) { return (Number(r.term) === 2 ? 2 : 1) === term; });
+    if (clean.length) appendRecords_(ss, 'baseTimetable', clean);
+  });
+  return timetableData_();
+}
+
+/** 1학기 기초시간표를 2학기로 복사 */
+function copyBaseTimetable() {
+  courseOn_();
+  var b = baseTimetable_();
+  var cells = Object.keys(b[1]).map(function (k) { var p = k.split('-'); return { day: Number(p[0]), period: Number(p[1]), subject: b[1][k].subject, place: b[1][k].place }; });
+  if (!cells.length) throw new Error('1학기 기초시간표가 비어 있어요.');
+  return saveBaseTimetable(2, cells);
+}
+
+/**
+ * 연간시간표 만들기: from~to 의 수업일마다 기초시간표를 넣고 행사·단축·연장을 적용해요.
+ * keepChanged 면 선생님이 바꾼 칸(changed·autonomy)과 메모는 그대로 둬요.
+ */
+function buildAnnualSlots(from, to, keepChanged) {
+  courseOn_();
+  courseForget_();
+  var t = courseTerms_();
+  from = cIsIso_(from) ? String(from) : t.from;
+  to = cIsIso_(to) ? String(to) : t.to;
+  if (from < t.from) from = t.from;
+  if (to > t.to) to = t.to;
+  if (from > to) throw new Error('시작일이 끝나는 날보다 늦어요.');
+  var base = baseTimetable_();
+  if (!Object.keys(base[1]).length && !Object.keys(base[2]).length) throw new Error('기초시간표를 먼저 만들어 주세요.');
+  var days = courseDaysAll_().filter(function (d) { return d.date >= from && d.date <= to; });
+  var keep = {};
+  if (keepChanged) {
+    annualSlots_(from, to).forEach(function (s) {
+      if (s.kind === 'changed' || s.kind === 'autonomy' || s.memo) keep[s.date + '|' + s.period] = s;
+    });
+  }
+  var classDay = {};
+  var rows = [];
+  var missingTerm = {};
+  days.forEach(function (d) {
+    if (d.kind !== 'class') return;
+    classDay[d.date] = true;
+    if (!Object.keys(base[d.term]).length) { missingTerm[d.term] = true; return; }
+    daySlots_(d).forEach(function (s) {
+      var k = keep[s.date + '|' + s.period];
+      if (k) {
+        if (k.kind === 'changed' || k.kind === 'autonomy') { s.subject = k.subject; s.kind = k.kind; s.autonomyId = k.autonomyId; }
+        s.memo = k.memo || s.memo;
+        delete keep[s.date + '|' + s.period];
+      }
+      rows.push(s);
+    });
+  });
+  var kept = 0;
+  Object.keys(keep).forEach(function (key) {
+    var k = keep[key];
+    if (classDay[k.date] && (k.kind === 'changed' || k.kind === 'autonomy')) { rows.push({ date: k.date, period: k.period, subject: k.subject, kind: k.kind, eventId: '', memo: k.memo, autonomyId: k.autonomyId }); kept++; }
+  });
+  rows.sort(slotSort_);
+  var ss = classDb_();
+  withLock_(function () {
+    deleteRecords_(ss, 'annualSlots', function (r) { var d = fmtDate_(r.date); return d >= from && d <= to; });
+    if (rows.length) appendRecords_(ss, 'annualSlots', rows);
+  });
+  courseForget_();
+  var res = timetableData_();
+  res.built = { from: from, to: to, count: rows.length, missingTerm: Object.keys(missingTerm).map(Number) };
+  return res;
+}
+
+/** 한 주(월~토) 연간시간표 */
+function weekData_(anyDate) {
+  var t = courseTerms_();
+  var want = cIsIso_(anyDate) ? String(anyDate) : todayStr_();
+  var wd = cDow_(want);
+  // 일요일이나 "그달 1일이 토요일"이면 다음 주 월요일부터 보여 줘요.
+  if (wd === 0 || (wd === 6 && want.slice(8) === '01')) want = cAdd_(want, wd === 0 ? 1 : 2);
+  var start = cMonday_(want);
+  if (start < cMonday_(t.from)) start = cMonday_(t.from);
+  if (start > cMonday_(t.to)) start = cMonday_(t.to);
+  var end = cAdd_(start, 5);
+  var dp = dayPeriods_().list;
+  var all = courseDaysAll_();
+  var slots = annualSlots_(start, end);
+  var bySlot = {};
+  slots.forEach(function (s) { bySlot[s.date + '|' + s.period] = s; });
+  var evById = {};
+  courseEvents_().forEach(function (e) { evById[e.id] = e.title; });
+  var days = [];
+  var maxP = 0;
+  for (var i = 0; i < 6; i++) {
+    var iso = cAdd_(start, i);
+    var d = all.filter(function (x) { return x.date === iso; })[0];
+    if (!d) d = { date: iso, day: i + 1, kind: 'outside', name: '', periods: 0, events: [], term: 1 };
+    if (i === 5 && d.kind !== 'class' && !dp[5] && !slots.some(function (s) { return s.date === iso; })) continue;
+    var list = [];
+    for (var p = 1; p <= 10; p++) {
+      var s = bySlot[iso + '|' + p];
+      if (s) { s.base = baseSubjectAt_(iso, p); if (s.eventId) s.eventTitle = evById[s.eventId] || ''; list.push(s); maxP = Math.max(maxP, p); }
+    }
+    maxP = Math.max(maxP, d.kind === 'class' ? d.periods : 0);
+    days.push({ date: iso, day: d.day, kind: d.kind, name: d.name, term: d.term, periods: d.periods, events: d.events, slots: list, short: !!d.short, long: !!d.long });
+  }
+  return { weekStart: start, weekEnd: end, term1Start: t.term1Start, days: days, maxPeriod: Math.max(maxP, Math.max.apply(null, dp)), from: t.from, to: t.to, term2Start: t.term2Start,
+    hasAnnual: annualSlots_().length > 0, bell: bell_() };
+}
+function getAnnualWeek(anyDate) {
+  courseOn_();
+  var w = weekData_(anyDate);
+  w.subjects = allowedSubjects_();
+  w.stats = hoursStats_();
+  return w;
+}
+
+/** 연간시간표 한 칸 바꾸기 (subject '' = 그 시간 비우기) */
+function setAnnualSlot(date, period, subject, memo) {
+  courseOn_();
+  if (!cIsIso_(date)) throw new Error('날짜를 확인해 주세요.');
+  period = Number(period);
+  if (!(period >= 1 && period <= 10)) throw new Error('교시를 확인해 주세요.');
+  var d = courseDaysAll_().filter(function (x) { return x.date === date; })[0];
+  if (!d) throw new Error('이번 학년도 안의 날짜가 아니에요.');
+  subject = String(subject || '').trim();
+  if (subject && allowedSubjects_().indexOf(subject) < 0) throw new Error('"' + subject + '" 은(는) 우리 반 과목에 없어요.');
+  if (subject && d.kind !== 'class') throw new Error((d.name || '수업이 없는 날') + '이라 수업 칸을 넣을 수 없어요. 학사일정에서 먼저 수업일로 바꿔 주세요.');
+  var item = { date: date, period: period, subject: subject };
+  if (memo !== undefined && memo !== null) item.memo = String(memo);
+  if (subject) {
+    var cur = annualSlots_(date, date).filter(function (s) { return s.period === period; })[0];
+    var plan = d.plan && d.plan[period];
+    if (plan && subject === plan.subject) { item.kind = 'event'; item.eventId = plan.eventId; }
+    else if (cur && cur.kind === 'autonomy' && cur.subject === subject) item.kind = 'autonomy';
+    else if (!cur && !baseSubjectAt_(date, period)) item.kind = 'added';
+  }
+  setSlots_([item]);
+  return getAnnualWeek(date);
+}
+
+/** 한 칸을 기초시간표(행사 날이면 행사)대로 되돌리기 */
+function resetAnnualSlot(date, period) {
+  courseOn_();
+  period = Number(period);
+  var d = courseDaysAll_().filter(function (x) { return x.date === date; })[0];
+  if (!d || d.kind !== 'class') throw new Error('수업일이 아니에요.');
+  var want = daySlots_(d).filter(function (s) { return s.period === period; })[0];
+  setSlots_([want ? { date: date, period: period, subject: want.subject, kind: want.kind, eventId: want.eventId, memo: '' } : { date: date, period: period, subject: '' }]);
+  return getAnnualWeek(date);
+}
+
+/**
+ * 연간 시수 자동 맞추기: 남는 과목 칸을 모자라는 과목으로 바꿔요. (학기별, 바꾸는 칸 수가 가장 적게)
+ * 행사·학교자율시간 칸은 건드리지 않고, 학기 끝 쪽부터 하루에 한 칸씩 고르게 바꿔요.
+ * apply 가 아니면 바꿀 목록만 돌려줘요.
+ */
+function autoFitHours(apply) {
+  courseOn_();
+  courseForget_();
+  var rows = courseHoursTable_().filter(function (r) { return r.source !== 'autonomy'; });
+  var target = { 1: {}, 2: {} };
+  rows.forEach(function (r) { target[1][r.subject] = r.term1; target[2][r.subject] = r.term2; });
+  var slots = annualSlots_();
+  if (!slots.length) throw new Error('연간시간표를 먼저 만들어 주세요.');
+  var t2 = courseTerms_().term2Start;
+  var changes = [], short = [];
+  [1, 2].forEach(function (term) {
+    var mine = slots.filter(function (s) { return (s.date >= t2 ? 2 : 1) === term; });
+    var count = {};
+    mine.forEach(function (s) { count[s.subject] = (count[s.subject] || 0) + 1; });
+    var need = {}, extra = {};
+    Object.keys(target[term]).forEach(function (s) {
+      var d = target[term][s] - (count[s] || 0);
+      if (d > 0) need[s] = d; else if (d < 0) extra[s] = -d;
+    });
+    var needTotal = 0;
+    Object.keys(need).forEach(function (s) { needTotal += need[s]; });
+    if (!needTotal) return;
+    var movable = mine.filter(function (s) { return extra[s.subject] && (s.kind === 'base' || s.kind === 'changed' || s.kind === 'short' || s.kind === 'added'); });
+    // 학기 끝 쪽부터, 이미 바뀐 칸 먼저
+    movable.sort(function (a, b) { if (a.date !== b.date) return a.date < b.date ? 1 : -1; return (b.kind === 'changed' ? 1 : 0) - (a.kind === 'changed' ? 1 : 0) || b.period - a.period; });
+    var perDay = {};
+    var daySubj = {};
+    mine.forEach(function (s) { var k = s.date; (daySubj[k] = daySubj[k] || {})[s.subject] = (daySubj[k][s.subject] || 0) + 1; });
+    for (var pass = 1; pass <= 6 && needTotal > 0; pass++) {
+      for (var i = 0; i < movable.length && needTotal > 0; i++) {
+        var s = movable[i];
+        if (s.done || !extra[s.subject]) continue;
+        if ((perDay[s.date] || 0) >= pass) continue;
+        var best = null;
+        Object.keys(need).forEach(function (n) {
+          if (!need[n]) return;
+          var already = (daySubj[s.date] && daySubj[s.date][n]) || 0;
+          if (already >= (pass >= 3 ? 3 : 2)) return;
+          if (!best || need[n] > need[best]) best = n;
+        });
+        if (!best) continue;
+        changes.push({ date: s.date, period: s.period, from: s.subject, to: best });
+        extra[s.subject]--; need[best]--; needTotal--;
+        daySubj[s.date][s.subject]--; daySubj[s.date][best] = (daySubj[s.date][best] || 0) + 1;
+        perDay[s.date] = (perDay[s.date] || 0) + 1;
+        s.done = true;
+      }
+    }
+    Object.keys(need).forEach(function (n) { if (need[n] > 0) short.push({ term: term, subject: n, hours: need[n] }); });
+  });
+  changes.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.period - b.period; });
+  if (apply && changes.length) setSlots_(changes.map(function (c) { return { date: c.date, period: c.period, subject: c.to }; }));
+  courseForget_();
+  return { changes: changes, short: short, applied: !!apply, stats: hoursStats_() };
+}
+
+/** 연간시간표 전체 (인쇄·내려받기용, 짧게) */
+function getAnnualAll() {
+  courseOn_();
+  var t = courseTerms_();
+  var days = courseDaysAll_().filter(function (d) { return d.kind === 'class' || d.events.length; }).map(function (d) { return { date: d.date, kind: d.kind, name: d.name, term: d.term }; });
+  var head = courseHead_();
+  return Object.assign(head, { slots: annualSlots_().map(function (s) { return [s.date, s.period, s.subject, s.kind, s.memo]; }), days: days, term2Start: t.term2Start, stats: hoursStats_() });
+}
+
+/* ---------- 종합 점검 ---------- */
+
+function getCourseCheck() {
+  courseOn_();
+  courseForget_();
+  var issues = [];
+  function add(level, title, detail, tab) { issues.push({ level: level, title: title, detail: detail || '', tab: tab || '' }); }
+  var sch = scheduleData_();
+  var plan = coursePlanData_();
+  if (!sch.commonConnected) add('info', '학교 공통 자료가 연결되지 않았어요', '기본 학사일정(2026 공휴일)과 2022 개정 기준 시수로 계산하고 있어요. 학교 담당 선생님께 공통 자료 주소를 받아 연결하면 학교 일정이 저절로 들어와요.', 'schedule');
+  else if (sch.isDefault) add('info', '학교 학사일정이 아직 없어요', '기본 학사일정(예시)으로 계산하고 있어요. ' + (sch.admin ? '학사일정·행사에서 학교 일정을 정해 주세요.' : '교육과정 담당 선생님이 학교 일정을 넣으면 바뀌어요.'), 'schedule');
+  if (sch.stat.total < sch.minDays) add('warn', '수업일수가 모자라요', '지금 ' + sch.stat.total + '일 (1학기 ' + sch.stat.term1 + '일, 2학기 ' + sch.stat.term2 + '일). 법정 수업일수는 ' + sch.minDays + '일 이상이에요.', 'schedule');
+  else add('ok', '수업일수 ' + sch.stat.total + '일', '1학기 ' + sch.stat.term1 + '일, 2학기 ' + sch.stat.term2 + '일 (법정 ' + sch.minDays + '일 이상)', 'schedule');
+  ['term1Start', 'term2Start', 'summerStart', 'winterStart', 'closing'].forEach(function (k) {
+    if (!sch.points[k]) add('warn', CAL_KINDS_[k] + ' 날짜가 없어요', '학사일정·행사에서 정해 주세요.', 'schedule');
+  });
+  [1, 2].forEach(function (tm) {
+    if (sch.stat.hours[tm] < sch.planned[tm]) add('warn', tm + '학기 수업할 수 있는 시간이 모자라요', '요일별 교시로 셈하면 ' + sch.stat.hours[tm] + '시간인데, 편성 시수는 ' + sch.planned[tm] + '시간이에요. 요일별 교시 수나 학사일정을 확인해 주세요.', 'schedule');
+  });
+  plan.groups.forEach(function (g) {
+    if (g.problem) add('warn', g.name + ': ' + g.problem, '기준 ' + g.national + '시간, 편성 ' + g.planned + '시간 (' + (g.pct > 0 ? '+' : '') + g.pct + '%)', 'plan');
+  });
+  if (plan.total < plan.nationalTotal) add('warn', '연간 총 시수가 학년 기준보다 적어요', '편성 ' + plan.total + '시간, 학년 기준(학년군 최소 시수의 절반) ' + plan.nationalTotal + '시간', 'plan');
+  var areaSum = 0;
+  plan.areas.forEach(function (a) { areaSum += a.planned; });
+  var chang = plan.rows.filter(function (r) { return r.subject === '창체'; })[0];
+  if (chang && areaSum && areaSum !== chang.planned) add('warn', '창체 영역별 시수 합이 창체 시수와 달라요', '영역 합 ' + areaSum + '시간, 창체 ' + chang.planned + '시간', 'plan');
+  plan.rows.forEach(function (r) {
+    if (r.term1 + r.term2 !== r.planned) add('warn', r.subject + ' 학기별 시수 합이 맞지 않아요', '', 'plan');
+  });
+  var tt = timetableData_();
+  if (!tt.base[1].length) add('warn', '1학기 기초시간표가 비어 있어요', '시간표 → 기초시간표에서 만들어 주세요.', 'ttable');
+  if (!tt.base[2].length) add('warn', '2학기 기초시간표가 비어 있어요', '1학기 것을 복사해서 고치면 빨라요.', 'ttable');
+  [1, 2].forEach(function (tm) {
+    var limit = {};
+    tt.dayPeriods.forEach(function (n, i) { limit[i + 1] = n; });
+    var over = tt.base[tm].filter(function (c) { return c.period > (limit[c.day] || 0); }).length;
+    if (over) add('info', tm + '학기 기초시간표에 요일별 기준 교시를 넘는 칸이 ' + over + '개 있어요', '연간시간표를 만들면 기준 교시까지만 들어가요.', 'ttable');
+  });
+  if (!tt.annual) add('warn', '연간시간표가 없어요', '시간표 → 연간시간표 만들기를 눌러 주세요.', 'ttable');
+  else {
+    var dayKind = {};
+    courseDaysAll_().forEach(function (d) { dayKind[d.date] = d; });
+    var bad = {};
+    annualSlots_().forEach(function (s) { var d = dayKind[s.date]; if (!d || d.kind !== 'class') bad[s.date] = (d && d.name) || '수업 없는 날'; });
+    var bd = Object.keys(bad);
+    if (bd.length) add('warn', '수업이 없는 날에 시간표 칸이 있어요 (' + bd.length + '일)', bd.slice(0, 6).map(function (d) { return d.slice(5).replace('-', '.') + ' ' + bad[d]; }).join(', ') + (bd.length > 6 ? ' …' : '') + ' — 학사일정이 바뀌었으면 연간시간표를 다시 만들어 주세요.', 'ttable');
+    var missing = courseDaysAll_().filter(function (d) { return d.kind === 'class' && d.date >= tt.annual.from && d.date <= tt.annual.to && !annualSlots_(d.date, d.date).length; });
+    if (missing.length) add('warn', '수업일인데 시간표가 비어 있는 날이 ' + missing.length + '일 있어요', missing.slice(0, 6).map(function (d) { return d.date.slice(5).replace('-', '.'); }).join(', ') + (missing.length > 6 ? ' …' : ''), 'ttable');
+    var lack = [], over = [];
+    tt.stats.forEach(function (r) {
+      if (r.source === 'other') { over.push(r.subject + ' ' + r.used + '시간(편성에 없는 과목)'); return; }
+      [1, 2].forEach(function (tm) {
+        var d = r['used' + tm] - r['term' + tm];
+        if (d < 0) lack.push(tm + '학기 ' + r.subject + ' ' + d);
+        else if (d > 0) over.push(tm + '학기 ' + r.subject + ' +' + d);
+      });
+    });
+    if (lack.length) add('warn', '시수가 모자란 과목이 있어요', lack.join(', ') + ' — 시간표 → 시수 통계에서 "연간 시수 자동 맞추기"를 써 보세요.', 'ttable');
+    if (over.length) add('info', '시수가 넘치는 과목이 있어요', over.join(', '), 'ttable');
+    if (!lack.length && !over.length) add('ok', '연간시간표 시수가 편성과 같아요', '', 'ttable');
+  }
+  if (typeof autonomyCheck_ === 'function') {
+    try { (autonomyCheck_() || []).forEach(function (x) { add(x.level || 'warn', x.title, x.detail, x.tab || 'autonomy'); }); } catch (e) {}
+  } else if (courseGrade_() >= 3) {
+    var auto = plan.rows.filter(function (r) { return r.source === 'autonomy'; });
+    if (typeof autonomyHoursRows_ === 'function' && !auto.length) add('info', '학교자율시간 과목이 아직 없어요', '3~6학년은 학기마다 한 주 분량(교과별 연간 34주 기준) 이상의 학교자율시간을 운영해요.', 'autonomy');
+  }
+  var order = { warn: 0, info: 1, ok: 2 };
+  issues.sort(function (a, b) { return order[a.level] - order[b.level]; });
+  return { issues: issues, grade: plan.grade, year: plan.year, counts: { warn: issues.filter(function (x) { return x.level === 'warn'; }).length } };
+}
+
+/* ---------- 설정 카드: 일과 시간, 전담·특별실 ---------- */
+
+function getCourseSettings() {
+  courseOn_();
+  var head = courseHead_();
+  var special = (commonRows_('specialRooms') || []).map(function (r) {
+    return { id: String(r.id), grade: Number(r.grade), classNo: r.classNo === '' ? '' : Number(r.classNo), term: String(r.term || ''), day: Number(r.day), period: Number(r.period), subject: String(r.subject || ''), place: String(r.place || ''), teacher: String(r.teacher || '') };
+  });
+  if (!head.admin) special = specialMine_();
+  return Object.assign(head, { bell: bell_(), special: special.sort(function (a, b) { return a.grade - b.grade || (a.classNo || 0) - (b.classNo || 0) || a.day - b.day || a.period - b.period; }) });
+}
+
+function cleanTime_(s) {
+  s = String(s || '').trim();
+  var m = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return cPad_(Number(m[1])) + ':' + m[2];
+}
+
+/** 일과 시간 저장 (담당자는 학교, 공통 자료가 없으면 우리 반) */
+function saveSchoolBell(rows) {
+  courseOn_();
+  var clean = [];
+  (rows || []).slice(0, 10).forEach(function (r) {
+    var p = Number(r.period), st = cleanTime_(r.start), en = cleanTime_(r.end);
+    if (!(p >= 0 && p <= 8)) return;
+    if (!st && !en) return;
+    if (!st || !en) throw new Error(p + '교시 시작·끝 시간을 09:00 처럼 써 주세요.');
+    if (en <= st) throw new Error(p + '교시 끝 시간이 시작보다 빨라요.');
+    clean.push({ period: p, start: st, end: en });
+  });
+  if (isCourseAdmin_()) {
+    var ss = commonForWrite_();
+    withLock_(function () {
+      deleteRecords_(ss, 'schoolBell', function () { return true; });
+      if (clean.length) appendRecords_(ss, 'schoolBell', clean);
+    });
+  } else if (!commonDbOrNull_()) {
+    setKeyValue_(classDb_(), 'classSettings', 'schoolBell', JSON.stringify(clean), '일과 시간 (공통 자료가 없을 때)');
+  } else throw new Error('일과 시간은 교육과정 담당 선생님이 정해요.');
+  courseForget_();
+  return getCourseSettings();
+}
+
+/** 담당자: 전담·특별실 배정 더하기 (같은 학년·반·학기·요일·교시는 고쳐요) */
+function saveSpecialRoom(x) {
+  courseOn_();
+  var ss = commonForWrite_();
+  x = x || {};
+  var g = Number(x.grade), c = x.classNo === '' || x.classNo === undefined ? '' : Number(x.classNo), d = Number(x.day), p = Number(x.period);
+  var term = String(x.term || '').replace(/[^12]/g, '').slice(0, 1);
+  if (!(g >= 1 && g <= 6)) throw new Error('학년을 골라 주세요.');
+  if (c !== '' && !(c >= 1 && c <= 30)) throw new Error('반을 확인해 주세요.');
+  if (!(d >= 1 && d <= 6) || !(p >= 1 && p <= 8)) throw new Error('요일과 교시를 골라 주세요.');
+  var subject = String(x.subject || '').trim().slice(0, 30);
+  if (!subject) throw new Error('과목을 써 주세요.');
+  var row = { grade: g, classNo: c, term: term, day: d, period: p, subject: subject, place: String(x.place || '').trim().slice(0, 30), teacher: String(x.teacher || '').trim().slice(0, 20) };
+  upsert_(ss, 'specialRooms', function (r) {
+    return Number(r.grade) === g && String(r.classNo) === String(c) && String(r.term || '') === term && Number(r.day) === d && Number(r.period) === p;
+  }, function () { return row; });
+  return getCourseSettings();
+}
+function deleteSpecialRoom(id) {
+  courseOn_();
+  var ss = commonForWrite_();
+  deleteRecords_(ss, 'specialRooms', function (r) { return String(r.id) === String(id); });
+  return getCourseSettings();
+}
+
+/** 전담 배정을 우리 반 기초시간표에 넣기 (term 학기) */
+function applySpecialRooms(term) {
+  courseOn_();
+  term = Number(term) === 2 ? 2 : 1;
+  var sp = specialMine_().filter(function (s) { return !s.term || Number(s.term) === term; });
+  if (!sp.length) throw new Error('우리 반에 배정된 전담·특별실 시간이 없어요.');
+  var allowed = allowedSubjects_();
+  var b = baseTimetable_()[term];
+  var cells = {};
+  Object.keys(b).forEach(function (k) { cells[k] = { subject: b[k].subject, place: b[k].place }; });
+  var skipped = [];
+  sp.forEach(function (s) {
+    if (allowed.indexOf(s.subject) < 0) { skipped.push(s.subject); return; }
+    cells[s.day + '-' + s.period] = { subject: s.subject, place: s.place };
+  });
+  var list = Object.keys(cells).map(function (k) { var p = k.split('-'); return { day: Number(p[0]), period: Number(p[1]), subject: cells[k].subject, place: cells[k].place }; });
+  var res = saveBaseTimetable(term, list);
+  res.skipped = skipped;
+  return res;
+}
+
+// ==================== evaluation.gs ====================
+/**
+ * 담임 도우미 - 평가 기록 (평가 계획, 결과 입력, 단원평가 점수, 교과 학기말 의견 도우미)
+ * 결과와 의견은 비공개 DB(evalResults, termComments)에만 두고, 담임만 봐요. AI API 는 쓰지 않아요.
+ *
+ * NEIS 글자 수: 한글 1자 = 3바이트, 영문·숫자·띄어쓰기·줄바꿈 = 1바이트로 셈.
+ * 초등 교과학습발달상황은 2026 기재요령상 시스템 입력 범위 안에서 따로 글자 수 제한이 없다고 안내돼요
+ * (https://tools.devcomma.com/calculators/neis-word-counter, 원문: 학교생활기록부 기재요령 https://star.moe.go.kr).
+ * 학교 내규가 있으면 그것을 따르세요.
+ */
+
+var EV_METHODS = ['관찰', '서술', '구술', '실기', '포트폴리오', '자기평가', '동료평가', '지필'];
+var EV_LEVELS = { high: '잘함', mid: '보통', low: '노력 요함' };
+
+function evOn_() { requireTeacher_(); if (!enabled_('evaluation')) throw new Error('평가 기록 기능이 꺼져 있어요. 설정 → 기능 켜고 끄기에서 켜 주세요.'); }
+function evStr_(v, max) { return String(v === undefined || v === null ? '' : v).replace(/\r/g, '').trim().slice(0, max || 200); }
+function evTerm_(t) { return Number(t) === 2 ? 2 : 1; }
+
+function evSubjects_() {
+  var g = Number(classInfo_().grade) || 4;
+  var list = typeof autSubjects_ === 'function' ? autSubjects_(g) : ['국어', '사회', '도덕', '수학', '과학', '체육', '음악', '미술', '영어', '창체'];
+  if (typeof autCourses_ === 'function') {
+    try { autCourses_().forEach(function (c) { if (c.grade === g && c.name && list.indexOf(c.name) < 0) list.push(c.name); }); } catch (e) {}
+  }
+  return list;
+}
+
+function evPlans_() {
+  return readTable_(classDb_(), 'evalPlans').map(function (p) {
+    return { id: String(p.id), subject: String(p.subject || ''), term: evTerm_(p.term), unit: String(p.unit || ''), standard: String(p.standard || ''),
+      element: String(p.element || ''), method: String(p.method || ''), timing: String(p.timing || ''), high: String(p.high || ''), mid: String(p.mid || ''),
+      low: String(p.low || ''), kind: p.kind === 'unit' ? 'unit' : 'perf', maxScore: Number(p.maxScore) || 100, autonomyId: String(p.autonomyId || ''),
+      order: Number(p.order) || 0 };
+  }).sort(function (a, b) { return a.term - b.term || (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0) || a.order - b.order; });
+}
+function evResults_() {
+  return readTable_(privateDb_(), 'evalResults').map(function (r) {
+    var sc = r.score === '' || r.score === null || r.score === undefined ? '' : Number(r.score);
+    return { id: String(r.id), planId: String(r.planId), key: String(r.studentId), level: EV_LEVELS[r.level] ? String(r.level) : '', score: isFinite(sc) ? sc : '', note: String(r.note || '') };
+  });
+}
+function evStats_(rows, plan) {
+  var st = { high: 0, mid: 0, low: 0, none: 0, avg: '', scored: 0 }, sum = 0;
+  rows.forEach(function (r) {
+    if (r.level) st[r.level]++; else st.none++;
+    if (r.score !== '' && r.score !== null && r.score !== undefined) { sum += Number(r.score); st.scored++; }
+  });
+  if (st.scored) st.avg = Math.round(sum / st.scored * 10) / 10;
+  return st;
+}
+
+/** 교사: 평가 기록 첫 화면 */
+function getEvaluation(term) {
+  evOn_();
+  term = evTerm_(term || (Number(todayStr_().slice(5, 7)) >= 8 || Number(todayStr_().slice(5, 7)) <= 2 ? 2 : 1));
+  var roster = rosterList_(), keys = {};
+  roster.forEach(function (r) { keys[r.key] = true; });
+  var res = evResults_().filter(function (r) { return keys[r.key]; });
+  var byPlan = {};
+  res.forEach(function (r) { (byPlan[r.planId] = byPlan[r.planId] || []).push(r); });
+  var plans = evPlans_().map(function (p) {
+    var rows = byPlan[p.id] || [];
+    var st = evStats_(rows, p); st.none = roster.length - st.high - st.mid - st.low;
+    p.stats = st; return p;
+  });
+  var comments = {};
+  readTable_(privateDb_(), 'termComments').forEach(function (c) {
+    if (evTerm_(c.term) !== term || !keys[String(c.studentId)] || !String(c.text || '').trim()) return;
+    comments[c.subject] = (comments[c.subject] || 0) + 1;
+  });
+  var auto = [];
+  if (enabled_('autonomy') && typeof autCourses_ === 'function') {
+    var g = Number(classInfo_().grade);
+    auto = autCourses_().filter(function (c) { return c.grade === g; }).map(function (c) { return { id: c.id, name: c.name, evals: (c.evalPlan || []).length, term: c.hours2 && !c.hours1 ? 2 : 1 }; });
+  }
+  return { term: term, subjects: evSubjects_(), methods: EV_METHODS, levels: EV_LEVELS, plans: plans, studentCount: roster.length,
+    commentCounts: comments, autonomy: auto, records: enabled_('records') };
+}
+
+/** 교사: 평가 계획 저장 (id 없으면 새로) */
+function saveEvalPlan(d) {
+  evOn_();
+  d = d || {};
+  var o = {
+    subject: evStr_(d.subject, 40), term: evTerm_(d.term), unit: evStr_(d.unit, 100), standard: evStr_(d.standard, 400), element: evStr_(d.element, 200),
+    method: evStr_(d.method, 60), timing: evStr_(d.timing, 40), high: evStr_(d.high, 400), mid: evStr_(d.mid, 400), low: evStr_(d.low, 400),
+    kind: d.kind === 'unit' ? 'unit' : 'perf', maxScore: Math.max(1, Math.min(1000, Math.round(Number(d.maxScore) || 100))), autonomyId: evStr_(d.autonomyId, 20)
+  };
+  if (!o.subject) throw new Error('과목을 골라 주세요.');
+  if (!o.element && !o.unit) throw new Error('평가 요소나 단원을 써 주세요.');
+  var id = d.id ? String(d.id) : '';
+  withLock_(function () {
+    if (id) {
+      if (!evPlans_().some(function (p) { return p.id === id; })) throw new Error('평가 계획을 찾지 못했어요.');
+      updateRecord_(classDb_(), 'evalPlans', id, o);
+    } else {
+      var all = evPlans_();
+      if (all.length >= 300) throw new Error('평가 계획은 300개까지 만들 수 있어요.');
+      o.order = all.filter(function (p) { return p.subject === o.subject && p.term === o.term; }).length + 1;
+      upsert_(classDb_(), 'evalPlans', function (p) { return String(p.subject) === o.subject && evTerm_(p.term) === o.term && String(p.unit) === o.unit && String(p.element) === o.element && String(p.kind) === o.kind; },
+        function (old) { return old ? null : o; });
+    }
+  });
+  return getEvaluation(o.term);
+}
+
+/** 교사: 평가 계획 지우기 (그 결과도 같이 지워요) */
+function deleteEvalPlan(id) {
+  evOn_();
+  var p = evPlans_().filter(function (x) { return x.id === String(id); })[0];
+  if (!p) throw new Error('평가 계획을 찾지 못했어요.');
+  withLock_(function () {
+    deleteRecords_(privateDb_(), 'evalResults', function (r) { return String(r.planId) === p.id; });
+    deleteRecord_(classDb_(), 'evalPlans', p.id);
+  });
+  return getEvaluation(p.term);
+}
+
+/** 교사: 평가 하나의 학생별 결과 */
+function getEvalResults(planId) {
+  evOn_();
+  var p = evPlans_().filter(function (x) { return x.id === String(planId); })[0];
+  if (!p) throw new Error('평가 계획을 찾지 못했어요.');
+  var m = {};
+  evResults_().forEach(function (r) { if (r.planId === p.id) m[r.key] = r; });
+  var rows = rosterList_().map(function (s) {
+    var r = m[s.key] || {};
+    return { key: s.key, number: s.number, name: s.name, level: r.level || '', score: r.score === undefined ? '' : r.score, note: r.note || '' };
+  });
+  return { plan: p, rows: rows, stats: evStats_(rows, p), levels: EV_LEVELS };
+}
+
+/** 교사: 결과를 한꺼번에 저장 [{key, level, score, note}] (두 번 눌러도 학생마다 한 줄) */
+function saveEvalResults(planId, list) {
+  evOn_();
+  var p = evPlans_().filter(function (x) { return x.id === String(planId); })[0];
+  if (!p) throw new Error('평가 계획을 찾지 못했어요.');
+  var keys = {};
+  rosterList_().forEach(function (s) { keys[s.key] = true; });
+  var items = [].concat(list || []).slice(0, 60).map(function (x) {
+    x = x || {};
+    var key = String(x.key || '');
+    if (!keys[key]) throw new Error('명단에 없는 학생이 있어요.');
+    var sc = x.score === '' || x.score === null || x.score === undefined ? '' : Number(x.score);
+    if (sc !== '' && (!isFinite(sc) || sc < 0 || sc > p.maxScore)) throw new Error('점수는 0~' + p.maxScore + ' 사이로 써 주세요.');
+    return { planId: p.id, studentId: key, level: EV_LEVELS[x.level] ? x.level : '', score: sc, note: evStr_(x.note, 200) };
+  });
+  evUpsertMany_(privateDb_(), 'evalResults', function (r) { return String(r.planId) + '|' + String(r.studentId); }, items);
+  return getEvalResults(p.id);
+}
+
+/**
+ * 여러 줄을 한 번에 "있으면 고치고 없으면 추가" 해요. 시트를 한 번만 읽어요.
+ * keyFn(줄) 이 같은 줄을 같은 기록으로 봐요.
+ */
+function evUpsertMany_(ss, tab, keyFn, items) {
+  if (!items.length) return;
+  withLock_(function () {
+    forget_(ss, tab);
+    touched_(tab);
+    var sh = sheet_(ss, tab);
+    var values = sh.getDataRange().getValues();
+    var header = values[0];
+    needCols_(tab, header, Object.keys(items[0]));
+    var at = {};
+    for (var i = 1; i < values.length; i++) {
+      var o = {}; header.forEach(function (k, j) { o[k] = values[i][j]; });
+      at[keyFn(o)] = i;
+    }
+    var fresh = [];
+    items.forEach(function (it) {
+      var i = at[keyFn(it)];
+      if (i === undefined) { fresh.push(it); return; }
+      var row = values[i].map(cell_);
+      Object.keys(it).forEach(function (k) { var j = header.indexOf(k); if (j >= 0) row[j] = cell_(it[k]); });
+      sh.getRange(i + 1, 1, 1, header.length).setValues([row]);
+    });
+    if (fresh.length) appendRecords_(ss, tab, fresh);
+    forget_(ss, tab);
+  });
+}
+
+/** 교사: 학교자율시간 과목의 평가 계획을 평가 기록으로 가져오기 (이미 가져온 것은 건너뛰어요) */
+function importAutonomyEval(courseId, term) {
+  evOn_();
+  if (typeof autFind_ !== 'function') throw new Error('학교자율시간 기능이 없어요.');
+  var c = autFind_(courseId);
+  term = evTerm_(term || (c.hours2 && !c.hours1 ? 2 : 1));
+  var have = evPlans_().filter(function (p) { return p.autonomyId === c.id; });
+  var n = 0;
+  withLock_(function () {
+    (c.evalPlan || []).forEach(function (e, i) {
+      if (have.some(function (p) { return p.element === e.element && p.term === term; })) return;
+      appendRecord_(classDb_(), 'evalPlans', { subject: c.name.slice(0, 40), term: term, unit: '', standard: e.standard, element: e.element || ('평가 ' + (i + 1)),
+        method: e.method, timing: e.timing, high: e.high, mid: e.mid, low: e.low, kind: 'perf', maxScore: 100, autonomyId: c.id, order: have.length + i + 1 });
+      n++;
+    });
+  });
+  var r = getEvaluation(term);
+  r.imported = n;
+  return r;
+}
+
+/* ---------- 교과 학기말 의견 도우미 ---------- */
+
+/** 교사: 한 과목·학기의 학생별 근거(평가 결과·관찰 기록)와 지금 써 둔 의견 */
+function getCommentHelper(subject, term) {
+  evOn_();
+  subject = evStr_(subject, 40); term = evTerm_(term);
+  if (!subject) throw new Error('과목을 골라 주세요.');
+  var plans = evPlans_().filter(function (p) { return p.subject === subject && p.term === term; });
+  var pid = {}; plans.forEach(function (p) { pid[p.id] = p; });
+  var res = {};
+  evResults_().forEach(function (r) { if (pid[r.planId]) (res[r.key] = res[r.key] || []).push({ planId: r.planId, level: r.level, score: r.score, note: r.note }); });
+  var com = {};
+  readTable_(privateDb_(), 'termComments').forEach(function (c) {
+    if (String(c.subject) === subject && evTerm_(c.term) === term) com[String(c.studentId)] = { id: String(c.id), text: String(c.text || '') };
+  });
+  var obs = {};
+  if (enabled_('records') && typeof obsList_ === 'function') {
+    var y = todayStr_().slice(0, 4);
+    obsList_().forEach(function (o) {
+      if (o.area !== '학습' && !o.forRecord) return;
+      var mine = String(o.text).indexOf(subject) >= 0;
+      (obs[o.key] = obs[o.key] || []).push({ date: o.date, text: o.text, area: o.area, match: mine, forRecord: o.forRecord });
+    });
+    Object.keys(obs).forEach(function (k) {
+      obs[k].sort(function (a, b) { return (b.match - a.match) || (a.date < b.date ? 1 : -1); });
+      obs[k] = obs[k].slice(0, 6);
+    });
+  }
+  return {
+    subject: subject, term: term, plans: plans, levels: EV_LEVELS,
+    students: rosterList_().map(function (s) {
+      return { key: s.key, number: s.number, name: s.name, results: res[s.key] || [], obs: obs[s.key] || [], text: (com[s.key] || {}).text || '' };
+    })
+  };
+}
+
+/** 교사: 의견 저장 (학생·과목·학기마다 한 줄) */
+function saveTermComment(key, subject, term, text) {
+  evOn_();
+  key = String(key || ''); subject = evStr_(subject, 40); term = evTerm_(term);
+  if (!rosterList_().some(function (s) { return s.key === key; })) throw new Error('명단에 없는 학생이에요.');
+  if (!subject) throw new Error('과목을 골라 주세요.');
+  text = String(text || '').replace(/\r/g, '').trim().slice(0, 2000);
+  upsert_(privateDb_(), 'termComments', function (c) { return String(c.studentId) === key && String(c.subject) === subject && evTerm_(c.term) === term; },
+    function () { return { studentId: key, subject: subject, term: term, text: text }; });
+  return { key: key, text: text, savedAt: todayStr_() };
+}
+
+/** 교사: 여러 학생 의견을 한꺼번에 저장 [{key, text}] (초안 만들기) */
+function saveTermComments(subject, term, list) {
+  evOn_();
+  subject = evStr_(subject, 40); term = evTerm_(term);
+  if (!subject) throw new Error('과목을 골라 주세요.');
+  var keys = {};
+  rosterList_().forEach(function (s) { keys[s.key] = true; });
+  var items = [].concat(list || []).slice(0, 60).map(function (x) {
+    x = x || {};
+    var key = String(x.key || '');
+    if (!keys[key]) throw new Error('명단에 없는 학생이 있어요.');
+    return { studentId: key, subject: subject, term: term, text: String(x.text || '').replace(/\r/g, '').trim().slice(0, 2000) };
+  });
+  evUpsertMany_(privateDb_(), 'termComments', function (c) { return String(c.studentId) + '|' + String(c.subject) + '|' + evTerm_(c.term); }, items);
+  return { saved: items.length };
 }
 
 // ==================== events.gs ====================
@@ -4520,8 +7053,16 @@ function parentBoot(token) {
 function parentTabs_() {
   var t = { notes: enabled_('notes'), letters: true, tasks: enabled_('submit'), booking: true,
     surveys: enabled_('surveys') && typeof surveysForParent_ === 'function',
-    album: enabled_('album') && typeof albumForParent_ === 'function' && typeof parentThumbs_ === 'function' };
+    album: enabled_('album') && typeof albumForParent_ === 'function' && typeof parentThumbs_ === 'function',
+    weekly: enabled_('weekly') && typeof weeklyForParent_ === 'function' };
   return t;
+}
+
+/** 학부모: 주간학습안내 (선생님이 보이기로 한 주만) */
+function parentWeekly(token, weekStart) {
+  var par = requireParent_(token);
+  if (!enabled_('weekly') || typeof weeklyForParent_ !== 'function') return null;
+  return weeklyForParent_(par.studentId, weekStart);
 }
 
 /* ---------- 학부모: 알림장 ---------- */
@@ -5116,6 +7657,1044 @@ function getPhotoFolderInfo() {
   var f = photoFolder_();
   var url = ''; try { url = f.getUrl(); } catch (e) {}
   return { url: url, name: '사진' };
+}
+
+// ==================== progress.gs ====================
+/**
+ * 담임 도우미 - 진도표와 주간학습안내 (3.1)
+ *
+ * 진도표(progress): 한 줄 = 한 차시. 과목마다 학기별로 순서(seq)대로 적어 두면,
+ *   연간시간표(annualSlots_, course.gs)에 그 과목이 들어 있는 칸에 날짜·교시 순서대로 차례로 놓여요.
+ *   - 행사 칸(kind = event)은 건너뛰어요. (행사 시간은 진도를 나가지 않아요)
+ *   - "날짜·진도 고정"(fixedDate, fixedPeriod) 한 줄은 그 칸에 먼저 놓고, 나머지가 남은 칸을 채워요.
+ *   - 재구성으로 뺀 줄(skip)은 놓지 않아요.
+ *   - 창체는 영역(자율·자치활동, 동아리활동, 진로활동)을 과목 칸에 적고, 시간표의 "창체" 칸에 함께 놓여요.
+ * 주간학습안내(weeklyNotes): 주마다 한 줄. 시간표·진도는 위의 배치로 저절로 채우고, 아침활동·알림·준비물·숙제만 적어요.
+ *   "학생·학부모에게 보이기"를 켠 주만 학생·학부모에게 보여요.
+ *
+ * 교과서 진도 내용은 출판사 자료라서 미리 넣지 않아요. 선생님이 붙여넣어요.
+ */
+
+var PG_CHANG = '창체';
+var PG_AREAS = ['자율·자치활동', '동아리활동', '진로활동'];
+var PG_DEFAULT_SUBJECTS = ['국어', '사회', '도덕', '수학', '과학', '체육', '음악', '미술', '영어', '창체'];
+var PG_LIM = { unit: 100, content: 200, pages: 30, standards: 300, keyword: 100, note: 200, reason: 200, groupTheme: 40 };
+var PG_MAX_PER_TERM = 400;   // 과목·학기마다 최대 차시 수
+var PG_MAX_TOTAL = 5000;     // 진도표 전체 최대 줄 수
+var PG_EDIT_FIELDS = ['unit', 'content', 'pages', 'standards', 'keyword', 'note', 'reason', 'groupTheme'];
+var WK_TEXT_LIM = { notice: 1000, materials: 500, homework: 500, schoolNotice: 1000, morning: 100, cell: 100 };
+var WK_DAYS = ['', '월', '화', '수', '목', '금', '토'];
+var WK_OFF = { vacation: '방학', holiday: '공휴일', schoolHoliday: '재량휴업일', weekend: '쉬는 날', noClass: '수업 없는 날' };
+
+// 주제어 기본 목록 (학교 기준에 맞게 설정 → 기능별 설정에서 고쳐요)
+// 범교과: 2022 개정 교육과정 범교과 학습 주제 10개 + 디지털 소양(기초 소양)
+// 안전: 학교안전교육 7대 영역, 목표 시간은 초등 연간 기준(51시간)을 기본값으로 넣었어요.
+var PG_DEFAULT_KEYWORDS = [
+  { name: '안전·건강 교육', group: '범교과', target: 0, words: '안전,건강,위생,질병,영양' },
+  { name: '인성 교육', group: '범교과', target: 0, words: '배려,존중,예절,협동,책임,정직,효,나눔' },
+  { name: '진로 교육', group: '범교과', target: 0, words: '진로,직업,꿈,미래,일하는' },
+  { name: '민주 시민 교육', group: '범교과', target: 0, words: '민주,선거,투표,회의,시민,규칙,자치' },
+  { name: '인권 교육', group: '범교과', target: 0, words: '인권,권리,차별,평등' },
+  { name: '다문화 교육', group: '범교과', target: 0, words: '다문화,다양한 문화,다른 나라,세계' },
+  { name: '통일 교육', group: '범교과', target: 0, words: '통일,북한,분단,이산' },
+  { name: '독도 교육', group: '범교과', target: 0, words: '독도,영토' },
+  { name: '경제·금융 교육', group: '범교과', target: 0, words: '경제,돈,용돈,시장,소비,저축,금융,생산' },
+  { name: '환경·지속가능발전 교육', group: '범교과', target: 0, words: '환경,기후,재활용,쓰레기,생태,지구,에너지' },
+  { name: '디지털 소양', group: '범교과', target: 0, words: '디지털,인터넷,컴퓨터,스마트폰,코딩,정보,누리집,인공지능' },
+  { name: '생활안전', group: '안전', target: 12, words: '생활 안전,놀이터,화재,실험,시설' },
+  { name: '교통안전', group: '안전', target: 11, words: '교통,횡단보도,자전거,보행' },
+  { name: '폭력예방·신변보호', group: '안전', target: 8, words: '폭력,학교폭력,유괴,성폭력,신변' },
+  { name: '약물·사이버 중독 예방', group: '안전', target: 10, words: '약물,중독,흡연,음주,게임' },
+  { name: '재난안전', group: '안전', target: 6, words: '재난,지진,태풍,홍수,대피' },
+  { name: '직업안전', group: '안전', target: 2, words: '직업 안전,작업' },
+  { name: '응급처치', group: '안전', target: 2, words: '응급,심폐소생,상처' }
+];
+
+/* ================= 공통 도우미 ================= */
+
+function pgNeed_(id, name) {
+  PG_MEMO_ = {}; // 한 번 부를 때마다 새로 계산해요 (시간표가 바뀌었을 수 있어요)
+  if (!enabled_(id)) throw new Error(name + ' 기능이 꺼져 있어요. 설정 → 기능 켜고 끄기에서 켜 주세요.');
+}
+function pgClip_(v, n) { return String(v === undefined || v === null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n); }
+function pgLong_(v, n) { return String(v === undefined || v === null ? '' : v).replace(/\r\n?/g, '\n').replace(/\t/g, ' ').trim().slice(0, n); }
+function pgIso_(v) { var s = fmtDate_(v); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; }
+function pgTerm_(t) {
+  t = Number(t);
+  if (t === 1 || t === 2) return t;
+  var m = Number(todayStr_().slice(5, 7));
+  return m >= 3 && m <= 8 ? 1 : 2;
+}
+function pgIsArea_(s) { return PG_AREAS.indexOf(String(s)) >= 0; }
+/** 같은 칸에 놓이는 묶음: 창체 영역은 모두 '창체' 한 묶음 */
+function pgStream_(subject) { subject = String(subject || ''); return pgIsArea_(subject) || subject.indexOf(PG_CHANG + '/') === 0 ? PG_CHANG : subject; }
+function pgSubject_(s) {
+  s = pgClip_(s, 30);
+  if (!s) throw new Error('과목을 골라 주세요.');
+  return s;
+}
+
+// 한 번 실행하는 동안 시간표·진도 배치를 한 번만 계산해요. 쓰고 나면 pgReset_ 로 버려요.
+var PG_MEMO_ = {};
+function pgReset_() { PG_MEMO_ = {}; forget_(classDb_(), 'progress'); }
+
+function pgRow_(r) {
+  return {
+    id: String(r.id), subject: String(r.subject || ''), term: Number(r.term) || 1, seq: Number(r.seq) || 0,
+    unit: String(r.unit || ''), content: String(r.content || ''), pages: String(r.pages || ''), standards: String(r.standards || ''),
+    keyword: String(r.keyword || ''), fixedDate: pgIso_(r.fixedDate), fixedPeriod: Number(r.fixedPeriod) || '', note: String(r.note || ''),
+    reason: String(r.reason || ''), groupTheme: String(r.groupTheme || ''), skip: isTrue_(r.skip)
+  };
+}
+function pgRows_() {
+  if (!PG_MEMO_.rows) PG_MEMO_.rows = readTable_(classDb_(), 'progress').map(pgRow_);
+  return PG_MEMO_.rows;
+}
+function pgSort_(a, b) { return a.term - b.term || a.seq - b.seq || (a.id < b.id ? -1 : 1); }
+
+/** 연간시간표 칸 (course.gs 가 없으면 빈 목록) */
+function pgSlots_() {
+  if (PG_MEMO_.slots) return PG_MEMO_.slots;
+  var list = [];
+  if (typeof annualSlots_ === 'function') {
+    try { list = annualSlots_() || []; } catch (e) { list = []; }
+  }
+  PG_MEMO_.slots = list.map(function (s) {
+    return { id: String(s.id || ''), date: pgIso_(s.date), period: Number(s.period) || 0, subject: String(s.subject || ''), kind: String(s.kind || 'base'),
+      eventId: String(s.eventId || ''), memo: String(s.memo || ''), autonomyId: String(s.autonomyId || '') };
+  }).filter(function (s) { return s.date && s.period > 0 && s.subject; })
+    .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.period - b.period; });
+  return PG_MEMO_.slots;
+}
+
+/** 날짜 → {term, kind, name}. course.gs 의 schoolDays_ 가 없으면 3~8월 1학기로 셈해요. */
+function pgDays_() {
+  if (PG_MEMO_.days) return PG_MEMO_.days;
+  var m = {}, ev = {};
+  if (typeof schoolDays_ === 'function') {
+    try {
+      (schoolDays_() || []).forEach(function (d) {
+        var k = pgIso_(d.date);
+        if (!k) return;
+        m[k] = { term: Number(d.term) || 0, kind: String(d.kind || ''), name: String(d.name || '') };
+        (d.events || []).forEach(function (e) { if (e && e.id) ev[String(e.id)] = String(e.title || ''); });
+      });
+    } catch (e) {}
+  }
+  PG_MEMO_.days = m;
+  PG_MEMO_.events = ev;
+  return m;
+}
+function pgTermOf_(iso) {
+  var d = pgDays_()[iso];
+  if (d && (d.term === 1 || d.term === 2)) return d.term;
+  var mo = Number(iso.slice(5, 7));
+  return mo >= 3 && mo <= 8 ? 1 : 2;
+}
+function pgKey_(date, period) { return date + '|' + Number(period); }
+
+/**
+ * 진도 배치 계산
+ * byId[줄 id] = {date, period, conflict}, bySlot['날짜|교시'] = 줄 id, sum['묶음|학기'] = {slots, events, rows, mapped, leftover, empty, firstEmpty, fixed}
+ */
+function pgMap_() {
+  if (PG_MEMO_.map) return PG_MEMO_.map;
+  var slots = pgSlots_(), rows = pgRows_();
+  var bySlotAll = {};
+  slots.forEach(function (s) { bySlotAll[pgKey_(s.date, s.period)] = s; });
+  var pools = {}, groups = {}, sum = {};
+  function key(stream, term) { return stream + '|' + term; }
+  function ensure(k) { if (!sum[k]) sum[k] = { slots: 0, events: 0, rows: 0, skipped: 0, mapped: 0, leftover: 0, empty: 0, fixed: 0, firstEmpty: '' }; return sum[k]; }
+  slots.forEach(function (s) {
+    var k = key(pgStream_(s.subject), pgTermOf_(s.date));
+    var st = ensure(k);
+    if (s.kind === 'event') { st.events++; return; }
+    (pools[k] = pools[k] || []).push(s);
+    st.slots++;
+  });
+  rows.forEach(function (r) {
+    var k = key(pgStream_(r.subject), r.term);
+    var st = ensure(k);
+    if (r.skip) { st.skipped++; return; }
+    (groups[k] = groups[k] || []).push(r);
+    st.rows++;
+  });
+  var byId = {}, bySlot = {};
+  Object.keys(groups).forEach(function (k) {
+    var list = groups[k].sort(pgSort_), pool = pools[k] || [], st = sum[k];
+    var taken = {};
+    // 1) 날짜·진도 고정 줄을 먼저 그 칸에 놓아요.
+    list.forEach(function (r) {
+      if (!r.fixedDate || !r.fixedPeriod) return;
+      st.fixed++;
+      var sk = pgKey_(r.fixedDate, r.fixedPeriod), slot = bySlotAll[sk];
+      var conflict = '';
+      if (!slot) conflict = '그 날짜·교시에 수업이 없어요';
+      else if (pgStream_(slot.subject) !== pgStream_(r.subject)) conflict = '그 시간은 ' + slot.subject + ' 시간이에요';
+      else if (slot.kind === 'event') conflict = '그 시간은 행사 시간이에요';
+      else if (taken[sk]) conflict = '같은 칸에 고정한 차시가 또 있어요';
+      byId[r.id] = { date: r.fixedDate, period: Number(r.fixedPeriod), fixed: true, conflict: conflict };
+      if (!conflict) { taken[sk] = r.id; bySlot[sk] = r.id; }
+      st.mapped++;
+    });
+    // 2) 나머지 줄을 남은 칸에 차례로
+    var i = 0;
+    list.forEach(function (r) {
+      if (byId[r.id]) return;
+      while (i < pool.length && taken[pgKey_(pool[i].date, pool[i].period)]) i++;
+      if (i >= pool.length) { st.leftover++; return; }
+      var s = pool[i++], sk = pgKey_(s.date, s.period);
+      taken[sk] = r.id; bySlot[sk] = r.id;
+      byId[r.id] = { date: s.date, period: s.period, fixed: false, conflict: '' };
+      st.mapped++;
+    });
+    for (; i < pool.length; i++) {
+      if (taken[pgKey_(pool[i].date, pool[i].period)]) continue;
+      st.empty++;
+      if (!st.firstEmpty) st.firstEmpty = pool[i].date;
+    }
+  });
+  // 진도가 하나도 없는 과목의 칸은 모두 비어 있어요.
+  Object.keys(pools).forEach(function (k) {
+    if (groups[k]) return;
+    sum[k].empty = pools[k].length;
+    sum[k].firstEmpty = pools[k].length ? pools[k][0].date : '';
+  });
+  PG_MEMO_.map = { byId: byId, bySlot: bySlot, sum: sum, slotAt: bySlotAll };
+  return PG_MEMO_.map;
+}
+
+function pgSum_(stream, term) {
+  var s = pgMap_().sum[stream + '|' + term];
+  return s || { slots: 0, events: 0, rows: 0, skipped: 0, mapped: 0, leftover: 0, empty: 0, fixed: 0, firstEmpty: '' };
+}
+
+/** 줄 + 배치된 날짜·교시 */
+function pgOut_(r) {
+  var m = pgMap_().byId[r.id] || null;
+  var o = {};
+  Object.keys(r).forEach(function (k) { o[k] = r[k]; });
+  o.date = m ? m.date : ''; o.period = m ? m.period : ''; o.conflict = m ? m.conflict : '';
+  return o;
+}
+
+/* ================= 다른 파일에 주는 함수 (이름·모양 고정) ================= */
+
+/**
+ * 날짜·교시별 진도 [{date, period, subject, unit, content, pages, progressId, kind, memo, area}]
+ * 연간시간표의 모든 칸이 나와요. 진도가 없으면 unit·content 가 비어 있어요. 행사 칸은 memo(행사 이름)를 content 에 넣어요.
+ */
+function progressFor_(from, to) {
+  PG_MEMO_ = {};
+  from = pgIso_(from) || '0000-00-00'; to = pgIso_(to) || '9999-12-31';
+  var map = pgMap_(), rows = {};
+  pgRows_().forEach(function (r) { rows[r.id] = r; });
+  pgDays_();
+  var evName = PG_MEMO_.events || {};
+  return pgSlots_().filter(function (s) { return s.date >= from && s.date <= to; }).map(function (s) {
+    var rid = s.kind === 'event' ? '' : (map.bySlot[pgKey_(s.date, s.period)] || '');
+    var r = rid ? rows[rid] : null;
+    return {
+      date: s.date, period: s.period, subject: s.subject, kind: s.kind, memo: s.memo,
+      unit: r ? r.unit : '', content: r ? r.content : (s.kind === 'event' ? (s.memo || evName[s.eventId] || '행사') : ''), pages: r ? r.pages : '',
+      progressId: r ? r.id : '', area: r && pgIsArea_(r.subject) ? r.subject : ''
+    };
+  });
+}
+
+/* ================= 과목 목록 ================= */
+
+function pgSubjectList_() {
+  var base = [];
+  if (typeof courseSubjects_ === 'function') { try { base = (courseSubjects_() || []).slice(); } catch (e) { base = []; } }
+  if (!base.length) base = PG_DEFAULT_SUBJECTS.slice();
+  base = base.map(String).filter(function (s) { return !pgIsArea_(s); });
+  if (base.indexOf(PG_CHANG) < 0) base.push(PG_CHANG);
+  var extra = [], kinds = {};
+  function more(s, kind) {
+    s = pgStream_(s);
+    if (!s) return;
+    if (base.indexOf(s) < 0 && extra.indexOf(s) < 0) extra.push(s);
+    if (kind) kinds[s] = kind;
+  }
+  // 학교자율시간 과목 (autonomy.gs, course.gs)
+  if (typeof autonomyHoursRows_ === 'function') { try { (autonomyHoursRows_() || []).forEach(function (a) { more(a.subject, 'autonomy'); }); } catch (e) {} }
+  if (typeof courseHoursTable_ === 'function') { try { (courseHoursTable_() || []).forEach(function (a) { more(a.subject); }); } catch (e) {} }
+  pgSlots_().forEach(function (s) { more(s.subject, s.kind === 'autonomy' ? 'autonomy' : ''); });
+  pgRows_().forEach(function (r) { more(r.subject); });
+  var counts = {};
+  pgRows_().forEach(function (r) { var k = pgStream_(r.subject) + '|' + r.term; counts[k] = (counts[k] || 0) + 1; });
+  return base.concat(extra).map(function (s) {
+    var a = pgSum_(s, 1), b = pgSum_(s, 2);
+    return { name: s, autonomy: kinds[s] === 'autonomy', rows1: counts[s + '|1'] || 0, rows2: counts[s + '|2'] || 0,
+      gap1: a.empty - a.leftover, gap2: b.empty - b.leftover, slots1: a.slots, slots2: b.slots };
+  });
+}
+
+/** 기준 시수 (course.gs 가 있으면) */
+function pgHours_(subject) {
+  if (typeof courseHoursTable_ !== 'function') return null;
+  try {
+    var t = (courseHoursTable_() || []).filter(function (x) { return String(x.subject) === subject; })[0];
+    return t ? { base: Number(t.base) || 0, planned: Number(t.planned) || 0, term1: Number(t.term1) || 0, term2: Number(t.term2) || 0 } : null;
+  } catch (e) { return null; }
+}
+
+/* ================= 진도표 화면 (교사) ================= */
+
+function pgView_(subject, term, msg) {
+  var stream = pgStream_(subject);
+  var rows = pgRows_().filter(function (r) { return pgStream_(r.subject) === stream && r.term === term; }).sort(pgSort_).map(pgOut_);
+  return {
+    subject: stream, term: term, rows: rows, summary: pgSum_(stream, term), hours: pgHours_(stream),
+    subjects: pgSubjectList_(), hasCourse: typeof annualSlots_ === 'function', hasSlots: pgSlots_().length > 0,
+    areas: PG_AREAS, keywords: pgKeywordList_().map(function (k) { return k.name; }), themes: pgThemeList_(), message: msg || ''
+  };
+}
+
+/** 교사: 과목·학기 진도표 */
+function getProgress(subject, term) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  subject = pgClip_(subject, 30) || '국어';
+  return pgView_(subject, pgTerm_(term));
+}
+
+/** 붙여넣은 줄 하나를 시트에 쓸 모양으로 */
+function pgClean_(o, stream) {
+  o = o || {};
+  var out = {};
+  PG_EDIT_FIELDS.forEach(function (f) { out[f] = pgClip_(o[f], PG_LIM[f]); });
+  var subject = stream;
+  if (stream === PG_CHANG) {
+    var a = pgClip_(o.area || o.subject, 30).replace(/\s+/g, '');
+    var hit = PG_AREAS.filter(function (x) { return x.replace(/[·\s]/g, '') === a.replace(/[·\s]/g, '') || (a && x.indexOf(a.slice(0, 2)) === 0); })[0];
+    subject = hit || PG_CHANG;
+  }
+  out.subject = subject;
+  return out;
+}
+
+function pgStreamRows_(stream, term) {
+  return pgRows_().filter(function (r) { return pgStream_(r.subject) === stream && r.term === term; }).sort(pgSort_);
+}
+
+/**
+ * 여러 줄의 일부 열을 한 번에 고쳐요. 시트를 한 번 읽고, 고친 줄이 있는 구간을 한 번에 써요.
+ * patches = {id: {열: 값}}
+ */
+function pgPatchRows_(patches) {
+  var ids = Object.keys(patches);
+  if (!ids.length) return 0;
+  var ss = classDb_();
+  touched_('progress');
+  var n = withLock_(function () {
+    var sh = sheet_(ss, 'progress');
+    var values = sh.getDataRange().getValues();
+    var header = values[0];
+    var cols = {};
+    ids.forEach(function (id) { Object.keys(patches[id]).forEach(function (k) { cols[k] = true; }); });
+    needCols_('progress', header, Object.keys(cols));
+    var lo = -1, hi = -1, count = 0;
+    for (var i = 1; i < values.length; i++) {
+      var p = patches[String(values[i][0])];
+      if (!p) continue;
+      Object.keys(p).forEach(function (k) { var j = header.indexOf(k); if (j >= 0) values[i][j] = cell_(p[k]); });
+      if (lo < 0) lo = i;
+      hi = i; count++;
+    }
+    if (lo > 0) sh.getRange(lo + 1, 1, hi - lo + 1, header.length).setValues(values.slice(lo, hi + 1).map(function (r) { return r.slice(0, header.length); }));
+    return count;
+  });
+  pgReset_();
+  return n;
+}
+
+/** 순서를 1, 2, 3 … 으로 다시 매겨요. order = 줄 id 목록(새 순서) */
+function pgRenumber_(order, extra) {
+  var cur = {};
+  pgRows_().forEach(function (r) { cur[r.id] = r; });
+  var patches = extra || {};
+  order.forEach(function (id, i) {
+    var r = cur[id];
+    if (!r) return;
+    if (r.seq !== i + 1) { patches[id] = patches[id] || {}; patches[id].seq = i + 1; }
+  });
+  return pgPatchRows_(patches);
+}
+
+/**
+ * 교사: 붙여넣은 진도 넣기
+ * rows = [{unit, content, pages, standards, keyword, note, area}], mode = 'append'(끝에 더하기) | 'replace'(이 과목·학기 진도를 바꾸기)
+ */
+function importProgress(subject, term, rows, mode) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var stream = pgStream_(pgSubject_(subject));
+  term = pgTerm_(term);
+  if (!Array.isArray(rows) || !rows.length) throw new Error('넣을 진도가 없어요. 표를 복사해서 붙여넣어 주세요.');
+  if (rows.length > PG_MAX_PER_TERM) throw new Error('한 번에 ' + PG_MAX_PER_TERM + '차시까지 넣을 수 있어요.');
+  var clean = rows.map(function (o) { return pgClean_(o, stream); }).filter(function (o) { return o.content || o.unit; });
+  if (!clean.length) throw new Error('학습 내용이 비어 있어요. 열 고르기를 확인해 주세요.');
+  var added = 0;
+  withLock_(function () {
+    pgReset_();
+    var existing = pgStreamRows_(stream, term);
+    var replace = mode === 'replace';
+    var keep = replace ? 0 : existing.length;
+    if (keep + clean.length > PG_MAX_PER_TERM) throw new Error('한 과목·학기에 ' + PG_MAX_PER_TERM + '차시까지 넣을 수 있어요. (지금 ' + keep + '차시)');
+    if (pgRows_().length - (replace ? existing.length : 0) + clean.length > PG_MAX_TOTAL) throw new Error('진도표가 너무 많아요. 안 쓰는 과목 진도를 지운 뒤 넣어 주세요.');
+    if (replace && existing.length) {
+      var gone = {};
+      existing.forEach(function (r) { gone[r.id] = true; });
+      deleteRecords_(classDb_(), 'progress', function (o) { return gone[String(o.id)]; });
+    }
+    var start = keep;
+    var objs = clean.map(function (o, i) {
+      o.term = term; o.seq = start + i + 1; o.fixedDate = ''; o.fixedPeriod = ''; o.skip = false;
+      return o;
+    });
+    appendRecords_(classDb_(), 'progress', objs);
+    added = objs.length;
+    pgReset_();
+  });
+  return pgView_(stream, term, added + '차시를 넣었어요.');
+}
+
+/** 교사: 빈 차시 n개 만들기 (단원 이름만 넣어 두고 나중에 채워요) */
+function addBlankProgress(subject, term, count, unit) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var stream = pgStream_(pgSubject_(subject));
+  term = pgTerm_(term);
+  count = Math.floor(Number(count));
+  if (!(count >= 1 && count <= 200)) throw new Error('1~200 사이로 적어 주세요.');
+  unit = pgClip_(unit, PG_LIM.unit);
+  var subj = pgIsArea_(subject) ? String(subject) : stream;
+  withLock_(function () {
+    pgReset_();
+    var n = pgStreamRows_(stream, term).length;
+    if (n + count > PG_MAX_PER_TERM) throw new Error('한 과목·학기에 ' + PG_MAX_PER_TERM + '차시까지 넣을 수 있어요.');
+    var objs = [];
+    for (var i = 0; i < count; i++) objs.push({ subject: subj, term: term, seq: n + i + 1, unit: unit, content: '', pages: '', standards: '', keyword: '', note: '', reason: '', groupTheme: '', fixedDate: '', fixedPeriod: '', skip: false });
+    appendRecords_(classDb_(), 'progress', objs);
+    pgReset_();
+  });
+  return pgView_(stream, term, '빈 차시 ' + count + '개를 만들었어요.');
+}
+
+function pgFind_(id) {
+  var r = pgRows_().filter(function (x) { return x.id === String(id); })[0];
+  if (!r) throw new Error('진도를 찾지 못했어요. 화면을 새로 고쳐 주세요.');
+  return r;
+}
+
+/** 진도 한 줄 고치기 (안쪽 함수: 주간학습안내에서도 써요) */
+function pgSaveRow_(id, patch) {
+  patch = patch || {};
+  var r = pgFind_(id);
+  var p = {};
+  PG_EDIT_FIELDS.forEach(function (f) { if (f in patch) p[f] = pgClip_(patch[f], PG_LIM[f]); });
+  if ('subject' in patch) {
+    var s = pgClip_(patch.subject, 30);
+    if (pgStream_(s) !== pgStream_(r.subject)) throw new Error('다른 과목으로는 옮길 수 없어요. 그 과목 진도표에서 새로 넣어 주세요.');
+    p.subject = s;
+  }
+  if ('skip' in patch) p.skip = !!patch.skip;
+  if (!Object.keys(p).length) return pgOut_(r);
+  var one = {}; one[r.id] = p;
+  pgPatchRows_(one);
+  return pgOut_(pgFind_(id));
+}
+
+/** 교사: 진도 한 줄 고치기 (칸에서 바로) */
+function saveProgressRow(id, patch) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  return pgSaveRow_(id, patch);
+}
+
+/** 교사: 고른 줄들을 한 칸 위(-1)·아래(+1)로 */
+function moveProgressRows(ids, dir, subject, term) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var stream = pgStream_(pgSubject_(subject));
+  term = pgTerm_(term);
+  ids = [].concat(ids || []).map(String);
+  dir = Number(dir) < 0 ? -1 : 1;
+  withLock_(function () {
+    pgReset_();
+    var list = pgStreamRows_(stream, term).map(function (r) { return r.id; });
+    var sel = {};
+    ids.forEach(function (id) { sel[id] = true; });
+    if (dir < 0) {
+      for (var i = 1; i < list.length; i++) if (sel[list[i]] && !sel[list[i - 1]]) { var t = list[i - 1]; list[i - 1] = list[i]; list[i] = t; }
+    } else {
+      for (var j = list.length - 2; j >= 0; j--) if (sel[list[j]] && !sel[list[j + 1]]) { var u = list[j + 1]; list[j + 1] = list[j]; list[j] = u; }
+    }
+    pgRenumber_(list);
+  });
+  return pgView_(stream, term);
+}
+
+/** 교사: afterId 다음에 빈 줄 하나 넣기 (afterId 가 없으면 맨 앞) */
+function insertProgressRow(afterId, subject, term) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var stream = pgStream_(pgSubject_(subject));
+  term = pgTerm_(term);
+  withLock_(function () {
+    pgReset_();
+    var list = pgStreamRows_(stream, term);
+    if (list.length >= PG_MAX_PER_TERM) throw new Error('한 과목·학기에 ' + PG_MAX_PER_TERM + '차시까지 넣을 수 있어요.');
+    var at = 0, after = null;
+    list.forEach(function (r, i) { if (r.id === String(afterId)) { at = i + 1; after = r; } });
+    var subj = after ? after.subject : (pgIsArea_(subject) ? String(subject) : stream);
+    var obj = { subject: subj, term: term, seq: at + 0.5, unit: after ? after.unit : '', content: '', pages: '', standards: '', keyword: '', note: '', reason: '', groupTheme: '', fixedDate: '', fixedPeriod: '', skip: false };
+    appendRecords_(classDb_(), 'progress', [obj]);
+    pgReset_();
+    var order = list.map(function (r) { return r.id; });
+    order.splice(at, 0, obj.id);
+    pgRenumber_(order);
+  });
+  return pgView_(stream, term);
+}
+
+/** 교사: 고른 줄 지우기 */
+function deleteProgressRows(ids, subject, term) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var stream = pgStream_(pgSubject_(subject));
+  term = pgTerm_(term);
+  var sel = {};
+  [].concat(ids || []).forEach(function (id) { sel[String(id)] = true; });
+  var n = 0;
+  withLock_(function () {
+    pgReset_();
+    // 이 과목·학기 줄만 지워요.
+    var mine = {};
+    pgStreamRows_(stream, term).forEach(function (r) { if (sel[r.id]) mine[r.id] = true; });
+    n = deleteRecords_(classDb_(), 'progress', function (o) { return mine[String(o.id)]; }).length;
+    pgReset_();
+    pgRenumber_(pgStreamRows_(stream, term).map(function (r) { return r.id; }));
+  });
+  return pgView_(stream, term, n + '차시를 지웠어요.');
+}
+
+/** 교사: 이 과목·학기 진도 모두 지우기 */
+function clearProgress(subject, term) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var stream = pgStream_(pgSubject_(subject));
+  term = pgTerm_(term);
+  var n = deleteRecords_(classDb_(), 'progress', function (o) { return pgStream_(o.subject) === stream && (Number(o.term) || 1) === term; }).length;
+  pgReset_();
+  return pgView_(stream, term, n + '차시를 지웠어요.');
+}
+
+/** 교사: 날짜·진도 고정 (date 를 비우면 풀기) */
+function setProgressFixed(id, date, period) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var r = pgFind_(id);
+  var p = {};
+  if (!date) { p.fixedDate = ''; p.fixedPeriod = ''; }
+  else {
+    var d = pgIso_(date);
+    if (!d) throw new Error('날짜를 다시 골라 주세요.');
+    var per = Math.floor(Number(period));
+    if (!(per >= 1 && per <= 8)) throw new Error('교시는 1~8 사이로 골라 주세요.');
+    p.fixedDate = d; p.fixedPeriod = per;
+  }
+  var one = {}; one[r.id] = p;
+  pgPatchRows_(one);
+  return pgView_(pgStream_(r.subject), r.term, date ? '날짜·진도를 고정했어요.' : '고정을 풀었어요.');
+}
+
+/* ---------- 진도 자동 맞추기 ---------- */
+
+function pgSplitName_(content, part, total) {
+  var base = String(content || '').replace(/\s*-\d+-\s*$/, '');
+  if (/\s*-\d+-\s*$/.test(String(content || ''))) return pgClip_(content + ' (' + part + '/' + total + ')', PG_LIM.content);
+  return pgClip_(base + ' -' + part + '-', PG_LIM.content);
+}
+function pgMergePages_(a, b) {
+  a = String(a || ''); b = String(b || '');
+  if (!a) return b; if (!b || a === b) return a;
+  var ma = a.match(/^(\d+)(?:\s*[~\-]\s*(\d+))?$/), mb = b.match(/^(\d+)(?:\s*[~\-]\s*(\d+))?$/);
+  if (ma && mb) {
+    var lo = Math.min(Number(ma[1]), Number(mb[1])), hi = Math.max(Number(ma[2] || ma[1]), Number(mb[2] || mb[1]));
+    return lo === hi ? String(lo) : lo + '~' + hi;
+  }
+  return pgClip_(a + ', ' + b, PG_LIM.pages);
+}
+function pgUnion_(a, b, max) {
+  var out = [];
+  String(a || '').split(',').concat(String(b || '').split(',')).forEach(function (x) { x = x.trim(); if (x && out.indexOf(x) < 0) out.push(x); });
+  return pgClip_(out.join(', '), max);
+}
+/** n 개 중에서 k 개를 고르게 고른 자리 (k 가 n 보다 크면 같은 자리를 여러 번) */
+function pgSpread_(n, k) {
+  var c = [];
+  for (var i = 0; i < n; i++) c.push(0);
+  for (var j = 0; j < k; j++) c[Math.min(n - 1, Math.floor((j + 0.5) * n / k))]++;
+  return c;
+}
+
+/**
+ * 교사: 진도 자동 맞추기
+ * mode: split(긴 차시 나누기) / fill(재구성 차시 더하기) — 칸이 남을 때
+ *       merge(이웃 차시 합치기) / skip(끝 차시를 재구성으로 빼기) — 진도가 남을 때
+ */
+function autoFitProgress(subject, term, mode, reason) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var stream = pgStream_(pgSubject_(subject));
+  term = pgTerm_(term);
+  reason = pgClip_(reason, PG_LIM.reason);
+  if ((mode === 'fill' || mode === 'skip') && !reason) throw new Error('재구성 이유를 한 줄 적어 주세요. 재구성 현황에 그대로 나와요.');
+  var msg = '';
+  withLock_(function () {
+    pgReset_();
+    var st = pgSum_(stream, term);
+    var all = pgStreamRows_(stream, term);
+    var active = all.filter(function (r) { return !r.skip; });
+    var free = active.filter(function (r) { return !(r.fixedDate && r.fixedPeriod); });
+    var patches = {}, adds = [], gone = {};
+    var order = all.map(function (r) { return r.id; });
+    if (mode === 'split' || mode === 'fill') {
+      var need = st.empty;
+      if (need <= 0) throw new Error('지금은 비어 있는 시간이 없어요.');
+      if (all.length + need > PG_MAX_PER_TERM) throw new Error('한 과목·학기에 ' + PG_MAX_PER_TERM + '차시까지 넣을 수 있어요.');
+      if (mode === 'fill' || !free.length) {
+        var last = all.length ? all[all.length - 1] : null;
+        for (var i = 0; i < need; i++) {
+          var o = { subject: last ? last.subject : stream, term: term, seq: 9999, unit: '재구성 차시', content: '', pages: '', standards: '', keyword: '', note: '', reason: reason || '시수에 맞춰 차시를 더함', groupTheme: '', fixedDate: '', fixedPeriod: '', skip: false };
+          adds.push(o); order.push(null);
+        }
+        appendRecords_(classDb_(), 'progress', adds);
+        var k = 0;
+        order = order.map(function (id) { return id === null ? adds[k++].id : id; });
+        msg = '재구성 차시 ' + need + '개를 끝에 더했어요. 내용을 채워 주세요.';
+      } else {
+        var cnt = pgSpread_(free.length, need);
+        var plan = {};
+        free.forEach(function (r, i) { if (cnt[i]) plan[r.id] = cnt[i]; });
+        var newOrder = [];
+        all.forEach(function (r) {
+          newOrder.push(r.id);
+          var extra = plan[r.id];
+          if (!extra) return;
+          var total = extra + 1;
+          patches[r.id] = { content: pgSplitName_(r.content, 1, total), reason: r.reason || reason || '시수에 맞춰 차시를 나눔' };
+          for (var p = 2; p <= total; p++) {
+            var c = { subject: r.subject, term: term, seq: 9999, unit: r.unit, content: pgSplitName_(r.content, p, total), pages: r.pages, standards: r.standards,
+              keyword: r.keyword, note: '', reason: r.reason || reason || '시수에 맞춰 차시를 나눔', groupTheme: r.groupTheme, fixedDate: '', fixedPeriod: '', skip: false };
+            adds.push(c); newOrder.push(c);
+          }
+        });
+        appendRecords_(classDb_(), 'progress', adds);
+        order = newOrder.map(function (x) { return typeof x === 'string' ? x : x.id; });
+        msg = need + '차시를 늘렸어요. 내용이 많은 차시를 -1-, -2- 로 나눴어요.';
+      }
+    } else if (mode === 'merge' || mode === 'skip') {
+      var over = st.leftover;
+      if (over <= 0) throw new Error('지금은 남는 진도가 없어요.');
+      if (mode === 'skip') {
+        var cand = free.slice(-over);
+        if (cand.length < over) throw new Error('뺄 수 있는 차시가 모자라요. 고정을 풀거나 시간표를 늘려 주세요.');
+        cand.forEach(function (r) { patches[r.id] = { skip: true, reason: reason }; });
+        msg = '끝의 ' + over + '차시를 재구성으로 뺐어요. 재구성 현황에서 다시 넣을 수 있어요.';
+      } else {
+        // 같은 단원 안의 이웃한 두 차시를 고르게 골라 합쳐요.
+        var pairs = [];
+        for (var a = 0; a < active.length - 1; a++) {
+          var x = active[a], y = active[a + 1];
+          if ((x.fixedDate && x.fixedPeriod) || (y.fixedDate && y.fixedPeriod)) continue;
+          pairs.push({ i: a, same: x.unit === y.unit && x.subject === y.subject });
+        }
+        var same = pairs.filter(function (q) { return q.same; }), other = pairs.filter(function (q) { return !q.same; });
+        var used = {}, chosen = [];
+        function pick(list) {
+          var want = over - chosen.length;
+          if (want <= 0 || !list.length) return;
+          // 고르게 퍼진 자리부터, 모자라면 앞에서부터 채워요.
+          for (var j = 0; j < want; j++) {
+            var q = list[Math.min(list.length - 1, Math.floor((j + 0.5) * list.length / want))];
+            if (used[q.i] || used[q.i + 1]) continue;
+            used[q.i] = used[q.i + 1] = true; chosen.push(q);
+          }
+          list.forEach(function (q) { if (chosen.length < over && !used[q.i] && !used[q.i + 1]) { used[q.i] = used[q.i + 1] = true; chosen.push(q); } });
+        }
+        pick(same); pick(other);
+        if (chosen.length < over) throw new Error('합칠 수 있는 차시가 모자라요. "끝 차시 빼기"를 써 주세요.');
+        chosen.forEach(function (q) {
+          var x = active[q.i], y = active[q.i + 1];
+          patches[x.id] = { content: pgClip_(x.content + ' / ' + y.content, PG_LIM.content), pages: pgMergePages_(x.pages, y.pages),
+            standards: pgUnion_(x.standards, y.standards, PG_LIM.standards), keyword: pgUnion_(x.keyword, y.keyword, PG_LIM.keyword),
+            reason: x.reason || reason || '시수에 맞춰 차시를 합침' };
+          gone[y.id] = true;
+        });
+        deleteRecords_(classDb_(), 'progress', function (o) { return gone[String(o.id)]; });
+        order = order.filter(function (id) { return !gone[id]; });
+        msg = over + '쌍의 이웃 차시를 하나로 합쳤어요.';
+      }
+    } else throw new Error('맞추는 방법을 골라 주세요.');
+    pgReset_();
+    pgRenumber_(order, patches);
+  });
+  return pgView_(stream, term, msg);
+}
+
+/* ---------- 전체 보기 (재구성 현황, 주제어, 주제 통합, 내려받기) ---------- */
+
+/** 교사: 모든 과목 진도 + 배치 (term 0 = 1·2학기 모두) */
+function getProgressOverview(term) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  term = Number(term) === 1 || Number(term) === 2 ? Number(term) : 0;
+  var rows = pgRows_().filter(function (r) { return !term || r.term === term; }).map(pgOut_)
+    .sort(function (a, b) {
+      return a.term - b.term || ((a.date || '9999') < (b.date || '9999') ? -1 : (a.date || '9999') > (b.date || '9999') ? 1 : 0) ||
+        (Number(a.period) || 9) - (Number(b.period) || 9) || (pgStream_(a.subject) < pgStream_(b.subject) ? -1 : pgStream_(a.subject) > pgStream_(b.subject) ? 1 : a.seq - b.seq);
+    });
+  return { term: term, rows: rows, keywords: pgKeywordList_(), themes: pgThemeList_(), subjects: pgSubjectList_(), unitIntent: pgUnitIntent_() };
+}
+
+/** 교사: 고른 줄들에 주제어 붙이기·떼기 */
+function setRowsKeyword(ids, keyword, on) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  keyword = pgClip_(keyword, 40).replace(/,/g, ' ');
+  if (!keyword) throw new Error('주제어를 골라 주세요.');
+  var sel = {};
+  [].concat(ids || []).forEach(function (id) { sel[String(id)] = true; });
+  var patches = {};
+  pgRows_().forEach(function (r) {
+    if (!sel[r.id]) return;
+    var list = r.keyword.split(',').map(function (x) { return x.trim(); }).filter(String);
+    var has = list.indexOf(keyword) >= 0;
+    if (on && !has) list.push(keyword);
+    if (!on && has) list.splice(list.indexOf(keyword), 1);
+    else if (on === has) return;
+    var v = list.join(', ');
+    if (v.length > PG_LIM.keyword) throw new Error('주제어가 너무 많아요. 한 차시에 ' + PG_LIM.keyword + '자까지 적을 수 있어요.');
+    patches[r.id] = { keyword: v };
+  });
+  var n = pgPatchRows_(patches);
+  return { ok: true, changed: n };
+}
+
+/** 교사: 고른 줄들의 대주제 정하기 (theme 이 빈 글이면 빼기) */
+function setRowsTheme(ids, theme) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  theme = pgClip_(theme, PG_LIM.groupTheme);
+  var sel = {};
+  [].concat(ids || []).forEach(function (id) { sel[String(id)] = true; });
+  var patches = {};
+  pgRows_().forEach(function (r) { if (sel[r.id] && r.groupTheme !== theme) patches[r.id] = { groupTheme: theme }; });
+  return { ok: true, changed: pgPatchRows_(patches) };
+}
+
+/** 교사: 재구성으로 뺀 차시를 다시 넣기 / 빼기 */
+function setRowsSkip(ids, skip, reason) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var sel = {};
+  [].concat(ids || []).forEach(function (id) { sel[String(id)] = true; });
+  reason = pgClip_(reason, PG_LIM.reason);
+  var patches = {};
+  pgRows_().forEach(function (r) {
+    if (!sel[r.id]) return;
+    var p = { skip: !!skip };
+    if (reason) p.reason = reason;
+    patches[r.id] = p;
+  });
+  return { ok: true, changed: pgPatchRows_(patches) };
+}
+
+/* ---------- 주제어 목록, 대주제 목록, 단원별 재구성 의도 (학급 설정에 저장) ---------- */
+
+function pgJson_(raw, fallback) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  try { var v = JSON.parse(String(raw)); return v === null ? fallback : v; } catch (e) { return fallback; }
+}
+function pgKeywordList_() {
+  var v = pgJson_(classInfo_().progressKeywords, null);
+  if (!Array.isArray(v)) return PG_DEFAULT_KEYWORDS.map(function (k) { return { name: k.name, group: k.group, target: k.target, words: k.words }; });
+  return v.map(function (k) { return { name: String(k.name || ''), group: String(k.group || '기타'), target: Number(k.target) || 0, words: String(k.words || '') }; }).filter(function (k) { return k.name; });
+}
+function pgThemeList_() {
+  var v = pgJson_(classInfo_().progressThemes, []);
+  var list = Array.isArray(v) ? v.map(function (t) { return { name: String(t.name || ''), note: String(t.note || '') }; }).filter(function (t) { return t.name; }) : [];
+  // 진도표에 적혀 있는데 목록에 없는 대주제도 보여 줘요.
+  pgRows_().forEach(function (r) { if (r.groupTheme && !list.some(function (t) { return t.name === r.groupTheme; })) list.push({ name: r.groupTheme, note: '' }); });
+  return list;
+}
+function pgUnitIntent_() {
+  var v = pgJson_(classInfo_().progressUnitIntent, {});
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+}
+
+/** 교사: 주제어 목록 저장 (설정 → 기능별 설정). reset 이면 기본 목록으로 */
+function saveProgressKeywords(list, reset) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var out = [];
+  if (!reset) {
+    if (!Array.isArray(list)) throw new Error('주제어 목록이 비어 있어요.');
+    list.slice(0, 60).forEach(function (k) {
+      var name = pgClip_(k && k.name, 40).replace(/,/g, ' ');
+      if (!name || out.some(function (x) { return x.name === name; })) return;
+      var t = Math.floor(Number(k.target) || 0);
+      out.push({ name: name, group: pgClip_(k.group, 10) || '기타', target: t >= 0 && t <= 999 ? t : 0, words: pgClip_(k.words, 200) });
+    });
+  }
+  setKeyValue_(classDb_(), 'classSettings', 'progressKeywords', reset ? '' : JSON.stringify(out), '진도표 주제어 목록 (JSON)');
+  return pgKeywordList_();
+}
+
+/** 교사: 대주제 목록 저장 */
+function saveProgressThemes(list) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var out = [];
+  (Array.isArray(list) ? list : []).slice(0, 40).forEach(function (t) {
+    var name = pgClip_(t && t.name, PG_LIM.groupTheme);
+    if (name && !out.some(function (x) { return x.name === name; })) out.push({ name: name, note: pgClip_(t.note, 200) });
+  });
+  setKeyValue_(classDb_(), 'classSettings', 'progressThemes', JSON.stringify(out), '주제 통합 대주제 목록 (JSON)');
+  return pgThemeList_();
+}
+
+/** 교사: 단원별 재구성 의도 저장 (key = "과목|학기|단원") */
+function saveUnitIntent(subject, term, unit, text) {
+  requireTeacher_();
+  pgNeed_('progress', '진도표');
+  var k = pgStream_(pgSubject_(subject)) + '|' + pgTerm_(term) + '|' + pgClip_(unit, PG_LIM.unit);
+  var m = pgUnitIntent_();
+  text = pgClip_(text, 300);
+  if (text) m[k] = text; else delete m[k];
+  var s = JSON.stringify(m);
+  if (s.length > 40000) throw new Error('재구성 의도가 너무 많아요. 짧게 줄여 주세요.');
+  setKeyValue_(classDb_(), 'classSettings', 'progressUnitIntent', s, '단원별 재구성 의도 (JSON)');
+  return m;
+}
+
+/* ================= 주간학습안내 ================= */
+
+function wkMonday_(iso) {
+  iso = pgIso_(iso) || todayStr_();
+  var d = new Date(iso + 'T12:00:00Z');
+  return addDays_(iso, -((d.getUTCDay() + 6) % 7));
+}
+/** 이번 주 월요일. 토·일요일에는 다가오는 주 */
+function wkThisWeek_() {
+  var t = todayStr_(), dow = new Date(t + 'T12:00:00Z').getUTCDay();
+  return dow === 0 ? addDays_(t, 1) : dow === 6 ? addDays_(t, 2) : wkMonday_(t);
+}
+function wkLabel_(ws) {
+  var we = addDays_(ws, 4);
+  return Number(ws.slice(5, 7)) + '월 ' + Number(ws.slice(8, 10)) + '일 ~ ' + Number(we.slice(5, 7)) + '월 ' + Number(we.slice(8, 10)) + '일';
+}
+function wkNoteRow_(ws) {
+  return readTable_(classDb_(), 'weeklyNotes').filter(function (r) { return pgIso_(r.weekStart) === ws; })[0] || null;
+}
+function wkOptions_() {
+  var o = pgJson_(classInfo_().weeklyOptions, {});
+  var d = { unit: true, pages: true, morning: true, bell: true, schoolNotice: true, materials: true, homework: true, notice: true, title: '' };
+  Object.keys(d).forEach(function (k) { if (k in o) d[k] = k === 'title' ? String(o[k] || '') : !!o[k]; });
+  return d;
+}
+/** 일과 시간 (공통 DB 의 schoolBell, 없으면 빈 목록) */
+function wkBell_() {
+  if (typeof bell_ === 'function') {
+    try {
+      return (bell_() || []).map(function (b) { return { period: Number(b.period), start: wkTime_(b.start), end: wkTime_(b.end) }; })
+        .filter(function (b) { return b.period >= 0 && b.period <= 8 && b.start; }).sort(function (a, b) { return a.period - b.period; });
+    } catch (e) {}
+  }
+  var ss = commonDbOrNull_();
+  if (!ss) return [];
+  try {
+    return readTable_(ss, 'schoolBell').map(function (b) {
+      return { period: Number(b.period), start: wkTime_(b.start), end: wkTime_(b.end) };
+    }).filter(function (b) { return b.period >= 0 && b.period <= 8; }).sort(function (a, b) { return a.period - b.period; });
+  } catch (e) { return []; }
+}
+function wkTime_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, 'Asia/Seoul', 'HH:mm');
+  var s = String(v || '').trim();
+  return /^\d{1,2}:\d{2}/.test(s) ? s.slice(0, 5) : s.slice(0, 5);
+}
+
+/**
+ * 주간학습안내 한 주
+ * forWhom: 'teacher' | 'student' | 'parent'. 학생·학부모는 "보이기"를 켠 주만 내용이 나와요.
+ */
+function weeklyFor_(weekStart, forWhom) {
+  var ws = pgIso_(weekStart) ? wkMonday_(weekStart) : wkThisWeek_();
+  var note = wkNoteRow_(ws);
+  var published = !!(note && isTrue_(note.published));
+  var base = { weekStart: ws, weekEnd: addDays_(ws, 4), label: wkLabel_(ws), published: published, today: todayStr_(),
+    prev: addDays_(ws, -7), next: addDays_(ws, 7) };
+  if (forWhom !== 'teacher' && !published) return base;
+  var slots = progressFor_(ws, addDays_(ws, 5));
+  var dayInfo = pgDays_();
+  var morning = pgJson_(note && note.morning, {});
+  var cells = pgJson_(note && note.cells, {});
+  var hasSat = slots.some(function (s) { return s.date === addDays_(ws, 5); });
+  var maxP = 0;
+  slots.forEach(function (s) { if (s.period > maxP) maxP = s.period; });
+  var bell = wkBell_();
+  if (!maxP) maxP = bell.length && bell[bell.length - 1].period > 0 ? bell[bell.length - 1].period : 6;
+  var days = [];
+  for (var i = 0; i < (hasSat ? 6 : 5); i++) {
+    var date = addDays_(ws, i), di = dayInfo[date] || {};
+    var periods = [];
+    for (var p = 1; p <= maxP; p++) {
+      var s = slots.filter(function (x) { return x.date === date && x.period === p; })[0];
+      var cell = { period: p, subject: s ? s.subject : '', kind: s ? s.kind : '', unit: s ? s.unit : '', content: s ? s.content : '', pages: s ? s.pages : '', area: s ? s.area : '',
+        text: String(cells[pgKey_(date, p)] || '') };
+      if (forWhom === 'teacher') cell.progressId = s ? s.progressId : '';
+      periods.push(cell);
+    }
+    var off = di.kind && di.kind !== 'class' && !slots.some(function (x) { return x.date === date; });
+    days.push({ date: date, day: i + 1, dayName: WK_DAYS[i + 1], off: !!off, offName: off ? (di.name || WK_OFF[di.kind] || '수업 없는 날') : '', morning: String(morning[i + 1] || ''), periods: periods });
+  }
+  base.days = days;
+  base.maxPeriod = maxP;
+  base.bell = bell;
+  base.notice = String(note ? note.notice || '' : '');
+  base.materials = String(note ? note.materials || '' : '');
+  base.homework = String(note ? note.homework || '' : '');
+  base.schoolNotice = String(note ? note.schoolNotice || '' : '');
+  base.options = wkOptions_();
+  base.hasSlots = slots.length > 0;
+  if (forWhom === 'teacher') { base.hasCourse = typeof annualSlots_ === 'function'; base.progressOn = enabled_('progress'); }
+  return base;
+}
+
+/** 교사: 주간학습안내 */
+function getWeekly(weekStart) {
+  requireTeacher_();
+  pgNeed_('weekly', '주간학습안내');
+  return weeklyFor_(weekStart, 'teacher');
+}
+
+/** 교사: 아침활동·알림·준비물·숙제·학교 알림 저장 (patch 에 있는 것만) */
+function saveWeeklyNotes(weekStart, patch) {
+  requireTeacher_();
+  pgNeed_('weekly', '주간학습안내');
+  var ws = wkMonday_(weekStart);
+  patch = patch || {};
+  var p = {};
+  ['notice', 'materials', 'homework', 'schoolNotice'].forEach(function (f) { if (f in patch) p[f] = pgLong_(patch[f], WK_TEXT_LIM[f]); });
+  upsert_(classDb_(), 'weeklyNotes', function (r) { return pgIso_(r.weekStart) === ws; }, function (old) {
+    var o = {};
+    Object.keys(p).forEach(function (k) { o[k] = p[k]; });
+    if (patch.morning && typeof patch.morning === 'object') {
+      var m = pgJson_(old && old.morning, {});
+      Object.keys(patch.morning).forEach(function (d) { if (/^[1-6]$/.test(d)) { var v = pgClip_(patch.morning[d], WK_TEXT_LIM.morning); if (v) m[d] = v; else delete m[d]; } });
+      o.morning = JSON.stringify(m);
+    }
+    if (old) return o;
+    return { weekStart: ws, morning: o.morning || '', notice: o.notice || '', materials: o.materials || '', homework: o.homework || '', published: false, schoolNotice: o.schoolNotice || '', cells: '' };
+  });
+  return weeklyFor_(ws, 'teacher');
+}
+
+/** 교사: 진도가 없는 칸(행사·빈 시간)에 적는 짧은 말 */
+function saveWeeklyCell(weekStart, date, period, text) {
+  requireTeacher_();
+  pgNeed_('weekly', '주간학습안내');
+  var ws = wkMonday_(weekStart);
+  date = pgIso_(date);
+  period = Math.floor(Number(period));
+  if (!date || date < ws || date > addDays_(ws, 5) || !(period >= 1 && period <= 8)) throw new Error('칸을 다시 골라 주세요.');
+  text = pgClip_(text, WK_TEXT_LIM.cell);
+  upsert_(classDb_(), 'weeklyNotes', function (r) { return pgIso_(r.weekStart) === ws; }, function (old) {
+    var c = pgJson_(old && old.cells, {});
+    if (text) c[pgKey_(date, period)] = text; else delete c[pgKey_(date, period)];
+    if (old) return { cells: JSON.stringify(c) };
+    return { weekStart: ws, morning: '', notice: '', materials: '', homework: '', published: false, schoolNotice: '', cells: JSON.stringify(c) };
+  });
+  return weeklyFor_(ws, 'teacher');
+}
+
+/** 교사: 주간학습안내 칸에서 진도 내용 고치기 (진도표에 그대로 반영돼요) */
+function saveWeeklyContent(progressId, patch) {
+  requireTeacher_();
+  pgNeed_('weekly', '주간학습안내');
+  patch = patch || {};
+  var p = {};
+  ['unit', 'content', 'pages'].forEach(function (f) { if (f in patch) p[f] = patch[f]; });
+  return pgSaveRow_(progressId, p);
+}
+
+/** 교사: 학생·학부모에게 보이기 켜고 끄기 */
+function setWeeklyPublished(weekStart, on) {
+  requireTeacher_();
+  pgNeed_('weekly', '주간학습안내');
+  var ws = wkMonday_(weekStart);
+  upsert_(classDb_(), 'weeklyNotes', function (r) { return pgIso_(r.weekStart) === ws; }, function (old) {
+    if (old) return { published: !!on };
+    return { weekStart: ws, morning: '', notice: '', materials: '', homework: '', published: !!on, schoolNotice: '', cells: '' };
+  });
+  return weeklyFor_(ws, 'teacher');
+}
+
+/** 교사: 지난주 아침활동을 이번 주에 그대로 */
+function copyMorningFromLastWeek(weekStart) {
+  requireTeacher_();
+  pgNeed_('weekly', '주간학습안내');
+  var ws = wkMonday_(weekStart);
+  var prev = wkNoteRow_(addDays_(ws, -7));
+  var m = pgJson_(prev && prev.morning, {});
+  if (!Object.keys(m).length) throw new Error('지난주에 적은 아침활동이 없어요.');
+  return saveWeeklyNotes(ws, { morning: m });
+}
+
+/** 교사: 인쇄·보기 항목 (어떤 칸을 넣을지) */
+function saveWeeklyOptions(opts) {
+  requireTeacher_();
+  pgNeed_('weekly', '주간학습안내');
+  opts = opts || {};
+  var cur = wkOptions_();
+  Object.keys(cur).forEach(function (k) { if (k in opts) cur[k] = k === 'title' ? pgClip_(opts[k], 40) : !!opts[k]; });
+  setKeyValue_(classDb_(), 'classSettings', 'weeklyOptions', JSON.stringify(cur), '주간학습안내 보기 항목 (JSON)');
+  return cur;
+}
+
+/** 학생: 보이기를 켠 주간학습안내 (학급 전체 시간표·진도라 개인정보가 없어요) */
+function studentWeekly(token, weekStart) {
+  requireStudent_(token);
+  pgNeed_('weekly', '주간학습안내');
+  return wkPublicOut_(weeklyFor_(weekStart, 'student'));
+}
+
+/** 학부모 화면용 (parent.gs 에서 연결). 보이기를 켠 주만 */
+function weeklyForParent_(studentId, weekStart) {
+  PG_MEMO_ = {};
+  if (!enabled_('weekly')) return null;
+  return wkPublicOut_(weeklyFor_(weekStart, 'parent'));
+}
+
+/** 학생·학부모에게는 표시 항목에서 끈 칸을 빼고 보내요. */
+function wkPublicOut_(w) {
+  if (!w.published || !w.days) return w;
+  var o = w.options || {};
+  w.days.forEach(function (d) {
+    if (!o.morning) d.morning = '';
+    d.periods.forEach(function (p) { if (!o.unit) p.unit = ''; if (!o.pages) p.pages = ''; });
+  });
+  if (!o.notice) w.notice = '';
+  if (!o.materials) w.materials = '';
+  if (!o.homework) w.homework = '';
+  if (!o.schoolNotice) w.schoolNotice = '';
+  if (!o.bell) w.bell = [];
+  return w;
 }
 
 // ==================== roles.gs ====================

@@ -10,7 +10,24 @@ SPEC = [
     ('key', '설정 이름', T, 'latestVersion'), ('value', '값', T, '1.1.0'), ('note', '설명', T, '각 반이 비교하는 최신 버전')]),
   ('common', 'schoolEvents', '1', '학교 일정', '관리자 쓰기, 모든 반 읽기', [
     ('date', '날짜', D, '2026-12-02'), ('endDate', '끝나는 날 (하루면 비움)', D, ''), ('title', '제목', T, '현장체험학습'),
-    ('grades', '대상 학년', T, 'all 또는 5'), ('showStudents', '학생에게 보이기', B, 'TRUE')]),
+    ('grades', '대상 학년', T, 'all 또는 5'), ('showStudents', '학생에게 보이기', B, 'TRUE'),
+    ('periods', '행사 교시 (숫자면 1교시부터 그만큼, "1-4" 나 "3,5" 도 돼요. 단축·연장은 그날 전체 교시 수)', T, '1-4'),
+    ('subjectMap', '행사 시간을 어느 과목 시수로 칠지 (JSON)', T, '{"창체":2,"체육":2}'),
+    ('kind', '종류 (event 행사 / short 단축 수업 / long 연장 수업 / 비우면 일정만)', S + ': event / short / long', 'event'),
+    ('classes', '대상 반 (비우면 그 학년 모든 반)', T, '1,3')]),
+  # ---------------- 3.1: 교육과정 (학교 공통) ----------------
+  ('common', 'schoolCalendar', '3', '학사일정·휴업일·공휴일 (교육과정 담당자)', '담당자 쓰기, 모든 반 읽기', [
+    ('startDate', '날짜 (기간이면 시작일)', D, '2026-07-21'), ('endDate', '끝나는 날 (하루면 비움)', D, ''),
+    ('kind', '종류', S + ': term1Start / summerStart / summerEnd / term2Start / winterStart / winterEnd / springStart / springEnd / entrance / graduation / closing / schoolHoliday / publicHoliday / noClass', 'summerStart'),
+    ('name', '이름', T, '여름방학'), ('grades', '대상 학년 (비우면 전 학년)', T, '')]),
+  ('common', 'schoolHours', '3', '학년별 학교 기준 시수 (연간)', '담당자 쓰기, 모든 반 읽기', [
+    ('grade', '학년', N, '4'), ('subject', '과목 (창체 영역은 "창체/자율·자치활동")', T, '국어'), ('hours', '연간 시수', N, '204'),
+    ('term1', '1학기', N, '102'), ('term2', '2학기', N, '102'), ('note', '메모', T, '')]),
+  ('common', 'schoolBell', '3', '일과 시간 (0 = 아침 활동)', '담당자 쓰기, 모든 반 읽기', [
+    ('period', '교시', N, '1'), ('start', '시작', T, '09:00'), ('end', '끝', T, '09:40')]),
+  ('common', 'specialRooms', '3', '전담·특별실 배정', '담당자 쓰기, 모든 반 읽기', [
+    ('grade', '학년', N, '4'), ('classNo', '반', N, '1'), ('term', '학기 (비우면 두 학기)', T, '1'), ('day', '요일 (1=월 … 6=토)', N, '2'),
+    ('period', '교시', N, '3'), ('subject', '과목', T, '영어'), ('place', '장소', T, '영어실'), ('teacher', '전담 선생님', T, '')]),
   ('common', 'crisisContacts', '2', '위기 신호 대응 안내 (학교 절차와 연락처)', '관리자 쓰기, 모든 반 읽기', [
     ('situation', '상황', T, '마음이 많이 힘들어 보일 때'), ('steps', '학교 절차', T, '담임 확인 → 위클래스 연계'),
     ('contact', '연락처', T, '위클래스 내선 ○○○')]),
@@ -32,7 +49,22 @@ SPEC = [
     ('endDate', '게시 끝', D, '2026-11-27'), ('pinned', '상단 고정', B, 'FALSE')]),
   ('class', 'classEvents', '1', '학급 일정과 마감', '담임 작성, 학생 읽기', [
     ('date', '날짜', D, '2026-11-30'), ('title', '제목', T, '독서록 마감'), ('type', '종류', S + ': class / due', 'due'),
-    ('showStudents', '학생에게 보이기', B, 'TRUE'), ('showParents', '학부모에게 보이기 (3단계)', B, 'FALSE')]),
+    ('showStudents', '학생에게 보이기', B, 'TRUE'), ('showParents', '학부모에게 보이기 (3단계)', B, 'FALSE'),
+    ('periods', '우리 반 행사 교시 (3.1 교육과정)', T, '1-4'), ('subjectMap', '행사 시간을 칠 과목 (JSON)', T, '{"창체":4}'),
+    ('evKind', '행사 종류 (event / short / long / 비우면 일정만)', S + ': event / short / long', '')]),
+  # ---------------- 3.1: 교육과정 (우리 반) ----------------
+  ('class', 'courseHours', '3', '우리 반에서 바꾼 시수 (없으면 학교 기준)', '담임', [
+    ('subject', '과목', T, '국어'), ('base', '바꿀 때의 학교 기준', N, '204'), ('planned', '우리 반 편성', N, '204'),
+    ('term1', '1학기', N, '102'), ('term2', '2학기', N, '102'), ('note', '메모', T, '')]),
+  ('class', 'classCalendar', '3', '우리 반 학사일정 (학교 일정에 더하기·빼기)', '담임', [
+    ('startDate', '날짜', D, '2026-05-01'), ('endDate', '끝나는 날', D, ''), ('kind', '종류 (schoolCalendar 와 같음, 학교 행사 빼기는 hideEvent)', T, 'schoolHoliday'),
+    ('name', '이름', T, ''), ('action', '더하기·빼기', S + ': add / remove', 'add'), ('refId', '뺄 학교 일정·행사 id', T, '')]),
+  ('class', 'baseTimetable', '3', '기초시간표 (학기별)', '담임', [
+    ('term', '학기', N, '1'), ('day', '요일 (1=월 … 6=토)', N, '1'), ('period', '교시', N, '1'), ('subject', '과목', T, '국어'), ('place', '장소', T, '')]),
+  ('class', 'annualSlots', '3', '연간시간표 (날짜·교시마다 한 줄)', '담임', [
+    ('date', '날짜 (글자 yyyy-MM-dd)', T, '2026-03-03'), ('period', '교시', N, '1'), ('subject', '과목', T, '국어'),
+    ('kind', '종류', S + ': base / changed / event / short / added / autonomy', 'base'), ('eventId', '행사 id', T, ''),
+    ('memo', '메모', T, ''), ('autonomyId', '학교자율시간 id', T, '')]),
   ('class', 'tasks', '1', '과제·준비물 항목', '담임 작성, 학생 읽기', [
     ('title', '항목 이름', T, '독서록 3권'), ('type', '종류', S + ': homework / supply / reply', 'homework'),
     ('dueDate', '마감일', D, '2026-11-30'), ('archived', '보관함으로 이동', B, 'FALSE')]),
@@ -168,6 +200,43 @@ SPEC = [
     ('studentId', '신청한 학생', T, ''), ('method', '방법', S + ': 대면 / 전화 / 화상', '대면'), ('topic', '나누고 싶은 이야기', T, ''),
     ('noteId', '연결된 상담 기록 (비공개 DB)', T, '')]),
 
+  # ---------------- 3.1: 진도표·주간학습안내 (E) ----------------
+  ('class', 'progress', '3', '교과·창체 진도표 (한 줄 = 한 차시, 연간시간표 칸에 차례로 배치)', '담임', [
+    ('subject', '과목 (창체는 영역 이름)', T, '국어'), ('term', '학기', N, '1'), ('seq', '순서', N, '1'),
+    ('unit', '단원', T, '1. 깊이 있게 읽어요'), ('content', '학습 내용 (차시)', T, '인물의 관계를 파악하는 방법 알기'),
+    ('pages', '쪽수', T, '38~41'), ('standards', '성취기준', T, '[4국02-01]'), ('keyword', '주제어 (쉼표로 여러 개)', T, '인성 교육'),
+    ('fixedDate', '날짜·진도 고정 날짜', D, ''), ('fixedPeriod', '날짜·진도 고정 교시', N, ''), ('note', '비고', T, ''),
+    ('reason', '재구성 이유', T, '단원 순서 바꿈 (계절에 맞춤)'), ('groupTheme', '주제 통합 대주제', T, '우리 고장'),
+    ('skip', '재구성으로 뺀 차시 (배치하지 않음)', B, 'FALSE')]),
+  ('class', 'weeklyNotes', '3', '주간학습안내 (주마다 한 줄)', '담임 작성, 보이기를 켜면 학생·학부모 읽기', [
+    ('weekStart', '주 시작 (월요일)', D, '2026-11-30'), ('morning', '요일별 아침활동 (JSON {"1":"독서"})', T, ''),
+    ('notice', '알림', T, ''), ('materials', '준비물', T, ''), ('homework', '숙제', T, ''),
+    ('published', '학생·학부모에게 보이기', B, 'FALSE'), ('schoolNotice', '학교·학년 알림', T, ''),
+    ('cells', '수업 없는 칸에 적은 말 (JSON {"날짜|교시":"글"})', T, '')]),
+
+  # ---------------- 3.1: 학교자율시간·평가 (F) ----------------
+  ('class', 'autonomyCourses', '3', '학교자율시간 과목·활동 (설계 마법사)', '담임', [
+    ('name', '과목·활동 이름', T, '우리 고장 생태 탐구'), ('type', '유형', S + ': subject / activity / imported', 'activity'),
+    ('grade', '학년', N, '4'), ('hours1', '1학기 시수', N, '0'), ('hours2', '2학기 시수', N, '29'),
+    ('mode', '운영 방식', S + ': weekly / intensive', 'weekly'), ('weekly', '매주 시간 수 (매주 운영일 때)', N, '2'),
+    ('status', '상태', S + ': plan / approval / running / done', 'plan'), ('related', '편성 교과(군)', T, '사회'),
+    ('abbr', '성취기준 코드 약칭', T, '생태'), ('purpose', '목적·필요성 (JSON)', T, ''), ('contents', '내용 체계 (JSON)', T, ''),
+    ('standards', '성취기준 (JSON)', T, ''), ('evalPlan', '평가 계획 (JSON)', T, ''), ('approval', '승인·심의 정보 (JSON)', T, ''),
+    ('checklist', '자체 검토 체크 (JSON)', T, ''), ('placement', '연간시간표에 넣은 칸 (JSON, 되돌리기용)', T, ''), ('note', '메모', T, '')]),
+  ('class', 'autonomyLessons', '3', '학교자율시간 차시별 계획', '담임', [
+    ('courseId', '과목·활동 ID', T, ''), ('seq', '차시', N, '1'), ('topic', '주제', T, '우리 고장 생태 지도 그리기'),
+    ('activity', '활동', T, ''), ('standards', '관련 성취기준 코드 (쉼표)', T, '[4사생태01-01]'), ('evaluate', '평가 차시', B, 'FALSE'),
+    ('term', '학기', N, '2'), ('date', '배치된 날짜', D, ''), ('period', '배치된 교시', N, '')]),
+  ('class', 'autonomySources', '3', '학교자율시간 시수 확보 (줄인 교과·창체)', '담임', [
+    ('courseId', '과목·활동 ID', T, ''), ('subject', '줄인 교과·창체', T, '사회'), ('term', '학기', N, '2'), ('hours', '줄인 시간', N, '8'),
+    ('note', '까닭 (성취기준 이수 확인)', T, '')]),
+  ('class', 'evalPlans', '3', '평가 계획 (수행평가·단원평가)', '담임', [
+    ('subject', '과목', T, '국어'), ('term', '학기', N, '1'), ('unit', '단원·영역', T, ''), ('standard', '성취기준', T, '[4국01-01] ...'),
+    ('element', '평가 요소', T, ''), ('method', '평가 방법', T, '관찰'), ('timing', '평가 시기', T, '4월 2주'),
+    ('high', '잘함 기준', T, ''), ('mid', '보통 기준', T, ''), ('low', '노력 요함 기준', T, ''),
+    ('kind', '종류', S + ': perf / unit', 'perf'), ('maxScore', '만점 (단원평가)', N, '100'), ('autonomyId', '학교자율시간 과목 ID', T, ''),
+    ('order', '순서', N, '1')]),
+
   # ---------------- 비공개 DB: 해당 반 담임만 ----------------
   ('private', 'parentCodes', '3', '학부모 코드 (카드 인쇄용)', '담임만', [
     ('studentId', '학생 ID', T, ''), ('code', '학부모 코드', T, 'K7M2Q9')]),
@@ -213,6 +282,11 @@ SPEC = [
     ('status', '처리 상태', S + ': new / scheduled / done', 'new')]),
   ('private', 'journals', '2', '배움 일기', '담임, 본인', [
     ('studentId', '학생 ID', T, ''), ('date', '날짜', D, ''), ('text', '오늘 배운 것 한 줄', T, '')]),
+  ('private', 'evalResults', '3', '평가 결과 (학생별)', '담임만', [
+    ('planId', '평가 계획 ID', T, ''), ('studentId', '학생 ID', T, ''), ('level', '수준', S + ': high / mid / low', 'high'),
+    ('score', '점수 (단원평가)', N, ''), ('note', '짧은 메모', T, '')]),
+  ('private', 'termComments', '3', '교과 학기말 의견 (NEIS 붙여넣기용)', '담임만', [
+    ('studentId', '학생 ID', T, ''), ('subject', '과목', T, '국어'), ('term', '학기', N, '1'), ('text', '의견', T, '')]),
 ]
 
 FILES = [('common', '공통 DB', '총괄 관리자가 한 번 만들고 관리해요. 모든 반 사본이 읽기만 해요.'),
