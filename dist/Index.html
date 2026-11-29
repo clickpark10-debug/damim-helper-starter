@@ -549,6 +549,11 @@
   /* ========== 교사 화면: 왼쪽 메뉴 묶음과 안쪽 탭 ========== */
   var HUBS = [
     { id: 'home', name: '오늘', title: '오늘 우리 반', icon: 'home' },
+    { id: 'course', name: '교육과정', icon: 'calendar', tabs: [
+      { id: 'plan', name: '시수 편제', mod: 'curriculum' }, { id: 'schedule', name: '학사일정·행사', mod: 'curriculum' },
+      { id: 'ttable', name: '시간표', mod: 'curriculum' }, { id: 'progress', name: '진도표', mod: 'progress' },
+      { id: 'autonomy', name: '학교자율시간', mod: 'autonomy' }, { id: 'weekly', name: '주간학습안내', mod: 'weekly' },
+      { id: 'check', name: '종합 점검', mod: 'curriculum' }] },
     { id: 'life', name: '학급살이', icon: 'roles', tabs: [
       { id: 'tools', name: '수업 도구', mod: 'tools' }, { id: 'groups', name: '모둠·점수', mod: 'groups' },
       { id: 'roles', name: '1인 1역', mod: 'roles' }, { id: 'money', name: '학급 화폐', mod: 'money' },
@@ -565,7 +570,7 @@
       { id: 'praise', name: '칭찬·마니또', mod: ['praise', 'manitto'] }] },
     { id: 'record', name: '상담·기록', icon: 'chat', tabs: [
       { id: 'records', name: '관찰 누가기록', mod: 'records' }, { id: 'counsel', name: '상담·지원', mod: 'counsel' },
-      { id: 'archive', name: '기록 정리' }] },
+      { id: 'evaluation', name: '평가 기록', mod: 'evaluation' }, { id: 'archive', name: '기록 정리' }] },
     { id: 'parent', name: '학부모', icon: 'students', mod: 'parent', tabs: [
       { id: 'pconnect', name: '학부모 연결' }, { id: 'letters', name: '가정통신문' }, { id: 'booking', name: '상담 예약' }] },
     { id: 'settings', name: '설정', icon: 'settings', tabs: [
@@ -5788,6 +5793,24 @@
     }).catch(function () { c.remove(); });
     return c;
   } });
+})(window.DH);
+</script>
+
+  <script>
+(function (D) {
+  'use strict';
+})(window.DH);
+</script>
+
+  <script>
+(function (D) {
+  'use strict';
+})(window.DH);
+</script>
+
+  <script>
+(function (D) {
+  'use strict';
 })(window.DH);
 </script>
 

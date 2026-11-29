@@ -654,13 +654,20 @@ var MODULES = [
   { id: 'conflict', name: '갈등 해결 신청', desc: '다툼이 있을 때 대화 시간 신청', group: '마음·관계' },
   { id: 'praise', name: '칭찬 릴레이·온도계', desc: '친구 칭찬, 선생님 승인 후 공개', group: '마음·관계' },
   { id: 'manitto', name: '마니또', desc: '짝 자동 배정, 공개일에 공개', group: '마음·관계' },
+  { id: 'curriculum', name: '교육과정 설계', desc: '시수 편제, 학사일정·행사, 기초·연간시간표, 시수 점검', group: '교육과정' },
+  { id: 'progress', name: '진도표', desc: '교과·창체 진도를 붙여넣으면 날짜에 맞게 배치', group: '교육과정' },
+  { id: 'autonomy', name: '학교자율시간', desc: '설계 마법사, 시수 확보, 차시 계획, 계획서 출력', group: '교육과정' },
+  { id: 'weekly', name: '주간학습안내', desc: '시간표·진도로 자동 작성, 학생·학부모에게 보이기', group: '교육과정' },
+  { id: 'evaluation', name: '평가 기록', desc: '수행·단원평가 결과, 교과 학기말 의견', group: '상담·기록' },
   { id: 'records', name: '관찰 누가기록', desc: '선생님만 보기', group: '상담·기록' },
   { id: 'counsel', name: '상담·지원 기록', desc: '학생·학부모 상담, 지원 계획, 보호자 연락, 긍정 행동', group: '상담·기록' },
   { id: 'parent', name: '학부모 화면', desc: '알림장·가정통신문·우리 아이 소식·상담 예약', group: '학부모' }
 ];
 // 처음 설치하면 시간표·급식(인증키 필요)만 빼고 모두 켜져요. 쓰지 않는 기능은 설정에서 끄면 돼요.
 var DEFAULT_MODULES = MODULES.filter(function (m) { return m.id !== 'timetable'; }).map(function (m) { return m.id; }).join(',');
-var MODULES_VERSION = '3';
+var MODULES_VERSION = '4';
+// 버전마다 새로 생긴 기능 (예전 버전에서 올라오면 이것만 켜요. 선생님이 끈 기능은 그대로)
+var MODULES_NEW_ = { '4': ['curriculum', 'progress', 'autonomy', 'weekly', 'evaluation'] };
 // 예전 이름 → 새 이름
 var MODULE_ALIAS = { picker: 'tools' };
 
@@ -677,7 +684,9 @@ function migrateModules_() {
   var info = classInfo_();
   if (String(info.modulesVersion || '') === MODULES_VERSION) return;
   var cur = parseModules_(info.enabledModules).filter(function (m) { return m.on; }).map(function (m) { return m.id; });
-  MODULES.forEach(function (m) { if (m.id !== 'timetable' && cur.indexOf(m.id) < 0) cur.push(m.id); });
+  var from = String(info.modulesVersion || '');
+  var add = from === '3' ? MODULES_NEW_['4'] : MODULES.map(function (m) { return m.id; }).filter(function (id) { return id !== 'timetable'; });
+  add.forEach(function (id) { if (cur.indexOf(id) < 0) cur.push(id); });
   withLock_(function () {
     setKeyValue_(classDb_(), 'classSettings', 'enabledModules', cur.join(','), '켜진 기능');
     setKeyValue_(classDb_(), 'classSettings', 'modulesVersion', MODULES_VERSION, '기능 목록 버전');
