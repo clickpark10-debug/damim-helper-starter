@@ -54,6 +54,9 @@ function pgNeed_(id, name) {
   PG_MEMO_ = {}; // 한 번 부를 때마다 새로 계산해요 (시간표가 바뀌었을 수 있어요)
   if (!enabled_(id)) throw new Error(name + ' 기능이 꺼져 있어요. 설정 → 기능 켜고 끄기에서 켜 주세요.');
 }
+/** 쓰기 함수: 기능 확인 + 학생·학부모 주간학습안내 캐시를 버리라고 적어 둬요(잠금이 끝날 때 버전이 바뀌어요). */
+function pgW_(id, name) { pgNeed_(id, name); pgTouch_(); }
+function pgTouch_() { if (typeof TOUCHED_ !== 'undefined') TOUCHED_.pgw = true; }
 function pgClip_(v, n) { return String(v === undefined || v === null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n); }
 function pgLong_(v, n) { return String(v === undefined || v === null ? '' : v).replace(/\r\n?/g, '\n').replace(/\t/g, ' ').trim().slice(0, n); }
 function pgIso_(v) { var s = fmtDate_(v); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; }
@@ -114,8 +117,13 @@ function pgDays_() {
       (schoolDays_() || []).forEach(function (d) {
         var k = pgIso_(d.date);
         if (!k) return;
-        m[k] = { term: Number(d.term) || 0, kind: String(d.kind || ''), name: String(d.name || '') };
-        (d.events || []).forEach(function (e) { if (e && e.id) ev[String(e.id)] = String(e.title || ''); });
+        var evs = [];
+        (d.events || []).forEach(function (e) {
+          if (!e) return;
+          if (e.id) ev[String(e.id)] = String(e.title || '');
+          if (e.title) evs.push({ title: String(e.title), kind: String(e.kind || '') });
+        });
+        m[k] = { term: Number(d.term) || 0, kind: String(d.kind || ''), name: String(d.name || ''), events: evs, periods: Number(d.periods) || 0, short: !!d.short, long: !!d.long };
       });
     } catch (e) {}
   }
@@ -220,7 +228,8 @@ function pgOut_(r) {
 
 /**
  * 날짜·교시별 진도 [{date, period, subject, unit, content, pages, progressId, kind, memo, area}]
- * 연간시간표의 모든 칸이 나와요. 진도가 없으면 unit·content 가 비어 있어요. 행사 칸은 memo(행사 이름)를 content 에 넣어요.
+ * 연간시간표의 모든 칸이 나와요. 진도가 없으면 unit·content 가 비어 있어요. 행사 칸은 행사 이름을 content 에 넣어요.
+ * memo 는 선생님이 칸에 적은 메모라서 content 에 섞지 않아요. (학생·학부모 화면에는 보내지 않아요)
  */
 function progressFor_(from, to) {
   PG_MEMO_ = {};
@@ -234,7 +243,7 @@ function progressFor_(from, to) {
     var r = rid ? rows[rid] : null;
     return {
       date: s.date, period: s.period, subject: s.subject, kind: s.kind, memo: s.memo,
-      unit: r ? r.unit : '', content: r ? r.content : (s.kind === 'event' ? (s.memo || evName[s.eventId] || '행사') : ''), pages: r ? r.pages : '',
+      unit: r ? r.unit : '', content: r ? r.content : (s.kind === 'event' ? (evName[s.eventId] || '행사') : ''), pages: r ? r.pages : '',
       progressId: r ? r.id : '', area: r && pgIsArea_(r.subject) ? r.subject : ''
     };
   });
@@ -326,6 +335,7 @@ function pgPatchRows_(patches) {
   if (!ids.length) return 0;
   var ss = classDb_();
   touched_('progress');
+  pgTouch_();
   var n = withLock_(function () {
     var sh = sheet_(ss, 'progress');
     var values = sh.getDataRange().getValues();
@@ -337,11 +347,12 @@ function pgPatchRows_(patches) {
     for (var i = 1; i < values.length; i++) {
       var p = patches[String(values[i][0])];
       if (!p) continue;
-      Object.keys(p).forEach(function (k) { var j = header.indexOf(k); if (j >= 0) values[i][j] = cell_(p[k]); });
+      Object.keys(p).forEach(function (k) { var j = header.indexOf(k); if (j >= 0) values[i][j] = p[k]; });
       if (lo < 0) lo = i;
       hi = i; count++;
     }
-    if (lo > 0) sh.getRange(lo + 1, 1, hi - lo + 1, header.length).setValues(values.slice(lo, hi + 1).map(function (r) { return r.slice(0, header.length); }));
+    // 다시 쓰는 구간의 모든 칸을 cell_ 로 거쳐요. (고치지 않은 줄의 "=..." 글도 수식이 되지 않게)
+    if (lo > 0) sh.getRange(lo + 1, 1, hi - lo + 1, header.length).setValues(values.slice(lo, hi + 1).map(function (r) { return r.slice(0, header.length).map(cell_); }));
     return count;
   });
   pgReset_();
@@ -367,7 +378,7 @@ function pgRenumber_(order, extra) {
  */
 function importProgress(subject, term, rows, mode) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   var stream = pgStream_(pgSubject_(subject));
   term = pgTerm_(term);
   if (!Array.isArray(rows) || !rows.length) throw new Error('넣을 진도가 없어요. 표를 복사해서 붙여넣어 주세요.');
@@ -399,10 +410,67 @@ function importProgress(subject, term, rows, mode) {
   return pgView_(stream, term, added + '차시를 넣었어요.');
 }
 
+/**
+ * 교사: 다른 반 진도 가져오기 (같은 학년 선생님과 진도표 파일을 나눌 때)
+ * rows = [{subject, term, seq, area, unit, content, pages, standards, keyword, note, reason, groupTheme, skip}]
+ * mode = 'replace'(파일에 있는 과목·학기는 내 진도를 바꾸기) | 'append'(끝에 더하기). 날짜·진도 고정은 반마다 달라서 가져오지 않아요.
+ */
+function importProgressAll(rows, mode) {
+  requireTeacher_();
+  pgW_('progress', '진도표');
+  if (!Array.isArray(rows) || !rows.length) throw new Error('가져올 진도가 없어요. 진도표 파일을 다시 골라 주세요.');
+  if (rows.length > PG_MAX_TOTAL) throw new Error('한 번에 ' + PG_MAX_TOTAL + '차시까지 가져올 수 있어요.');
+  var groups = {}, order = [];
+  rows.forEach(function (o, i) {
+    o = o || {};
+    var subj = pgClip_(o.subject, 30);
+    if (!subj) return;
+    var area = pgClip_(o.area, 30);
+    if (pgIsArea_(subj)) { area = area || subj; subj = PG_CHANG; }
+    var stream = pgStream_(subj), term = Number(o.term) === 2 ? 2 : Number(o.term) === 1 ? 1 : 0;
+    if (!term) return;
+    var c = pgClean_({ unit: o.unit, content: o.content, pages: o.pages, standards: o.standards, keyword: o.keyword, note: o.note, reason: o.reason, groupTheme: o.groupTheme, area: area }, stream);
+    if (!c.content && !c.unit) return;
+    c.skip = o.skip === true || /^(o|y|yes|true|예|뺌|1)$/i.test(String(o.skip || '').trim());
+    c._seq = Number(o.seq) || 0; c._i = i;
+    var k = stream + '|' + term;
+    if (!groups[k]) { groups[k] = { stream: stream, term: term, list: [] }; order.push(k); }
+    groups[k].list.push(c);
+  });
+  if (!order.length) throw new Error('과목·학기·학습 내용이 있는 줄이 없어요. "진도표 파일로 내보내기"로 만든 파일인지 확인해 주세요.');
+  var replace = mode === 'replace', added = 0, summary = [];
+  withLock_(function () {
+    pgReset_();
+    var all = pgRows_(), gone = {}, objs = [], total = all.length;
+    order.forEach(function (k) {
+      var g = groups[k];
+      if (g.list.length > PG_MAX_PER_TERM) throw new Error(g.stream + ' ' + g.term + '학기가 ' + PG_MAX_PER_TERM + '차시를 넘어요.');
+      var mine = pgStreamRows_(g.stream, g.term);
+      var keep = replace ? 0 : mine.length;
+      if (keep + g.list.length > PG_MAX_PER_TERM) throw new Error(g.stream + ' ' + g.term + '학기에 ' + PG_MAX_PER_TERM + '차시까지 넣을 수 있어요. (지금 ' + keep + '차시)');
+      if (replace) { mine.forEach(function (r) { gone[r.id] = true; }); total -= mine.length; }
+      g.list.sort(function (a, b) { return (a._seq || 1e9) - (b._seq || 1e9) || a._i - b._i; });
+      g.list.forEach(function (c, i) {
+        delete c._seq; delete c._i;
+        c.term = g.term; c.seq = keep + i + 1; c.fixedDate = ''; c.fixedPeriod = '';
+        objs.push(c);
+      });
+      total += g.list.length;
+      summary.push(g.stream + ' ' + g.term + '학기 ' + g.list.length);
+    });
+    if (total > PG_MAX_TOTAL) throw new Error('진도표가 너무 많아요. 안 쓰는 과목 진도를 지운 뒤 가져와 주세요.');
+    if (Object.keys(gone).length) deleteRecords_(classDb_(), 'progress', function (o) { return gone[String(o.id)]; });
+    appendRecords_(classDb_(), 'progress', objs);
+    added = objs.length;
+    pgReset_();
+  });
+  return { ok: true, added: added, message: added + '차시를 가져왔어요. (' + summary.join(', ') + ')' };
+}
+
 /** 교사: 빈 차시 n개 만들기 (단원 이름만 넣어 두고 나중에 채워요) */
 function addBlankProgress(subject, term, count, unit) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   var stream = pgStream_(pgSubject_(subject));
   term = pgTerm_(term);
   count = Math.floor(Number(count));
@@ -448,14 +516,14 @@ function pgSaveRow_(id, patch) {
 /** 교사: 진도 한 줄 고치기 (칸에서 바로) */
 function saveProgressRow(id, patch) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   return pgSaveRow_(id, patch);
 }
 
 /** 교사: 고른 줄들을 한 칸 위(-1)·아래(+1)로 */
 function moveProgressRows(ids, dir, subject, term) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   var stream = pgStream_(pgSubject_(subject));
   term = pgTerm_(term);
   ids = [].concat(ids || []).map(String);
@@ -478,7 +546,7 @@ function moveProgressRows(ids, dir, subject, term) {
 /** 교사: afterId 다음에 빈 줄 하나 넣기 (afterId 가 없으면 맨 앞) */
 function insertProgressRow(afterId, subject, term) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   var stream = pgStream_(pgSubject_(subject));
   term = pgTerm_(term);
   withLock_(function () {
@@ -501,7 +569,7 @@ function insertProgressRow(afterId, subject, term) {
 /** 교사: 고른 줄 지우기 */
 function deleteProgressRows(ids, subject, term) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   var stream = pgStream_(pgSubject_(subject));
   term = pgTerm_(term);
   var sel = {};
@@ -522,7 +590,7 @@ function deleteProgressRows(ids, subject, term) {
 /** 교사: 이 과목·학기 진도 모두 지우기 */
 function clearProgress(subject, term) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   var stream = pgStream_(pgSubject_(subject));
   term = pgTerm_(term);
   var n = deleteRecords_(classDb_(), 'progress', function (o) { return pgStream_(o.subject) === stream && (Number(o.term) || 1) === term; }).length;
@@ -533,7 +601,7 @@ function clearProgress(subject, term) {
 /** 교사: 날짜·진도 고정 (date 를 비우면 풀기) */
 function setProgressFixed(id, date, period) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   var r = pgFind_(id);
   var p = {};
   if (!date) { p.fixedDate = ''; p.fixedPeriod = ''; }
@@ -586,7 +654,7 @@ function pgSpread_(n, k) {
  */
 function autoFitProgress(subject, term, mode, reason) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   var stream = pgStream_(pgSubject_(subject));
   term = pgTerm_(term);
   reason = pgClip_(reason, PG_LIM.reason);
@@ -702,7 +770,7 @@ function getProgressOverview(term) {
 /** 교사: 고른 줄들에 주제어 붙이기·떼기 */
 function setRowsKeyword(ids, keyword, on) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   keyword = pgClip_(keyword, 40).replace(/,/g, ' ');
   if (!keyword) throw new Error('주제어를 골라 주세요.');
   var sel = {};
@@ -726,7 +794,7 @@ function setRowsKeyword(ids, keyword, on) {
 /** 교사: 고른 줄들의 대주제 정하기 (theme 이 빈 글이면 빼기) */
 function setRowsTheme(ids, theme) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   theme = pgClip_(theme, PG_LIM.groupTheme);
   var sel = {};
   [].concat(ids || []).forEach(function (id) { sel[String(id)] = true; });
@@ -738,7 +806,7 @@ function setRowsTheme(ids, theme) {
 /** 교사: 재구성으로 뺀 차시를 다시 넣기 / 빼기 */
 function setRowsSkip(ids, skip, reason) {
   requireTeacher_();
-  pgNeed_('progress', '진도표');
+  pgW_('progress', '진도표');
   var sel = {};
   [].concat(ids || []).forEach(function (id) { sel[String(id)] = true; });
   reason = pgClip_(reason, PG_LIM.reason);
@@ -836,6 +904,53 @@ function wkLabel_(ws) {
   var we = addDays_(ws, 4);
   return Number(ws.slice(5, 7)) + '월 ' + Number(ws.slice(8, 10)) + '일 ~ ' + Number(we.slice(5, 7)) + '월 ' + Number(we.slice(8, 10)) + '일';
 }
+/** 보이기를 켠 주의 월요일 목록 (날짜순) */
+function wkPublishedWeeks_() {
+  var out = [];
+  readTable_(classDb_(), 'weeklyNotes').forEach(function (r) {
+    var w = pgIso_(r.weekStart);
+    if (w && isTrue_(r.published) && out.indexOf(w) < 0) out.push(w);
+  });
+  return out.sort();
+}
+/**
+ * 학생·학부모가 처음 볼 주: 이번 주(주말이면 다가오는 주 → 지난 주)가 보이기를 켠 주면 그 주,
+ * 아니면 가장 최근에 올린 지난 주, 그것도 없으면 가장 가까운 다음 주.
+ */
+function wkNearestPublished_(list) {
+  if (!list.length) return wkThisWeek_();
+  var cands = [wkThisWeek_(), wkMonday_(todayStr_())];
+  for (var i = 0; i < cands.length; i++) if (list.indexOf(cands[i]) >= 0) return cands[i];
+  var t = todayStr_(), past = list.filter(function (w) { return w <= t; });
+  if (past.length) return past[past.length - 1];
+  return list[0];
+}
+/** 학년도 안에서 몇째 주인지 (수업일이 있는 주만 셈, 방학 주는 빼요). 수업이 없는 주면 0 */
+function wkWeekNo_(ws) {
+  var days = pgDays_(), keys = Object.keys(days);
+  if (!keys.length) return 0;
+  var weeks = {};
+  keys.forEach(function (k) { if (days[k].kind === 'class' && new Date(k + 'T12:00:00Z').getUTCDay() !== 0) weeks[wkMonday_(k)] = true; });
+  var list = Object.keys(weeks).sort(), i = list.indexOf(ws);
+  return i >= 0 ? i + 1 : 0;
+}
+/** 그날 행사·단축 수업 한 줄 (예: "교직원 연수(단축) 5교시까지"). 행사 이름만 써요. */
+function wkDayNote_(di) {
+  if (!di || !di.events || !di.events.length) return '';
+  return di.events.map(function (e) {
+    if ((e.kind === 'short' || e.kind === 'long') && di.periods > 0) return e.title + ' ' + di.periods + '교시까지';
+    return e.title;
+  }).filter(String).join(', ').slice(0, 120);
+}
+function wkYear_() {
+  if (typeof courseYear_ === 'function') { try { return courseYear_(); } catch (e) {} }
+  var t = todayStr_();
+  return Number(t.slice(0, 4)) - (Number(t.slice(5, 7)) < 3 ? 1 : 0);
+}
+function wkSchoolName_() {
+  try { return String((typeof schoolSettings_ === 'function' ? schoolSettings_() : {}).schoolName || '').slice(0, 40); } catch (e) { return ''; }
+}
+
 function wkNoteRow_(ws) {
   return readTable_(classDb_(), 'weeklyNotes').filter(function (r) { return pgIso_(r.weekStart) === ws; })[0] || null;
 }
@@ -876,10 +991,12 @@ function weeklyFor_(weekStart, forWhom) {
   var note = wkNoteRow_(ws);
   var published = !!(note && isTrue_(note.published));
   var base = { weekStart: ws, weekEnd: addDays_(ws, 4), label: wkLabel_(ws), published: published, today: todayStr_(),
-    prev: addDays_(ws, -7), next: addDays_(ws, 7) };
+    prev: addDays_(ws, -7), next: addDays_(ws, 7), schoolName: wkSchoolName_(), year: wkYear_(), classLabel: '' };
+  try { var ci = classInfo_(); base.classLabel = ci.grade + '학년 ' + ci.classNo + '반'; } catch (e) {}
   if (forWhom !== 'teacher' && !published) return base;
   var slots = progressFor_(ws, addDays_(ws, 5));
   var dayInfo = pgDays_();
+  base.weekNo = wkWeekNo_(ws);
   var morning = pgJson_(note && note.morning, {});
   var cells = pgJson_(note && note.cells, {});
   var hasSat = slots.some(function (s) { return s.date === addDays_(ws, 5); });
@@ -895,11 +1012,13 @@ function weeklyFor_(weekStart, forWhom) {
       var s = slots.filter(function (x) { return x.date === date && x.period === p; })[0];
       var cell = { period: p, subject: s ? s.subject : '', kind: s ? s.kind : '', unit: s ? s.unit : '', content: s ? s.content : '', pages: s ? s.pages : '', area: s ? s.area : '',
         text: String(cells[pgKey_(date, p)] || '') };
-      if (forWhom === 'teacher') cell.progressId = s ? s.progressId : '';
+      // 선생님이 칸에 적은 메모는 선생님 화면에만 보내요.
+      if (forWhom === 'teacher') { cell.progressId = s ? s.progressId : ''; cell.memo = s ? s.memo : ''; }
       periods.push(cell);
     }
     var off = di.kind && di.kind !== 'class' && !slots.some(function (x) { return x.date === date; });
-    days.push({ date: date, day: i + 1, dayName: WK_DAYS[i + 1], off: !!off, offName: off ? (di.name || WK_OFF[di.kind] || '수업 없는 날') : '', morning: String(morning[i + 1] || ''), periods: periods });
+    days.push({ date: date, day: i + 1, dayName: WK_DAYS[i + 1], off: !!off, offName: off ? (di.name || WK_OFF[di.kind] || '수업 없는 날') : '',
+      note: off ? '' : wkDayNote_(di), morning: String(morning[i + 1] || ''), periods: periods });
   }
   base.days = days;
   base.maxPeriod = maxP;
@@ -924,7 +1043,7 @@ function getWeekly(weekStart) {
 /** 교사: 아침활동·알림·준비물·숙제·학교 알림 저장 (patch 에 있는 것만) */
 function saveWeeklyNotes(weekStart, patch) {
   requireTeacher_();
-  pgNeed_('weekly', '주간학습안내');
+  pgW_('weekly', '주간학습안내');
   var ws = wkMonday_(weekStart);
   patch = patch || {};
   var p = {};
@@ -946,7 +1065,7 @@ function saveWeeklyNotes(weekStart, patch) {
 /** 교사: 진도가 없는 칸(행사·빈 시간)에 적는 짧은 말 */
 function saveWeeklyCell(weekStart, date, period, text) {
   requireTeacher_();
-  pgNeed_('weekly', '주간학습안내');
+  pgW_('weekly', '주간학습안내');
   var ws = wkMonday_(weekStart);
   date = pgIso_(date);
   period = Math.floor(Number(period));
@@ -964,7 +1083,7 @@ function saveWeeklyCell(weekStart, date, period, text) {
 /** 교사: 주간학습안내 칸에서 진도 내용 고치기 (진도표에 그대로 반영돼요) */
 function saveWeeklyContent(progressId, patch) {
   requireTeacher_();
-  pgNeed_('weekly', '주간학습안내');
+  pgW_('weekly', '주간학습안내');
   patch = patch || {};
   var p = {};
   ['unit', 'content', 'pages'].forEach(function (f) { if (f in patch) p[f] = patch[f]; });
@@ -974,7 +1093,7 @@ function saveWeeklyContent(progressId, patch) {
 /** 교사: 학생·학부모에게 보이기 켜고 끄기 */
 function setWeeklyPublished(weekStart, on) {
   requireTeacher_();
-  pgNeed_('weekly', '주간학습안내');
+  pgW_('weekly', '주간학습안내');
   var ws = wkMonday_(weekStart);
   upsert_(classDb_(), 'weeklyNotes', function (r) { return pgIso_(r.weekStart) === ws; }, function (old) {
     if (old) return { published: !!on };
@@ -997,7 +1116,7 @@ function copyMorningFromLastWeek(weekStart) {
 /** 교사: 인쇄·보기 항목 (어떤 칸을 넣을지) */
 function saveWeeklyOptions(opts) {
   requireTeacher_();
-  pgNeed_('weekly', '주간학습안내');
+  pgW_('weekly', '주간학습안내');
   opts = opts || {};
   var cur = wkOptions_();
   Object.keys(cur).forEach(function (k) { if (k in opts) cur[k] = k === 'title' ? pgClip_(opts[k], 40) : !!opts[k]; });
@@ -1009,14 +1128,38 @@ function saveWeeklyOptions(opts) {
 function studentWeekly(token, weekStart) {
   requireStudent_(token);
   pgNeed_('weekly', '주간학습안내');
-  return wkPublicOut_(weeklyFor_(weekStart, 'student'));
+  return wkPublic_(weekStart, 'student');
 }
 
 /** 학부모 화면용 (parent.gs 에서 연결). 보이기를 켠 주만 */
 function weeklyForParent_(studentId, weekStart) {
   PG_MEMO_ = {};
   if (!enabled_('weekly')) return null;
-  return wkPublicOut_(weeklyFor_(weekStart, 'parent'));
+  return wkPublic_(weekStart, 'parent');
+}
+
+/**
+ * 학생·학부모 주간학습안내 (학생·학부모가 보는 내용은 같아요)
+ * weekStart 가 비면 가장 가까운 "보이기를 켠 주"를 보여 줘요. publishedWeeks 로 화면에서 올린 주만 넘겨 볼 수 있어요.
+ * 많은 학생이 한꺼번에 열어도 시트를 다시 읽지 않게 주마다 잠깐 기억해요(CacheService).
+ *  - 진도표·주간학습안내를 고치면(pgw), 학급 설정을 바꾸면(cfg) 바로 새로 만들어요.
+ *  - 연간시간표(course.gs)는 db.gs 캐시 묶음에 annualSlots 가 생기면 그것도 따르고, 아니면 2분만 기억해요.
+ */
+function wkPublic_(weekStart, forWhom) {
+  var t = todayStr_();
+  var auto = !pgIso_(weekStart);
+  var key = 'wkpub:' + (auto ? 'auto:' + t : wkMonday_(weekStart));
+  var extra = (typeof CACHE_GROUPS_ !== 'undefined' && CACHE_GROUPS_.annualSlots) || [];
+  var make = function () {
+    var list = wkPublishedWeeks_();
+    var ws = auto ? wkNearestPublished_(list) : weekStart;
+    var w = wkPublicOut_(weeklyFor_(ws, forWhom));
+    w.publishedWeeks = list;
+    return w;
+  };
+  var w = typeof cached_ === 'function' ? cached_(['pgw', 'cfg'].concat(extra), key, extra.length ? 300 : 120, make) : make();
+  w.today = t;
+  return w;
 }
 
 /** 학생·학부모에게는 표시 항목에서 끈 칸을 빼고 보내요. */
@@ -1025,7 +1168,7 @@ function wkPublicOut_(w) {
   var o = w.options || {};
   w.days.forEach(function (d) {
     if (!o.morning) d.morning = '';
-    d.periods.forEach(function (p) { if (!o.unit) p.unit = ''; if (!o.pages) p.pages = ''; });
+    d.periods.forEach(function (p) { delete p.memo; delete p.progressId; if (!o.unit) p.unit = ''; if (!o.pages) p.pages = ''; });
   });
   if (!o.notice) w.notice = '';
   if (!o.materials) w.materials = '';

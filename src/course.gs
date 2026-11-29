@@ -45,8 +45,8 @@ var COURSE_GROUPS_ = {
     ['체육', ['체육'], 102, true], ['예술(음악/미술)', ['음악', '미술'], 136, true], ['영어', ['영어'], 102], ['창의적 체험활동', ['창체'], 102]]
 };
 var COURSE_TOTAL_ = { low: 872, mid: 986, high: 1088 };
-// 요일별 기준 교시 수 (월~토). 학교가 바꿔요.
-var COURSE_DAY_PERIODS_ = { low: [5, 5, 4, 5, 4, 0], mid: [5, 6, 5, 5, 5, 0], high: [6, 6, 5, 6, 6, 0] };
+// 요일별 기준 교시 수 (월~토) 참고값. 실제 기본값은 defaultDayPeriods_ 가 학교 기준 시수 ÷ 34 로 셈해요. 학교가 바꿔요.
+var COURSE_DAY_PERIODS_ = { low: [6, 5, 5, 5, 5, 0], mid: [6, 6, 5, 6, 6, 0], high: [7, 7, 6, 6, 6, 0] };
 var COURSE_BELL_ = [[0, '08:40', '09:00'], [1, '09:00', '09:40'], [2, '09:50', '10:30'], [3, '10:50', '11:30'], [4, '11:40', '12:20'],
   [5, '13:10', '13:50'], [6, '14:00', '14:40'], [7, '14:50', '15:30']];
 var COURSE_MIN_DAYS_ = 190; // 초·중등교육법 시행령 제45조: 수업일수 매 학년도 190일 이상
@@ -296,7 +296,23 @@ function dayPeriods_(grade) {
   var sch = parseMap_(commonSettings_().dayPeriods);
   var s = parseArr_(sch[String(grade)]);
   if (s) return { list: s, source: 'school' };
-  return { list: COURSE_DAY_PERIODS_[courseBand_(grade)].slice(), source: 'default' };
+  return { list: defaultDayPeriods_(grade), source: 'default' };
+}
+/**
+ * 기본 요일별 교시: 학교 기준 연간 시수 ÷ 34주 를 월~금에 나눠요. (수요일을 가장 짧게)
+ * 3·4학년 986 ÷ 34 = 29 → 월6 화6 수5 목6 금6, 5·6학년 1088 ÷ 34 = 32 → 7·7·6·6·6, 1·2학년 872 ÷ 34 ≈ 26 → 6·5·5·5·5
+ */
+function defaultDayPeriods_(grade) {
+  var total = 0;
+  try {
+    var m = schoolHoursFor_(grade).map;
+    Object.keys(m).forEach(function (k) { if (k.indexOf('창체/') !== 0) total += Number(m[k].hours) || 0; });
+  } catch (e) { total = 0; }
+  if (!total) total = COURSE_TOTAL_[courseBand_(grade)];
+  var w = Math.max(15, Math.min(40, Math.ceil(total / 34 - 0.001)));
+  var base = Math.floor(w / 5), extra = w - base * 5, out = [base, base, base, base, base, 0];
+  [0, 1, 3, 4, 2].slice(0, extra).forEach(function (i) { out[i]++; });
+  return out.map(function (n) { return Math.min(8, n); });
 }
 function parseArr_(raw) {
   var a = raw;
@@ -435,6 +451,44 @@ function schoolHoursFor_(grade) {
 }
 
 var COURSE_IN_TABLE_ = false;
+
+/** 학교자율시간으로 옮긴 시간 {과목: {1: 1학기, 2: 2학기}} (F 의 autonomySourcesByTerm_) */
+function courseAutonomyCuts_() {
+  var out = {};
+  if (COURSE_IN_TABLE_) return out;
+  COURSE_IN_TABLE_ = true;
+  try {
+    if (typeof autonomySourcesByTerm_ === 'function') {
+      (autonomySourcesByTerm_() || []).forEach(function (x) {
+        var s = String(x.subject || ''), t = Number(x.term) === 1 ? 1 : 2, n = Number(x.hours) || 0;
+        if (!s || !n) return;
+        out[s] = out[s] || { 1: 0, 2: 0 };
+        out[s][t] += n;
+      });
+    } else if (typeof autonomySourcesSum_ === 'function') {
+      var m = autonomySourcesSum_() || {};
+      Object.keys(m).forEach(function (s) { var n = Number(m[s]) || 0; if (n) out[s] = { 1: 0, 2: n }; });
+    }
+  } catch (e) { out = {}; } finally { COURSE_IN_TABLE_ = false; }
+  return out;
+}
+
+/**
+ * 학교자율시간으로 옮긴 만큼 학기별로 더 뺄 시간 {1, 2}.
+ * 우리 반에서 이미 학교 기준보다 줄여 두었으면(예: 예전 "학교 기준에서 빼서 넣기") 그만큼은 다시 빼지 않아요.
+ */
+function autonomyCutFor_(school, mine, red) {
+  var r1 = Number(red[1]) || 0, r2 = Number(red[2]) || 0;
+  if (!r1 && !r2) return { 1: 0, 2: 0 };
+  if (!mine) return { 1: r1, 2: r2 };
+  var a1 = Math.max(0, (Number(school.term1) || 0) - mine.term1), a2 = Math.max(0, (Number(school.term2) || 0) - mine.term2);
+  var c1 = Math.max(0, r1 - a1), c2 = Math.max(0, r2 - a2);
+  var total = Math.max(0, r1 + r2 - Math.max(0, (Number(school.hours) || 0) - mine.planned));
+  var extra = c1 + c2 - total;
+  if (extra > 0) { var k = Math.min(extra, c1); c1 -= k; c2 -= Math.min(extra - k, c2); }
+  return { 1: c1, 2: c2 };
+}
+
 /**
  * [D 제공] 시수 표 [{subject, base, planned, term1, term2, source:'school'|'class'|'autonomy', national, taken}]
  * base = 학교 기준, planned = 우리 반 편성(바꾸지 않았으면 학교 기준). 학교자율시간 과목은 F 의 autonomyHoursRows_ 를 합쳐요.
@@ -445,16 +499,24 @@ function courseHoursTable_() {
   var mine = {};
   readTable_(classDb_(), 'courseHours').forEach(function (r) { mine[String(r.subject)] = r; });
   var nat = COURSE_BASE_[courseBand_(grade)];
-  var taken = {};
-  if (!COURSE_IN_TABLE_ && typeof autonomySourcesSum_ === 'function') {
-    COURSE_IN_TABLE_ = true;
-    try { taken = autonomySourcesSum_() || {}; } catch (e) { taken = {}; } finally { COURSE_IN_TABLE_ = false; }
-  }
+  var red = courseAutonomyCuts_();
   var rows = courseSubjects_(grade).map(function (s) {
     var b = sch[s] || { hours: 0, term1: 0, term2: 0 };
     var c = mine[s];
-    var row = { subject: s, base: b.hours, planned: b.hours, term1: b.term1, term2: b.term2, source: 'school', national: nat[s] || 0, taken: Number(taken[s]) || 0, note: '' };
+    var r = red[s] || { 1: 0, 2: 0 };
+    var row = { subject: s, base: b.hours, planned: b.hours, term1: b.term1, term2: b.term2, source: 'school', national: nat[s] || 0,
+      taken: r[1] + r[2], takenTerm: { 1: r[1], 2: r[2] }, autoCut: 0, note: '' };
     if (c) { row.planned = Number(c.planned) || 0; row.term1 = Number(c.term1) || 0; row.term2 = Number(c.term2) || 0; row.source = 'class'; row.note = String(c.note || ''); }
+    row.before = { planned: row.planned, term1: row.term1, term2: row.term2 };
+    var cut = autonomyCutFor_(b, c ? row.before : null, r);
+    if (cut[1] || cut[2]) {
+      row.term1 = Math.max(0, row.term1 - cut[1]); row.term2 = Math.max(0, row.term2 - cut[2]);
+      row.planned = row.term1 + row.term2;
+      row.autoCut = cut[1] + cut[2];
+    }
+    // 우리 반에서 따로 바꾸지 않았을 때의 값 (학교 기준 - 학교자율시간)
+    var d = autonomyCutFor_(b, null, r);
+    row.def = { planned: Math.max(0, b.term1 - d[1]) + Math.max(0, b.term2 - d[2]), term1: Math.max(0, b.term1 - d[1]), term2: Math.max(0, b.term2 - d[2]) };
     return row;
   });
   if (!COURSE_IN_TABLE_ && typeof autonomyHoursRows_ === 'function') {
@@ -556,6 +618,7 @@ function setSlots_(list) {
   var ss = classDb_();
   return withLock_(function () {
     forget_(ss, 'annualSlots');
+    touched_('annualSlots');
     var sh = sheet_(ss, 'annualSlots');
     var values = sh.getDataRange().getValues();
     var header = values[0];
@@ -670,16 +733,18 @@ function saveCourseHours(rows) {
   var sch = schoolHoursFor_(grade).map;
   var allowed = courseSubjects_(grade).concat(COURSE_AREAS_.map(function (a) { return '창체/' + a; }));
   var clean = (rows || []).map(function (r) { return cleanHourRow_(r, allowed); });
+  var red = courseAutonomyCuts_();
   var ss = classDb_();
   withLock_(function () {
     var keep = {};
     clean.forEach(function (r) { keep[r.subject] = r; });
-    var old = {};
-    readTable_(ss, 'courseHours').forEach(function (r) { old[String(r.subject)] = r; });
     var adds = [];
     Object.keys(keep).forEach(function (s) {
       var r = keep[s], b = sch[s] || { hours: -1 };
       if (r.planned === b.hours && r.term1 === b.term1 && r.term2 === b.term2 && !r.note) return;
+      // 학교 기준에서 학교자율시간만큼 뺀 값과 같으면 따로 저장하지 않아요 (저절로 빼 줘요).
+      var d = red[s] ? autonomyCutFor_(b, null, red[s]) : null;
+      if (d && b.hours >= 0 && r.term1 === Math.max(0, b.term1 - d[1]) && r.term2 === Math.max(0, b.term2 - d[2]) && !r.note) return;
       adds.push({ subject: s, base: b.hours < 0 ? '' : b.hours, planned: r.planned, term1: r.term1, term2: r.term2, note: r.note });
     });
     deleteRecords_(ss, 'courseHours', function (r) { return !!keep[String(r.subject)]; });
@@ -1216,11 +1281,14 @@ function resetAnnualSlot(date, period) {
 /**
  * 연간 시수 자동 맞추기: 남는 과목 칸을 모자라는 과목으로 바꿔요. (학기별, 바꾸는 칸 수가 가장 적게)
  * 행사·학교자율시간 칸은 건드리지 않고, 학기 끝 쪽부터 하루에 한 칸씩 고르게 바꿔요.
+ * 오늘까지의 칸은 이미 지난 수업이라 바꾸지 않아요 (includePast 면 지난 칸도 바꿔요).
  * apply 가 아니면 바꿀 목록만 돌려줘요.
  */
-function autoFitHours(apply) {
+function autoFitHours(apply, includePast) {
   courseOn_();
   courseForget_();
+  var today = todayStr_();
+  var after = includePast ? '' : today;
   var rows = courseHoursTable_().filter(function (r) { return r.source !== 'autonomy'; });
   var target = { 1: {}, 2: {} };
   rows.forEach(function (r) { target[1][r.subject] = r.term1; target[2][r.subject] = r.term2; });
@@ -1240,7 +1308,8 @@ function autoFitHours(apply) {
     var needTotal = 0;
     Object.keys(need).forEach(function (s) { needTotal += need[s]; });
     if (!needTotal) return;
-    var movable = mine.filter(function (s) { return extra[s.subject] && (s.kind === 'base' || s.kind === 'changed' || s.kind === 'short' || s.kind === 'added'); });
+    // 지난 날짜(오늘까지)는 이미 수업한 시간이라 기본으로는 건드리지 않아요.
+    var movable = mine.filter(function (s) { return extra[s.subject] && (!after || s.date > after) && (s.kind === 'base' || s.kind === 'changed' || s.kind === 'short' || s.kind === 'added'); });
     // 학기 끝 쪽부터, 이미 바뀐 칸 먼저
     movable.sort(function (a, b) { if (a.date !== b.date) return a.date < b.date ? 1 : -1; return (b.kind === 'changed' ? 1 : 0) - (a.kind === 'changed' ? 1 : 0) || b.period - a.period; });
     var perDay = {};
@@ -1271,7 +1340,7 @@ function autoFitHours(apply) {
   changes.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.period - b.period; });
   if (apply && changes.length) setSlots_(changes.map(function (c) { return { date: c.date, period: c.period, subject: c.to }; }));
   courseForget_();
-  return { changes: changes, short: short, applied: !!apply, stats: hoursStats_() };
+  return { changes: changes, short: short, applied: !!apply, stats: hoursStats_(), includePast: !!includePast, after: after, today: today };
 }
 
 /** 연간시간표 전체 (인쇄·내려받기용, 짧게) */
@@ -1309,7 +1378,9 @@ function getCourseCheck() {
   var areaSum = 0;
   plan.areas.forEach(function (a) { areaSum += a.planned; });
   var chang = plan.rows.filter(function (r) { return r.subject === '창체'; })[0];
-  if (chang && areaSum && areaSum !== chang.planned) add('warn', '창체 영역별 시수 합이 창체 시수와 달라요', '영역 합 ' + areaSum + '시간, 창체 ' + chang.planned + '시간', 'plan');
+  // 학교자율시간으로 옮긴 창체 시간은 영역에서 빼지 않고 봐요 (어느 영역에서 뺄지는 학교가 정해요).
+  var changAll = chang ? chang.planned + (Number(chang.taken) || 0) : 0;
+  if (chang && areaSum && areaSum !== changAll && areaSum !== chang.planned) add('warn', '창체 영역별 시수 합이 창체 시수와 달라요', '영역 합 ' + areaSum + '시간, 창체 ' + chang.planned + '시간' + (chang.taken ? ' (+ 학교자율시간으로 옮긴 ' + chang.taken + '시간)' : ''), 'plan');
   plan.rows.forEach(function (r) {
     if (r.term1 + r.term2 !== r.planned) add('warn', r.subject + ' 학기별 시수 합이 맞지 않아요', '', 'plan');
   });
@@ -1319,8 +1390,14 @@ function getCourseCheck() {
   [1, 2].forEach(function (tm) {
     var limit = {};
     tt.dayPeriods.forEach(function (n, i) { limit[i + 1] = n; });
-    var over = tt.base[tm].filter(function (c) { return c.period > (limit[c.day] || 0); }).length;
-    if (over) add('info', tm + '학기 기초시간표에 요일별 기준 교시를 넘는 칸이 ' + over + '개 있어요', '연간시간표를 만들면 기준 교시까지만 들어가요.', 'ttable');
+    var overCells = tt.base[tm].filter(function (c) { return c.period > (limit[c.day] || 0); });
+    if (overCells.length) {
+      var dayMax = {};
+      overCells.forEach(function (c) { dayMax[c.day] = Math.max(dayMax[c.day] || 0, c.period); });
+      add('warn', tm + '학기 기초시간표에 시수에 안 들어가는 칸이 ' + overCells.length + '개 있어요',
+        Object.keys(dayMax).map(function (d) { return '월화수목금토'.charAt(d - 1) + '요일은 ' + (limit[d] || 0) + '교시까지라 ' + ((limit[d] || 0) + 1) + (dayMax[d] > (limit[d] || 0) + 1 ? '~' + dayMax[d] : '') + '교시 칸이 빠져요'; }).join(', ') +
+        '. 시간표 → 기초시간표에서 "교시로 늘리기"를 누르거나 칸을 옮겨 주세요.', 'ttable');
+    }
   });
   if (!tt.annual) add('warn', '연간시간표가 없어요', '시간표 → 연간시간표 만들기를 눌러 주세요.', 'ttable');
   else {
@@ -1335,6 +1412,7 @@ function getCourseCheck() {
     var lack = [], over = [];
     tt.stats.forEach(function (r) {
       if (r.source === 'other') { over.push(r.subject + ' ' + r.used + '시간(편성에 없는 과목)'); return; }
+      if (r.source === 'autonomy' && typeof autonomyCheck_ === 'function' && enabled_('autonomy')) return;   // 학교자율시간 배치는 아래에서 따로 봐요
       [1, 2].forEach(function (tm) {
         var d = r['used' + tm] - r['term' + tm];
         if (d < 0) lack.push(tm + '학기 ' + r.subject + ' ' + d);
@@ -1345,7 +1423,9 @@ function getCourseCheck() {
     if (over.length) add('info', '시수가 넘치는 과목이 있어요', over.join(', '), 'ttable');
     if (!lack.length && !over.length) add('ok', '연간시간표 시수가 편성과 같아요', '', 'ttable');
   }
-  if (typeof autonomyCheck_ === 'function') {
+  courseCheckProgress_(add, !!tt.annual);
+  courseCheckWeekly_(add);
+  if (typeof autonomyCheck_ === 'function' && enabled_('autonomy')) {
     try { (autonomyCheck_() || []).forEach(function (x) { add(x.level || 'warn', x.title, x.detail, x.tab || 'autonomy'); }); } catch (e) {}
   } else if (courseGrade_() >= 3) {
     var auto = plan.rows.filter(function (r) { return r.source === 'autonomy'; });
@@ -1354,6 +1434,63 @@ function getCourseCheck() {
   var order = { warn: 0, info: 1, ok: 2 };
   issues.sort(function (a, b) { return order[a.level] - order[b.level]; });
   return { issues: issues, grade: plan.grade, year: plan.year, counts: { warn: issues.filter(function (x) { return x.level === 'warn'; }).length } };
+}
+
+/** 종합 점검: 진도표와 연간시간표가 맞는지 (E 의 진도 배치 계산을 빌려 써요) */
+function courseCheckProgress_(add, hasAnnual) {
+  if (!hasAnnual || !enabled_('progress') || typeof pgMap_ !== 'function' || typeof pgRows_ !== 'function') return;
+  try {
+    if (typeof pgReset_ === 'function') pgReset_();
+    var rows = pgRows_();
+    if (!rows.length) { add('info', '진도표가 아직 비어 있어요', '진도표에 교과서 차시를 붙여 넣으면 날짜·교시가 저절로 붙어요.', 'progress'); return; }
+    var map = pgMap_(), more = [], less = [], conflicts = 0;
+    Object.keys(map.byId).forEach(function (id) { if (map.byId[id].conflict) conflicts++; });
+    Object.keys(map.sum).sort().forEach(function (k) {
+      var st = map.sum[k], p = k.split('|'), label = p[1] + '학기 ' + p[0];
+      if (!st.rows) return;
+      if (st.leftover > 0) more.push(label + ' ' + st.leftover + '차시');
+      else if (st.empty > 0) less.push(label + ' ' + st.empty + '시간');
+    });
+    if (more.length) add('warn', '진도가 시간표보다 많은 과목이 있어요', more.join(', ') + ' — 시간표에 들어갈 자리가 없어요. 진도표의 "진도 자동 맞추기"로 차시를 합치거나 시간표를 늘려 주세요.', 'progress');
+    if (conflicts) add('warn', '날짜를 고정한 진도 중 맞지 않는 것이 ' + conflicts + '개 있어요', '그 시간 과목이 바뀌었거나 행사 시간이 됐어요. 진도표에서 빨간 표시를 확인해 주세요.', 'progress');
+    if (less.length) add('info', '진도보다 시간표가 남는 과목이 있어요', less.join(', ') + ' — 진도가 없는 시간이에요. 진도를 더 넣거나 그대로 두어도 돼요.', 'progress');
+    if (!more.length && !conflicts && !less.length) add('ok', '진도표와 연간시간표가 잘 맞아요', '', 'progress');
+  } catch (e) {}
+}
+
+/** 종합 점검: 이번 주 주간학습안내를 보냈는지 */
+function courseCheckWeekly_(add) {
+  if (!enabled_('weekly') || typeof wkThisWeek_ !== 'function' || typeof wkNoteRow_ !== 'function') return;
+  try {
+    var ws = wkThisWeek_(), we = cAdd_(ws, 5);
+    var classDays = courseDaysAll_().filter(function (d) { return d.kind === 'class' && d.date >= ws && d.date <= we; }).length;
+    if (!classDays) return;
+    var row = wkNoteRow_(ws);
+    var label = Number(ws.slice(5, 7)) + '월 ' + Number(ws.slice(8, 10)) + '일 주';
+    if (row && isTrue_(row.published)) add('ok', '이번 주(' + label + ') 주간학습안내를 보냈어요', '', 'weekly');
+    else add('warn', '이번 주(' + label + ') 주간학습안내를 아직 보내지 않았어요', '주간학습안내에서 확인하고 "학생·학부모에게 보이기"를 켜 주세요.', 'weekly');
+  } catch (e) {}
+}
+
+/** [화면] 교육과정 단계 안내 줄: 단계마다 했는지 (가볍게) */
+function getCourseSteps() {
+  courseOn_();
+  var cal = courseCalendar_();
+  var calDone = !cal.isDefault || cal.entries.some(function (e) { return e.source === 'class'; });
+  var plan = null;
+  try { plan = coursePlanData_(); } catch (e) { plan = null; }
+  var planDone = !!plan && plan.total >= plan.nationalTotal && !plan.groups.some(function (g) { return g.problem; });
+  var base = baseTimetable_();
+  var slots = annualSlots_();
+  var out = {
+    schedule: calDone, plan: planDone, base: Object.keys(base[1]).length > 0 && Object.keys(base[2]).length > 0, annual: slots.length > 0,
+    progress: null, weekly: null
+  };
+  if (enabled_('progress') && typeof pgRows_ === 'function') { try { out.progress = pgRows_().length > 0; } catch (e) { out.progress = false; } }
+  if (enabled_('weekly') && typeof wkThisWeek_ === 'function' && typeof wkNoteRow_ === 'function') {
+    try { var r = wkNoteRow_(wkThisWeek_()); out.weekly = !!r && isTrue_(r.published); } catch (e) { out.weekly = false; }
+  }
+  return out;
 }
 
 /* ---------- 설정 카드: 일과 시간, 전담·특별실 ---------- */

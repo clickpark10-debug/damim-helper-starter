@@ -34,6 +34,11 @@
   .au-step:disabled { opacity: .45; cursor: default; }
   .au-step:focus-visible, .au-opt:focus-visible, .au-lv button:focus-visible { outline: 3px solid var(--apricot); outline-offset: 2px; }
   .au-nav { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; position: sticky; bottom: 0; background: rgba(245,245,248,.96); padding: 10px 0; z-index: 2; }
+  .au-wiz { padding-bottom: 24px; }
+  .au-short { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 10px; background: #FDF3E7; color: #8A3A07; border: 1px solid #EDC39C; font-size: 14px; }
+  .au-short b { color: #8A3A07; }
+  .au-lessons .au-tick { min-width: 44px; justify-content: center; }
+  .au-lessons .au-tick input { width: 26px; height: 26px; }
   .au-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
   .au-opt { text-align: left; border: 2px solid var(--line); border-radius: 12px; background: #fff; padding: 14px; cursor: pointer; font: inherit; color: var(--ink); display: flex; flex-direction: column; gap: 6px; min-height: 44px; }
   .au-opt b { font-size: 16px; }
@@ -125,6 +130,8 @@
     .au-seg { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
     .au-seg button { flex: none; }
     .au-stats .stat b { font-size: 18px; }
+    .au-nav { bottom: 68px; }
+    .au-wiz { padding-bottom: 96px; }
   }
   /* 인쇄 (A4) */
   .au-doc { font-family: 'IBM Plex Sans KR', 'Malgun Gothic', sans-serif; color: #000; max-width: 190mm; margin: 0 auto; font-size: 10.5pt; line-height: 1.5; }
@@ -137,6 +144,11 @@
   .au-doc tr { page-break-inside: avoid; }
   .au-doc p { margin: 1mm 0; white-space: pre-wrap; }
   .au-doc .sign { margin-top: 12mm; text-align: right; line-height: 2.2; }
+  .au-doc .meta { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; margin: 0 0 4mm; }
+  .au-doc .meta p { margin: 0; font-size: 9.5pt; color: #333; }
+  .au-doc table.kyul { width: auto; margin: 0; }
+  .au-doc table.kyul th, .au-doc table.kyul td { text-align: center; width: 22mm; font-size: 9pt; }
+  .au-doc table.kyul td { height: 14mm; }
   .au-doc .note { font-size: 9pt; color: #555; border: 1px dashed #999; padding: 4px 8px; margin-bottom: 4mm; }
   @media print {
     @page { size: A4 portrait; margin: 14mm 12mm; }
@@ -203,17 +215,17 @@
   function bytesLine(s, ref) {
     ref = ref || 1500;
     var b = neisBytes(s), over = b > ref;
-    return h('div', { class: 'au-bytes' + (over ? ' over' : '') }, h('span', null, String(s || '').length + '자'), h('span', null, 'NEIS ' + b + '바이트'),
+    return h('div', { class: 'au-bytes' + (over ? ' over' : '') }, h('span', null, String(s || '').length + '자'), h('span', null, '나이스 ' + b + '바이트'),
       h('span', null, over ? '참고 기준(' + ref + '바이트)을 넘어요. 학교 내규를 확인해 주세요.' : '참고 ' + ref + '바이트'));
   }
   function copyText(s) {
     function fallback() {
       var t = h('textarea', { style: 'position:fixed;left:-9999px' }); t.value = s; document.body.appendChild(t); t.select();
-      try { document.execCommand('copy'); toast('복사했어요. NEIS 칸에 붙여 넣으세요.'); } catch (e) { toast('복사하지 못했어요. 글을 직접 골라 복사해 주세요.'); }
+      try { document.execCommand('copy'); toast('복사했어요. 나이스 칸에 붙여 넣으세요.'); } catch (e) { toast('복사하지 못했어요. 글을 직접 골라 복사해 주세요.'); }
       t.remove();
     }
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(function () { toast('복사했어요. NEIS 칸에 붙여 넣으세요.'); }, fallback);
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(function () { toast('복사했어요. 나이스 칸에 붙여 넣으세요.'); }, fallback);
       else fallback();
     } catch (e) { fallback(); }
   }
@@ -261,6 +273,7 @@
   };
 
   function auHome(box) {
+    box.classList.remove('au-wiz');
     box.innerHTML = ''; box.appendChild(D.loading());
     run('getAutonomy').then(function (r) { box.innerHTML = ''; D.add(box, drawHome(box, r)); }).catch(fail(box));
   }
@@ -307,7 +320,7 @@
   function presetName(st) { var p = (st.presets || []).filter(function (x) { return x.id === st.preset; })[0]; return p ? p.name : ''; }
   function stepTip(n) {
     return ['과목 개설, 활동 운영, 다른 시도 과목 가져오기 중에서 골라요', '이름·학년·학기·시수·운영 방식', '학생·지역·학교 실태와 목표', '핵심 아이디어와 지식·이해 / 과정·기능 / 가치·태도',
-      '코드가 저절로 붙어요', '차시마다 주제·활동·성취기준·평가', '평가 요소와 기준(상/중/하), NEIS 예시 문장', '어느 교과·창체에서 몇 시간 줄일지 (20% 점검)',
+      '코드가 저절로 붙어요', '차시마다 주제·활동·성취기준·평가', '평가 요소와 기준(상/중/하), 나이스 예시 문장', '어느 교과·창체에서 몇 시간 줄일지 (20% 점검)',
       '연간시간표에 미리 보고 넣기', '규칙 점검, 계획서·신청서 인쇄, 표 내려받기'][n - 1];
   }
 
@@ -357,6 +370,7 @@
       W.c = c;
       W.lessons = res.lessons.map(function (l) { return { topic: l.topic, activity: l.activity, standards: l.standards, evaluate: l.evaluate, date: l.date, period: l.period }; });
       W.sources = res.sources.map(function (s) { return { subject: s.subject, term: s.term, hours: s.hours, note: s.note }; });
+      W.schoolName = res.schoolName || ''; W.today = res.today || today();
       W.check = res.check || []; W.base = res.base; W.subjects = res.subjects; W.settings = res.settings; W.canPlace = res.canPlace; W.others = res.sourcesAll || {};
       W.dirty = {};
     }
@@ -404,6 +418,7 @@
   function drawWizard(W) {
     var box = W.box;
     box.innerHTML = '';
+    box.classList.add('au-wiz');
     var c = W.c;
     var steps = h('nav', { class: 'au-steps', 'aria-label': '설계 단계' }, STEP_NAMES.map(function (s, i) {
       var n = i + 1;
@@ -596,11 +611,12 @@
     function draw() {
       info.innerHTML = '';
       var n = W.lessons.length, ev = W.lessons.filter(function (l) { return l.evaluate; }).length;
-      D.add(info, [h('span', { class: n === total ? 'tag class' : 'tag due' }, n + '차시 / 시수 ' + total + '시간'), h('span', { class: 'tag school' }, '평가 차시 ' + ev)]);
+      D.add(info, [h('span', { class: n === total ? 'tag class' : 'tag due' }, n + '차시 / 시수 ' + total + '시간'), h('span', { class: 'tag school' }, '평가 차시 ' + ev),
+        !(c.hours1 && c.hours2) && total ? h('span', { class: 'tag' }, (c.hours1 ? '1학기' : '2학기') + ' 운영') : null]);
       var tb = h('tbody');
       W.lessons.forEach(function (l, i) {
         if (c.hours1 && c.hours2 && i === c.hours1) tb.appendChild(h('tr', { class: 'term-sep' }, h('td', { colspan: 6 }, '여기부터 2학기')));
-        if (i === 0 && (c.hours1 || c.hours2)) tb.appendChild(h('tr', { class: 'term-sep' }, h('td', { colspan: 6 }, (c.hours1 ? '1학기' : '2학기') + (c.hours1 && c.hours2 ? ' (' + c.hours1 + '차시)' : ''))));
+        if (i === 0 && c.hours1 && c.hours2) tb.appendChild(h('tr', { class: 'term-sep' }, h('td', { colspan: 6 }, '1학기 (' + c.hours1 + '차시)')));
         var cs = String(l.standards || '').split(/[,\s]+/).filter(String);
         var codeBox = h('div', { class: 'au-codes' }, codes.map(function (cd) {
           var on = cs.indexOf(cd) >= 0;
@@ -652,11 +668,8 @@
 
   /* 7. 평가 계획 */
   function neisFrom(e) {
-    var base = String(e.high || '').replace(/\s+$/, '');
-    if (!base) return '';
-    base = base.replace(/(한다|함|하였다|했다)\.?$/, '함').replace(/(있다|있음)\.?$/, '있음').replace(/다\.?$/, '음');
-    if (!/[.]$/.test(base)) base += '.';
-    return (e.element ? e.element + ' 활동에서 ' : '') + base;
+    if (!String(e.high || '').trim()) return '';
+    return evalSentence(e.element, e.high);
   }
   STEP_FN[7] = function (W) {
     var c = W.c;
@@ -677,7 +690,7 @@
             e.method = methods.join(', '); mark(W, 'course'); draw();
           } }, m);
         }));
-        var neisTa = area(e.neis, 'NEIS 학기말 종합의견 예시 문장 (잘함 수준)', function (v) { e.neis = v; mark(W, 'course'); bl.innerHTML = ''; bl.appendChild(bytesLine(v)); }, 2);
+        var neisTa = area(e.neis, '나이스 학기말 종합의견 예시 문장 (잘함 수준)', function (v) { e.neis = v; mark(W, 'course'); bl.innerHTML = ''; bl.appendChild(bytesLine(v)); }, 2);
         var bl = h('div', null, bytesLine(e.neis));
         listBox.appendChild(h('div', { class: 'au-std' },
           h('div', { class: 'au-row' }, h('b', null, '평가 ' + (i + 1)), h('span', { style: 'flex:1' }), ib('trash', '평가 ' + (i + 1) + ' 지우기', function () { c.evalPlan.splice(i, 1); mark(W, 'course'); draw(); })),
@@ -690,7 +703,7 @@
             field('잘함 (상)', area(e.high, '예: 여러 장소의 생물을 정확히 조사하여 특징이 잘 드러나게 생태 지도로 나타냄', function (v) { e.high = v; mark(W, 'course'); }, 2)),
             field('보통 (중)', area(e.mid, '예: 생물을 조사하여 생태 지도로 나타냄', function (v) { e.mid = v; mark(W, 'course'); }, 2)),
             field('노력 요함 (하)', area(e.low, '예: 도움을 받아 몇 가지 생물을 조사함', function (v) { e.low = v; mark(W, 'course'); }, 2))),
-          field('NEIS 기재 예시 문장', neisTa), bl,
+          field('나이스 기재 예시 문장', neisTa), bl,
           h('div', null, btn('잘함 기준으로 예시 문장 만들기', function () { var s = neisFrom(e); if (!s) return toast('잘함 기준을 먼저 써 주세요'); e.neis = s; mark(W, 'course'); draw(); }, 'ghost mini', 'wand'))));
       });
     }
@@ -809,7 +822,7 @@
         h('div', { class: 'au-row' }, h('span', { class: 'muted' }, '학기'), seg(terms.map(function (t) { return [t, t + '학기 (' + c['hours' + t] + '시간, 넣음 ' + cnt(t) + ')']; }), st.term, function (v) { st.term = Number(v); drawForm(); })),
         h('div', { class: 'au-row' }, h('span', { class: 'muted' }, '방식'), seg([['weekly', '매주 나눠서'], ['intensive', '집중 (기간에 몰아서)']], st.mode, function (v) { st.mode = v; drawForm(); }),
           st.mode === 'weekly' ? field('한 주에', numIn(st.perWeek, function (v) { st.perWeek = Math.max(1, Math.min(10, Math.round(num(v, 2)))); }, 1, 10, '한 주에 넣을 시간')) : null),
-        h('div', { class: 'au-2' }, field('시작 날짜 (비우면 학기 처음)', fromI), field('끝 날짜 (비우면 학기 끝)', toI)),
+        h('div', { class: 'au-2' }, field('시작 날짜 (비우면 내일부터)', fromI, '학기가 아직 시작 전이면 학기 첫날부터예요. 지난 날짜에 넣으려면 직접 골라요.'), field('끝 날짜 (비우면 학기 끝)', toI)),
         field('요일 (안 고르면 모든 요일)', dayChips)]);
     }
     drawForm();
@@ -819,9 +832,11 @@
         D.busy(b, false);
         out.innerHTML = '';
         var used = Object.keys(p.used).map(function (k) { return k + ' ' + p.used[k] + '/' + p.budget[k]; }).join(', ');
+        var dl = function (x) { return D.dateLabel ? D.dateLabel(x) : x; };
         D.add(out, [
-          h('div', { class: p.shortage ? 'warn' : 'hint' }, p.term + '학기 ' + p.from + ' ~ ' + p.to + ' · ' + p.got + '/' + p.need + '시간을 찾았어요. 바뀌는 교과: ' + (used || '없음') +
-            (p.shortage ? ' · ' + p.shortage + '시간이 모자라요. 기간을 늘리거나 한 주 시간을 늘려 보세요.' : '')),
+          h('div', { class: 'hint' }, p.term + '학기 ' + dl(p.from) + ' ~ ' + dl(p.to) + ' · ' + p.got + '/' + p.need + '시간을 찾았어요. 바뀌는 교과: ' + (used || '없음'),
+            p.autoFrom && p.from > p.termFrom ? h('div', { style: 'margin-top:4px' }, '오늘까지의 지난 수업 시간은 바꾸지 않고 ' + dl(p.from) + '부터 골랐어요.' + (p.kept ? ' (이미 넣어 둔 지난 ' + p.kept + '시간은 그대로)' : '')) : null),
+          p.shortage ? shortBox(p.shortage, true) : null,
           h('div', { class: 'table-wrap' }, h('table', { class: 'au-table', style: 'min-width:520px' },
             h('thead', null, h('tr', null, ['차시', '날짜', '교시', '원래 과목', '주제'].map(function (x) { return h('th', null, x); }))),
             h('tbody', null, p.list.map(function (s) { return h('tr', null, h('td', null, String(s.seq)), h('td', null, D.dateLabel ? D.dateLabel(s.date) : s.date), h('td', null, s.period + '교시'), h('td', null, s.from), h('td', null, s.topic || '')); })))),
@@ -834,7 +849,19 @@
     }
     var placedList = [];
     terms.forEach(function (t) { (placed['t' + t] || []).forEach(function (s, i) { placedList.push({ t: t, i: i + 1, s: s }); }); });
-    return col(card('연간시간표에 넣기', null,
+    /** 시간이 모자랄 때 다음에 할 일 */
+    function shortBox(n, inPreview) {
+      return h('div', { class: 'au-short', role: 'status' },
+        h('span', null, h('b', null, n + '시간을 더 찾지 못했어요. '), inPreview ? '기간이나 한 주 시간을 늘리거나, ' : '', '8단계에서 줄일 교과·창체를 늘리면 바꿀 수 있는 칸이 많아져요.'),
+        btn('8단계에서 줄일 과목 늘리기', function (e) { goStep(W, 8, e.currentTarget); }, 'mini', 'chevR'));
+    }
+    var status = terms.map(function (t) {
+      var need = c['hours' + t], have = cnt(t);
+      if (!need || have >= need) return have && need ? h('div', { class: 'hint' }, t + '학기 ' + need + '시간을 모두 연간시간표에 넣었어요.') : null;
+      if (!have) return h('div', { class: 'au-short', role: 'status' }, h('span', null, h('b', null, t + '학기 ' + need + '시간을 아직 연간시간표에 넣지 않았어요. '), '아래에서 "미리 보기"를 눌러 확인하고 넣어 주세요.'));
+      return h('div', null, h('p', { class: 'muted', style: 'margin:0 0 4px' }, t + '학기: ' + have + '/' + need + '시간 넣음'), shortBox(need - have));
+    });
+    return col(card('연간시간표에 넣기', null, status,
       h('p', { class: 'muted' }, '8단계에서 줄이기로 한 교과 칸만 날짜 순서대로 학교자율시간으로 바꿔요. 먼저 미리 보고, 괜찮으면 넣어요. 되돌리면 원래 과목으로 돌아가요.'),
       W.sources.length ? null : h('div', { class: 'warn' }, '8단계 "시수 확보"를 먼저 해 주세요.'),
       form,
@@ -881,7 +908,7 @@
         h('p', { class: 'muted', style: 'font-size:12px' }, '앱이 계산한 점검이에요. 최종 판단은 우리 교육청 지침과 학교 협의로 해 주세요.')),
       card('승인·심의 기록', null,
         h('div', { class: 'au-2' },
-          apf('school', '학교 이름', 'text', '예: ○○초등학교'), apf('writer', '작성자', 'text', '예: 4학년 1반 담임'),
+          apf('school', '학교 이름', 'text', W.schoolName ? '비우면 ' + W.schoolName : '예: ○○초등학교'), apf('writer', '작성자', 'text', '예: 4학년 1반 담임'),
           apf('consultDate', '교육지원청 컨설팅', 'date'), apf('committeeDate', '학교운영위원회 심의', 'date'),
           c.type === 'subject' ? apf('requestDate', '승인 신청일', 'date') : null, c.type !== 'activity' ? apf('approvedDate', '승인일', 'date') : null,
           c.type !== 'activity' ? apf('approvedNo', '승인 번호 (문서 번호)', 'text', '예: 유초등교육과-1234') : null,
@@ -893,7 +920,7 @@
         h('div', { class: 'au-actions' },
           btn('운영 계획서 인쇄', function () { saveThen(W, function () { printPlan(W, 'plan'); }); }, '', 'printer'),
           btn(c.type === 'activity' ? '운영위원회 심의 자료 인쇄' : '과목 개설 승인 신청서 인쇄', function () { saveThen(W, function () { printPlan(W, 'apply'); }); }, 'ghost', 'printer'),
-          btn('차시 계획 표 (CSV)', function () { lessonCsv(W); }, 'ghost', 'download'),
+          btn('차시 계획 표 엑셀(CSV)', function () { lessonCsv(W); }, 'ghost', 'download'),
           evalBtn)));
   };
 
@@ -916,6 +943,18 @@
   function printPlan(W, kind) {
     var c = W.c, ap = c.approval || {}, p = c.purpose || {}, ct = c.contents || {};
     var total = c.hours1 + c.hours2;
+    var school = ap.school || W.schoolName || '';
+    var td = String(W.today || today() || '');
+    var written = td ? Number(td.slice(0, 4)) + '. ' + Number(td.slice(5, 7)) + '. ' + Number(td.slice(8, 10)) + '.' : '';
+    var apText = [ap.consultDate ? '교육지원청 컨설팅 ' + ap.consultDate : '', ap.committeeDate ? '학교운영위원회 심의 ' + ap.committeeDate : '',
+      ap.approvedDate ? '승인 ' + ap.approvedDate + (ap.approvedNo ? ' (' + ap.approvedNo + ')' : '') : ''].filter(String).join(' · ') ||
+      (c.type === 'activity' ? '학교운영위원회 심의 예정' : c.type === 'subject' ? '교육감 승인 예정 (학교운영위원회 심의 예정)' : '심의 예정');
+    function meta() {
+      return h('div', { class: 'meta' },
+        h('div', null, h('p', null, '학교: ' + (school || '　　　　　　　초등학교')), h('p', null, '작성: ' + (ap.writer || c.grade + '학년 담임')), h('p', null, '작성일: ' + written)),
+        h('table', { class: 'kyul' }, h('tbody', null, h('tr', null, h('th', { rowspan: 2, style: 'width:8mm;vertical-align:middle' }, '결재'), h('th', null, '담당'), h('th', null, '교무(연구)부장'), h('th', null, '교감'), h('th', null, '교장')),
+          h('tr', null, h('td'), h('td'), h('td'), h('td')))));
+    }
     var pr = document.getElementById('print');
     if (!pr) return toast('인쇄 칸을 찾지 못했어요');
     pr.innerHTML = '';
@@ -937,7 +976,7 @@
         h('div', { class: 'note' }, '이 문서는 담임 도우미가 만든 초안이에요. 교육청이 정한 신청 서식이 있으면 그 서식에 옮겨 적어 제출해 주세요.'),
         h('h1', null, '학교자율시간 과목 ' + (c.type === 'imported' ? '편성 보고서 (타 시도 승인 과목)' : '개설 승인 신청서')),
         h('table', null, h('tbody', null,
-          tr('학교명', ap.school), tr('과목명', c.name), tr('편성 교과(군)', c.related), tr('대상 학년 · 학기', c.grade + '학년 · ' + terms()),
+          tr('학교명', school), tr('과목명', c.name), tr('편성 교과(군)', c.related), tr('대상 학년 · 학기', c.grade + '학년 · ' + terms()),
           tr('총 시수', total + '시간 (' + (c.mode === 'intensive' ? '집중 운영' : '매주 ' + c.weekly + '시간') + ')'),
           c.type === 'imported' ? tr('승인 시도·학교 / 승인 번호', (ap.source || '') + (ap.approvedNo ? ' / ' + ap.approvedNo : '')) : null,
           tr('개설 목적·필요성', h('p', null, [p.student, p.local, p.school].filter(String).join('\n'))),
@@ -947,14 +986,15 @@
           tr('교재', '별도 교재 없음 (교사 제작 자료 활용)'))),
         h('h2', null, '내용 체계'), contentTable, h('h2', null, '성취기준'), stdTable,
         h('p', { style: 'margin-top:8mm' }, '위와 같이 학교자율시간 과목 ' + (c.type === 'imported' ? '편성을 보고' : '개설 승인을 신청') + '합니다.'),
-        h('div', { class: 'sign' }, (ap.requestDate || '20  .   .   .'), h('br'), (ap.school || '○○초등학교') + '장  (인)', h('br'), '○○교육감 귀하')]);
+        h('div', { class: 'sign' }, (ap.requestDate || written || '20  .   .   .'), h('br'), (school || '○○초등학교') + '장  (인)', h('br'), '○○교육감 귀하')]);
     } else {
       D.add(doc, [
         h('h1', null, c.name),
-        h('p', { class: 'sub' }, '학교자율시간 ' + (c.type === 'activity' ? '활동' : '과목') + ' 운영 계획' + (ap.school ? ' · ' + ap.school : '') + (ap.writer ? ' · ' + ap.writer : '')),
+        h('p', { class: 'sub' }, '학교자율시간 ' + (c.type === 'activity' ? '활동' : '과목') + ' 운영 계획' + (school ? ' · ' + school : '')),
+        meta(),
         h('h2', null, '1. 개요'),
         h('table', null, h('tbody', null, tr('유형', TYPES[c.type].name), tr('대상 학년 · 학기', c.grade + '학년 · ' + terms()), tr('운영 방식', c.mode === 'intensive' ? '집중 운영' : '매주 ' + c.weekly + '시간'),
-          tr('편성 교과(군)', c.related), tr('승인·심의', [ap.consultDate ? '컨설팅 ' + ap.consultDate : '', ap.committeeDate ? '학교운영위원회 심의 ' + ap.committeeDate : '', ap.approvedDate ? '승인 ' + ap.approvedDate + (ap.approvedNo ? ' (' + ap.approvedNo + ')' : '') : ''].filter(String).join(' · ')))),
+          tr('편성 교과(군)', c.related), tr('승인·심의', apText))),
         h('h2', null, '2. 목적과 필요성'),
         h('table', null, h('tbody', null, tr('학생 실태와 요구', h('p', null, p.student)), tr('지역 여건과 자원', h('p', null, p.local)), tr('학교 교육 목표와의 관계', h('p', null, p.school)), tr('목표', h('p', null, p.goal)))),
         h('h2', null, '3. 내용 체계'), h('p', null, (ct.ideas || []).filter(String).map(function (x) { return '핵심 아이디어: ' + x; }).join('\n')), contentTable,
@@ -1031,7 +1071,7 @@
     var r = EV.data;
     box.innerHTML = '';
     var top = card('평가 기록', h('span', { class: 'muted' }, '선생님만 봐요'),
-      h('p', { class: 'muted' }, '평가 계획을 세우고, 학생마다 잘함·보통·노력 요함을 눌러 기록해요. 모은 결과와 관찰 기록으로 학기말 의견을 쓰고 NEIS에 붙여 넣어요. 결과와 의견은 비공개 기록에만 저장돼요.'),
+      h('p', { class: 'muted' }, '평가 계획을 세우고, 학생마다 잘함·보통·노력 요함을 눌러 기록해요. 모은 결과와 관찰 기록으로 학기말 의견을 쓰고 나이스에 붙여 넣어요. 결과와 의견은 비공개 기록에만 저장돼요.'),
       h('div', { class: 'au-row' },
         seg([[1, '1학기'], [2, '2학기']], r.term, function (t) { EV.term = Number(t); evHome(box); }),
         seg([['plans', '평가 계획'], ['input', '결과 입력'], ['unit', '단원평가 점수'], ['comment', '학기말 의견']], EV.view, function (v) { EV.view = v; evDraw(box); })));
@@ -1232,7 +1272,7 @@
           tb,
           h('tfoot', null, h('tr', null, h('td', null, '반 평균'), colSum.map(function (c) { return h('td', null, c.n ? String(Math.round(c.s / c.n * 10) / 10) : '-'); }), h('td', null, ''))))),
         h('p', { class: 'muted', style: 'font-size:12px' }, '만점의 60% 아래 점수는 주의 색으로 보여요. 점수 입력은 "결과 입력"에서 해요.'),
-        h('div', null, btn('표로 내려받기 (CSV)', function () { downloadCsv(csvRows, '단원평가-' + EV.uSubject + '-' + r.term + '학기.csv'); }, 'ghost mini', 'download'))]);
+        h('div', null, btn('표로 내려받기 엑셀(CSV)', function () { downloadCsv(csvRows, '단원평가-' + EV.uSubject + '-' + r.term + '학기.csv'); }, 'ghost mini', 'download'))]);
     }).catch(fail(out));
     return card(r.term + '학기 단원평가 점수', null,
       h('div', { class: 'chips' }, subs.map(function (s) { return h('button', { type: 'button', class: 'chip' + (s === EV.uSubject ? ' on' : ''), onclick: function () { EV.uSubject = s; evDraw(box); } }, s); })), out);
@@ -1245,20 +1285,39 @@
     low: ['기본 내용을 익히기 위해 꾸준히 노력하고 있으며 차근차근 성장하는 모습을 보임.', '선생님과 친구의 도움을 받아 과제를 끝까지 해내려는 태도가 좋음.', '관심 있는 활동에서는 적극적으로 참여하며, 반복 연습을 통해 나아질 것으로 기대됨.', '배운 내용을 생활 속에서 다시 떠올려 보는 연습을 하면 더 크게 성장할 것임.']
   };
   function stripCode(s) { return String(s || '').replace(/^\s*\[[^\]]*\]\s*/, '').trim(); }
+  /** 받침이 ㅁ 인 글자로 끝나면 (함, 음, 됨, 씀, 냄 …) 생기부 끝맺음이에요. */
+  function endsNoun(s) { var ch = s.charCodeAt(s.length - 1); return ch >= 0xAC00 && ch <= 0xD7A3 && (ch - 0xAC00) % 28 === 16; }
+  /** 생기부 문장 끝맺음(~함, ~음, ~됨)으로 다듬어요. "자세히 기록" → "자세히 기록함." */
   function toNeis(s) {
-    s = String(s || '').trim().replace(/[.。]+$/, '');
+    s = String(s || '').replace(/\s+/g, ' ').trim().replace(/[.。!]+$/, '').trim();
     if (!s) return '';
-    s = s.replace(/할 수 있다$/, '할 수 있음').replace(/한다$/, '함').replace(/된다$/, '됨').replace(/있다$/, '있음').replace(/이다$/, '임').replace(/다$/, '음');
+    s = s.replace(/할 수 있다$/, '할 수 있음').replace(/(하였다|했다|한다)$/, '함').replace(/(되었다|됐다|된다)$/, '됨').replace(/있다$/, '있음').replace(/없다$/, '없음')
+      .replace(/이다$/, '임').replace(/(보인다|보였다)$/, '보임').replace(/다$/, '음');
+    if (/[가-힣]$/.test(s) && !endsNoun(s)) {
+      if (/기$/.test(s)) s += ' 활동에 참여함';
+      else if (!/(고|며|서|여|게|지|및|등|을|를|이|가|은|는|의|에|와|과|도|로)$/.test(s)) s += '함';      // "기록" → "기록함", "해결" → "해결함"
+      else s += ' 모습을 보임';
+    }
     return s + '.';
+  }
+  /** 평가 요소 + 기준 → 자연스러운 한 문장. "식물 관찰 기록" + "자세히 기록" → "식물 관찰 내용을 자세히 기록함." */
+  function evalSentence(topic, crit) {
+    var c = toNeis(crit);
+    topic = String(topic || '').replace(/\s+/g, ' ').trim();
+    if (!topic || crit.indexOf(topic) >= 0) return c;
+    var tw = topic.split(' '), last = tw[tw.length - 1];
+    var cw = String(crit).trim().replace(/[.。]+$/, '').split(' ');
+    var critLast = cw[cw.length - 1].replace(/(함|하기|하였다|했다|한다|하고|하여)$/, '');
+    if (tw.length > 1 && critLast && last.replace(/하기$/, '') === critLast) return tw.slice(0, -1).join(' ') + ' 내용을 ' + c;   // 같은 낱말 되풀이 막기
+    if (/(활동|과제|평가|프로젝트|발표|토론|실험|탐구)$/.test(topic)) return topic + '에서 ' + c;
+    if (/기$/.test(topic)) return topic + ' 활동에서 ' + c;
+    return '\'' + topic + '\' 평가에서 ' + c;
   }
   /** 평가 계획 + 수준 → 문장 */
   function sentenceFor(p, lv) {
     var crit = p[lv];
     var topic = p.element || stripCode(p.standard) || p.unit;
-    if (crit) {
-      var c = toNeis(crit);
-      return (topic && crit.indexOf(topic) < 0 ? topic.replace(/\s*(하기|활동)$/, '$1') + ' 활동에서 ' : '') + c;
-    }
+    if (crit) return evalSentence(topic, crit);
     if (lv === 'high') return '\'' + topic + '\'에 대한 이해가 깊고 이를 잘 활용함.';
     if (lv === 'mid') return '\'' + topic + '\'의 내용을 이해하고 과제를 성실히 해결함.';
     return '\'' + topic + '\'의 기본 내용을 익히고 있으며 꾸준한 연습으로 성장이 기대됨.';
@@ -1334,7 +1393,7 @@
             var b = e.currentTarget; D.busy(b, true);
             run('saveTermComments', C.subject, C.term, list).then(function () { toast(list.length + '명 초안을 넣었어요'); load(); }).catch(function (er) { D.busy(b, false); toast(errMsg(er)); });
           }, 'ghost mini', 'wand'),
-          btn('NEIS 붙여넣기용 CSV', function () {
+          btn('나이스 붙여넣기용 엑셀(CSV)', function () {
             var rows = [['번호', '이름', '과목', '학기', '의견', '바이트']];
             C.students.forEach(function (x) { rows.push([x.number, nm(x.name), C.subject, C.term, x.text, neisBytes(x.text)]); });
             downloadCsv(rows, '학기말의견-' + C.subject + '-' + C.term + '학기.csv');

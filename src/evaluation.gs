@@ -166,14 +166,19 @@ function evUpsertMany_(ss, tab, keyFn, items) {
       var o = {}; header.forEach(function (k, j) { o[k] = values[i][j]; });
       at[keyFn(o)] = i;
     }
-    var fresh = [];
+    var fresh = [], seen = {}, lo = -1, hi = -1;
     items.forEach(function (it) {
-      var i = at[keyFn(it)];
-      if (i === undefined) { fresh.push(it); return; }
-      var row = values[i].map(cell_);
-      Object.keys(it).forEach(function (k) { var j = header.indexOf(k); if (j >= 0) row[j] = cell_(it[k]); });
-      sh.getRange(i + 1, 1, 1, header.length).setValues([row]);
+      var key = keyFn(it), i = at[key];
+      if (i === undefined) {
+        if (seen[key] !== undefined) { fresh[seen[key]] = it; return; }   // 같은 학생이 두 번 오면 마지막 것
+        seen[key] = fresh.length; fresh.push(it); return;
+      }
+      Object.keys(it).forEach(function (k) { var j = header.indexOf(k); if (j >= 0) values[i][j] = it[k]; });
+      if (lo < 0 || i < lo) lo = i;
+      if (i > hi) hi = i;
     });
+    // 고친 줄들을 한 번에 써요 (줄마다 따로 쓰면 느려요)
+    if (lo >= 0) sh.getRange(lo + 1, 1, hi - lo + 1, header.length).setValues(values.slice(lo, hi + 1).map(function (r) { return r.map(cell_); }));
     if (fresh.length) appendRecords_(ss, tab, fresh);
     forget_(ss, tab);
   });

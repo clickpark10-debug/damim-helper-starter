@@ -171,7 +171,7 @@ function resetStudentPassword(number) {
 function moveKey_(oldKey, newKey) {
   var c = classDb_(), p = privateDb_();
   [[c, 'submissions'], [c, 'talks'], [c, 'roleChecks'], [c, 'roleAssignments'], [p, 'observations'], [p, 'counselingNotes'],
-   [p, 'supportPlans'], [p, 'guardianContacts'], [p, 'behaviorGoals'], [p, 'conflicts']].forEach(function (x) {
+   [p, 'supportPlans'], [p, 'guardianContacts'], [p, 'behaviorGoals'], [p, 'conflicts'], [p, 'evalResults'], [p, 'termComments']].forEach(function (x) {
     try {
       readTable_(x[0], x[1]).forEach(function (row) {
         if (String(row.studentId) === oldKey) updateRecord_(x[0], x[1], row.id, { studentId: newKey });

@@ -195,7 +195,15 @@ function getAutonomyCourse(id) {
   var c = autFind_(id);
   var lessons = autLessons_(c.id), sources = autSources_(c.id);
   return { course: c, lessons: lessons, sources: sources, check: autCheck_(c, lessons, sources), base: autBase_(c.grade),
-    subjects: autSubjects_(c.grade), settings: autSettings_(), canPlace: autCanPlace_(), sourcesAll: autOtherSources_(c.id) };
+    subjects: autSubjects_(c.grade), settings: autSettings_(), canPlace: autCanPlace_(), sourcesAll: autOtherSources_(c.id),
+    schoolName: autSchoolName_(), today: todayStr_() };
+}
+/** 학교 이름 (공통 자료 → 우리 반 설정 순서) */
+function autSchoolName_() {
+  var n = '';
+  try { if (typeof commonSettings_ === 'function') n = String(commonSettings_().schoolName || ''); } catch (e) {}
+  if (!n) n = String(classInfo_().schoolName || '');
+  return autStr_(n, 40);
 }
 function autFind_(id) {
   var c = autCourses_().filter(function (x) { return x.id === String(id); })[0];
@@ -280,6 +288,7 @@ function saveAutonomyCourse(d) {
       var old = autFind_(id);
       var o = autClean_(d, old);
       updateRecord_(classDb_(), 'autonomyCourses', id, autRow_(o));
+      if (o.name !== old.name) autRenameSlots_(old, o.name);
       return id;
     }
     var o2 = autClean_(d, null);
@@ -289,6 +298,17 @@ function saveAutonomyCourse(d) {
     return String(r.id);
   });
   return getAutonomyCourse(saved);
+}
+
+/** 이름을 바꾸면 연간시간표에 넣어 둔 칸의 과목 이름도 같이 바꿔요 (시수·진도가 이름으로 이어져 있어요). */
+function autRenameSlots_(c, name) {
+  if (!autCanPlace_()) return;
+  var keys = {};
+  [1, 2].forEach(function (t) { ((c.placement || {})['t' + t] || []).forEach(function (p) { keys[p.date + '|' + Number(p.period)] = true; }); });
+  var list = annualSlots_().filter(function (s) {
+    return s.kind === 'autonomy' && (s.autonomyId === c.id || (!s.autonomyId && keys[s.date + '|' + s.period] && s.subject === c.name));
+  }).map(function (s) { return { date: s.date, period: s.period, subject: name, kind: 'autonomy', autonomyId: c.id, memo: s.memo }; });
+  if (list.length) setSlots_(list);
 }
 
 /** 교사: 상태만 바꾸기 */
@@ -424,6 +444,40 @@ function autCheck_(c, lessons, sources) {
   return out;
 }
 
+/**
+ * [F 제공] 교육과정 종합 점검에 넣을 항목 [{level: warn|info|ok, title, detail, tab}]
+ * 과목·활동마다 연간시간표에 넣은 시간, 학기 최소 시수, 승인·심의 상태를 봐요.
+ */
+function autonomyCheck_() {
+  var g = autGrade_(), out = [];
+  function add(level, title, detail) { out.push({ level: level, title: title, detail: detail || '', tab: 'autonomy' }); }
+  var list = autCourses_().filter(function (c) { return c.grade === g && c.name; });
+  if (g < 3) return out;
+  if (!list.length) { add('info', '학교자율시간 과목·활동이 아직 없어요', '3~6학년은 학기마다 한 주 분량 이상의 학교자율시간을 운영해요. 교육과정 → 학교자율시간에서 예시를 불러와 고쳐 쓰면 빨라요.'); return out; }
+  var st = autSettings_(), min = st.min[g], sum = { 1: 0, 2: 0 };
+  list.forEach(function (c) { sum[1] += c.hours1; sum[2] += c.hours2; });
+  [1, 2].forEach(function (t) {
+    if (sum[t] && min && sum[t] < min) add('warn', t + '학기 학교자율시간이 기준보다 적어요', '모두 ' + sum[t] + '시간, 설정한 기준 ' + min + '시간 (학기별 1주 분량)');
+  });
+  if (min && !sum[1] && !sum[2]) add('warn', '학교자율시간 시수가 없어요', '과목·활동의 1학기 또는 2학기 시수를 넣어 주세요.');
+  var canPlace = autCanPlace_();
+  var srcAll = autSources_();
+  list.forEach(function (c) {
+    var total = c.hours1 + c.hours2, placed = autPlaced_(c);
+    var got = 0; srcAll.forEach(function (s) { if (s.courseId === c.id) got += s.hours; });
+    if (total && got !== total) add('warn', '"' + c.name + '" 시수 확보가 맞지 않아요', '운영 ' + total + '시간, 교과·창체에서 줄인 시간 ' + got + '시간 → 8단계 "시수 확보"에서 맞춰 주세요.');
+    if (canPlace && total) {
+      if (placed < total) add('warn', '"' + c.name + '" 연간시간표에 ' + placed + '/' + total + '시간 넣었어요', (total - placed) + '시간을 더 넣어야 해요 → 9단계 "운영 배치"에서 미리 보고 넣어 주세요. 칸이 모자라면 8단계에서 줄일 과목을 늘려요.');
+      else add('ok', '"' + c.name + '" 연간시간표에 ' + total + '시간을 모두 넣었어요', '');
+    }
+    var ap = c.approval || {};
+    if (c.type === 'subject' && !ap.approvedDate) add('warn', '"' + c.name + '" 교육감 승인이 아직이에요', '승인 신청 기한을 교육청 지침에서 확인해 주세요. 승인 날짜를 10단계에 적으면 사라져요.');
+    else if (c.type === 'activity' && !ap.committeeDate) add('info', '"' + c.name + '" 학교운영위원회 심의 예정', '심의를 마치면 10단계 "승인·심의 기록"에 날짜를 적어 주세요.');
+    else if (c.type === 'imported' && !ap.source) add('info', '"' + c.name + '" 승인한 시도·학교를 적어 주세요', '다른 시도 승인 과목은 출처를 남겨 두어요.');
+  });
+  return out;
+}
+
 /** 교사: 점검만 다시 (화면 새로 고칠 때) */
 function checkAutonomyCourse(id) {
   autOn_();
@@ -433,9 +487,13 @@ function checkAutonomyCourse(id) {
 
 /* ---------- 연간시간표 배치 ---------- */
 
+/** 요일 (0=일 ~ 6=토). 시간대와 상관없이 UTC 로 셈해요. */
+function autDow_(iso) {
+  iso = String(iso || '');
+  return new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))).getUTCDay();
+}
 function autWeekKey_(iso) {
-  var d = new Date(iso + 'T12:00:00+09:00');
-  var dow = (d.getDay() + 6) % 7;
+  var dow = (autDow_(iso) + 6) % 7;
   return addDays_(iso, -dow);
 }
 
@@ -452,13 +510,21 @@ function autPlan_(c, opts) {
   autSources_(c.id).forEach(function (s) { if (s.term === term && s.hours) { budget[s.subject] = (budget[s.subject] || 0) + s.hours; any = true; } });
   if (!any) throw new Error('먼저 8단계 "시수 확보"에서 ' + term + '학기에 줄일 교과·창체를 정해 주세요.');
   var from = /^\d{4}-\d{2}-\d{2}$/.test(opts.from || '') ? opts.from : '', to = /^\d{4}-\d{2}-\d{2}$/.test(opts.to || '') ? opts.to : '';
-  if (!from || !to) {
-    var r = autTermRange_(term);
-    from = from || r.from; to = to || r.to;
+  var r = autTermRange_(term), autoFrom = !from;
+  var tomorrow = addDays_(todayStr_(), 1);
+  // 시작 날짜를 비우면 "학기 처음"과 "내일" 중 늦은 날부터 (지난 수업 시간은 바꾸지 않아요)
+  if (!from) from = r.from > tomorrow || opts.includePast ? r.from : tomorrow;
+  to = to || r.to;
+  if (from > to) {
+    if (autoFrom) throw new Error(term + '학기 수업일이 이미 지났어요. 지난 날짜에 넣으려면 시작 날짜를 직접 골라 주세요.');
+    throw new Error('시작 날짜가 끝 날짜보다 늦어요.');
   }
-  if (from > to) throw new Error('시작 날짜가 끝 날짜보다 늦어요.');
-  var mine = {};
-  ((c.placement || {})['t' + term] || []).forEach(function (p) { mine[p.date + '|' + p.period] = p; });
+  var mine = {}, keepPast = [];
+  ((c.placement || {})['t' + term] || []).forEach(function (p) {
+    mine[p.date + '|' + p.period] = p;
+    // 시작 날짜를 비웠을 때, 오늘까지 이미 넣어 둔 칸은 그대로 두고 그 뒤만 다시 골라요.
+    if (autoFrom && p.date < from && p.date >= r.from) keepPast.push(p);
+  });
   var days = [].concat(opts.days || []).map(Number).filter(function (d) { return d >= 1 && d <= 6; });
   var perWeek = autInt_(opts.perWeek || c.weekly || 2, 1, 10);
   var mode = opts.mode === 'intensive' ? 'intensive' : (opts.mode === 'weekly' ? 'weekly' : c.mode);
@@ -468,10 +534,18 @@ function autPlan_(c, opts) {
     if (s.kind === 'autonomy' || s.kind === 'event') return null;
     return { date: String(s.date), period: Number(s.period), from: String(s.subject), fromKind: String(s.kind || 'base') };
   }).filter(function (s) { return s && budget[autKey_(s.from)] > 0; });
-  if (days.length) slots = slots.filter(function (s) { var d = new Date(s.date + 'T12:00:00+09:00').getDay(); return days.indexOf(d === 0 ? 7 : d) >= 0; });
+  if (days.length) slots = slots.filter(function (s) { var d = autDow_(s.date); return days.indexOf(d === 0 ? 7 : d) >= 0; });
   slots.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.period - b.period; });
   var left = {}; Object.keys(budget).forEach(function (k) { left[k] = budget[k]; });
   var out = [], weekCount = {};
+  keepPast.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.period - b.period; }).forEach(function (p) {
+    if (out.length >= need) return;
+    var bk = autKey_(p.from);
+    left[bk] = (left[bk] || 0) - 1;
+    var wk = autWeekKey_(p.date); weekCount[wk] = (weekCount[wk] || 0) + 1;
+    out.push({ date: p.date, period: Number(p.period), from: p.from, fromKind: p.fromKind, kept: true });
+  });
+  var kept = out.length;
   for (var i = 0; i < slots.length && out.length < need; i++) {
     var s = slots[i];
     var bk = autKey_(s.from);
@@ -488,7 +562,7 @@ function autPlan_(c, opts) {
   var used = {};
   out.forEach(function (s) { var k = autKey_(s.from); used[k] = (used[k] || 0) + 1; });
   return { term: term, from: from, to: to, mode: mode, perWeek: perWeek, need: need, got: out.length, list: out, used: used, budget: budget,
-    shortage: Math.max(0, need - out.length) };
+    shortage: Math.max(0, need - out.length), kept: kept, autoFrom: autoFrom, termFrom: r.from, termTo: r.to, today: todayStr_() };
 }
 
 /** 연간시간표 칸 과목 → 시수 확보 과목 ('창체/동아리활동' → '창체') */

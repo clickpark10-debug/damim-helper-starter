@@ -254,7 +254,7 @@ function rosterList_() {
  *   cfg : 학급 설정 (classSettings)     → enabled_
  *   ph  : 사진이 붙는 탭               → photoAllowed_
  */
-var CACHE_GROUPS_ = { accounts: ['acc'], classSettings: ['cfg'], materials: ['ph'], assignmentSubs: ['ph'], boardPosts: ['ph'], album: ['ph'] };
+var CACHE_GROUPS_ = { accounts: ['acc'], classSettings: ['cfg'], annualSlots: ['slt'], classCalendar: ['slt'], classEvents: ['slt'], baseTimetable: ['slt'], materials: ['ph'], assignmentSubs: ['ph'], boardPosts: ['ph'], album: ['ph'] };
 var TOUCHED_ = {};
 
 /** 이 탭이 바뀐다고 적어 둬요. 쓰기 함수는 모두 withLock_ 안에서 쓰고, 가장 바깥 잠금이 끝날 때(flush 뒤) 버전을 바꿔요. */
